@@ -18,6 +18,7 @@ from .models import (
     Term,
 )
 from .utils.tenant_utils import get_user_school
+from .attempt_finalisation import finalise_expired_for_quiz
 
 try:
     from openpyxl import Workbook
@@ -224,6 +225,8 @@ def teacher_results_export_api_view(request):
     quiz = quizzes.filter(pk=int(quiz_id)).select_related("subject").first()
     if quiz is None:
         return _error("NOT_FOUND", "Quiz not found.", 404)
+
+    finalise_expired_for_quiz(quiz)
 
     try:
         format_name = request.GET.get("format", "xlsx").lower()

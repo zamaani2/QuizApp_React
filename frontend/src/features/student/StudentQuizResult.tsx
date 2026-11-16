@@ -11,6 +11,9 @@ import './student.css';
 
 type QuestionStatus = 'correct' | 'incorrect' | 'not_answered' | 'awaiting_marking';
 
+const formatResultNumber = (value: number) =>
+  new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(value);
+
 function getQuestionStatus(q: StudentReviewQuestion): QuestionStatus {
   if (q.is_pending_marking) {
     return 'awaiting_marking';
@@ -286,10 +289,10 @@ export const StudentQuizResult: React.FC = () => {
             ) : (
               <>
                 <span className="core-type--weight-bold" style={{ fontSize: '1.4rem', color: 'var(--stu-navy)' }} data-testid="score-percentage">
-                  {result.percentage}%
+                  {formatResultNumber(result.percentage)}%
                 </span>
                 <span className="core-type--small core-text--muted" data-testid="score-marks">
-                  {result.score} / {result.total_marks}
+                  {formatResultNumber(result.score)} / {formatResultNumber(result.total_marks)}
                 </span>
               </>
             )}
@@ -383,7 +386,7 @@ export const StudentQuizResult: React.FC = () => {
               >
                 <span className="core-type--weight-medium">{section.title}</span>
                 <span className="core-type--weight-bold" data-testid={`section-score-${section.section_id}`}>
-                  {section.score} / {section.total_marks} ({section.total_marks > 0 ? Math.round((section.score / section.total_marks) * 100) : 0}%)
+                  {formatResultNumber(section.score)} / {formatResultNumber(section.total_marks)} ({section.total_marks > 0 ? Math.round((section.score / section.total_marks) * 100) : 0}%)
                 </span>
               </div>
             ))}

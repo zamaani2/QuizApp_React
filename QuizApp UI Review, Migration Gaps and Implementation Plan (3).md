@@ -1,10 +1,10 @@
 # QuizApp: UI Review, Migration Gaps and Implementation Plan
 
-Status as of 2026-11-14 against `zamaani2/QuizApp_React` at commit `6977d76`. Work already built has been removed from this plan; only remaining work is listed. Part 1 is the review and plan; Part 2 is the prompt pack.
+Status reviewed 2026-11-16 against the current workspace (`HEAD 35ee928` plus staged changes). This replaces the earlier 2026-11-14 snapshot at `6977d76`. The review was static: the app and test suites were not run, and axe, keyboard-only, mobile-width, zoom, and end-to-end checks remain unverified. Part 1 is the review and plan; Part 2 is the remaining-work prompt pack.
 
 ## 1. Status snapshot
 
-Phases 0, 1, 2 and 4, most of Phase 9a (UX-0 to UX-7) and the Phase 9 sections engine are built. Remaining: Phase 9b S-0 and S-1 (before any real exam), the Phase 9 score export, UX-8, and the Phase 3 leftovers.
+Phases 0, 1, 2 and 4, the sections engine, UX-0 to UX-8 core fixes, most Phase 3 fixes, and Phase 9b S-0 to S-5 are present in the current workspace. The score-export endpoint and UI are present but the export still omits per-section columns. S-6 accessibility/readability work and its audits are incomplete. Remaining Phase 3 cleanup, the timed-section confirmation issue, and phases 5–8, 10 and 11 are listed below.
 
 **Built and removed from this plan**
 
@@ -14,54 +14,59 @@ Phases 0, 1, 2 and 4, most of Phase 9a (UX-0 to UX-7) and the Phase 9 sections e
 - Question engine: a backend registry with multiple choice (single and multi-correct), true/false, short answer, fill-in-blank, matching, ordering and essay; migration `0009`; a frontend registry with a player and review component per type.
 - Quiz workspace (UX-0 to UX-7): readable base styles; Quizzes, Questions and Assignments as separate sidebar pages; three-field quiz creation with presets; a sectioned settings page; a compact questions list; a sectioned question editor with preview; a three-step import with dry run; an assignments table with a side panel. Migrations `0011` (pass percentage) and `0012` (results release).
 - Exam sections engine: sections, question groups, answer N of M, per-section timing and locking, and student section scores (migration `0010`), with API tests.
+- Phase 3 items now present: redirect targets resolve to React list routes; shared production cache and optional trusted-proxy IP handling; teacher pagination/filter/import/archive; ID-based teacher/student updates; account password change; teacher profile; student progress/assignment redirects; timestamp-aware local-draft merge.
+- UX-8 core fixes now present: attempt-safe quiz deletion, accurate checklist progress, section publish validation, pass-mark recalculation, teacher menu/sheet keyboard handling, and removal of the unrouted `ComponentInventoryPreview` reference.
+- Phase 9b S-0 to S-5 work now present: POST sign-out, four-tab navigation, briefing, results progress strip, provisional marking state, exam navigator/review, deadline clock, sequenced save queue, offline handling and resume position.
+- Score export now has an authenticated CSV/XLSX endpoint and UI, pending-grading handling, formula-cell neutralisation, CSV BOM, and a redirect from the retired legacy export URL. Per-section columns are still missing.
 
-**Not started:** maths, rubrics, AI marking, file upload, project work, the student experience phase, the teacher score export, and hardening. Migrations run to `0013`; there is still no KaTeX, SymPy, `django-storages` or queue library in the repo.
+**Not started:** maths question types, criterion-based rubrics, AI marking, private response-file storage, project work, and the hardening phase. Essay rubric entry is still free text. The student accessibility/readability closeout is incomplete. The repository has migrations through `0015`; there is no KaTeX, SymPy, `django-storages`, or AI job-queue implementation. Redis is configured for the production cache, not as a marking queue.
 
 ## 2. Scope and method
 
-**Method:** re-read the repo at commit `6977d76`: `urls.py`, the API modules and services, `question_types/`, the section migration and tests, the teacher and student screens, `settings.py` and the Dockerfile. **Not read:** `api_views.py` (247 KB), `QuizSettings.tsx`, `QuizQuestionsPage.tsx`, `SectionsDrawer.tsx`, and the section logic in `StudentQuizTake.tsx`. I did not run the app or the tests. Items marked **verify** are inferred, not confirmed.
+**Method:** inspected the current worktree at `35ee928` plus staged changes, including `urls.py`, relevant API views/services, `question_types/`, migrations, teacher/student screens, settings, export code, finalisation code, Docker Compose, and focused tests by reading source. The working tree contains staged changes in `docker-compose.yml`, `StudentQuizResult.tsx`, `api_views.py`, `results_export_api.py`, and new attempt-finalisation files. I did not run the app or tests. Visual/accessibility behavior is not established by source inspection alone.
 
 ## 3. Remaining gaps
 
 Severity: **P0** broken or unusable now; **P1** blocks the stated goal (Django as API only) or is a security gap; **P2** quality and polish.
 
-### 3.1 Open defects
+### 3.1 Defect status
 
-| ID | Defect | Evidence | Sev |
+| ID | Finding | Current status | Sev |
 | --- | --- | --- | --- |
-| R1 | `/students/<id>/detail/` and `/teachers/<id>/detail/` redirect to `/app/admin/students/{id}` and `/app/admin/teachers/{id}`, but `App.tsx` has no such routes, so users get the 404 page. | `urls.py`, `App.tsx` | P0 |
-| R2 | Throttling is weak as deployed. `settings.py` has no `CACHES`, so the default per-process memory cache is used and is not shared across workers or instances. It keys on `REMOTE_ADDR`, which behind a proxy is the proxy address. The per-identifier limit also lets someone lock out a known username. | `rate_limiting.py`, `settings.py` | P1 |
-| R3 | Teacher directory never sends a `page` parameter, so only the first page is reachable. **Verify** the page size in `teachers_api_view`. | `TeacherList.tsx` | P1 |
-| R4 | Teacher import preview shows raw JSON with no column mapping; the bulk-archive API exists but has no button; there is no department filter. | `TeacherList.tsx`, `admin.ts` | P2 |
-| R5 | `updateStudent` and `updateTeacher` PATCH the collection URL with the id in the body, although per-id routes exist. | `admin.ts`, `urls.py` | P2 |
-| R6 | Views still call `messages.*`. React never shows Django messages, so those errors vanish. | `views/*.py` | P2 |
-| R7 | `ComponentInventoryPreview` is unrouted dead code in `App.tsx`. | `App.tsx` | P2 |
-| R8 | The exam player merges a saved local draft over server answers. **Verify** it still does. | `StudentQuizTake.tsx` | P2 |
-| R9 | The delete-quiz dialog says attempts will be erased, but the server refuses to delete a quiz that has attempts. | `QuizDetail.tsx`, `assessment_management.py` | P1 |
-| R10 | The 'Review settings' checklist item counts as done whenever title and subject exist, so progress is always inflated. | `QuizDetail.tsx` | P2 |
-| R11 | Publish validation does not appear to check sections: empty sections, or questions with no section once sections exist. **Verify.** | `assessment_management.py` | P1 |
-| R12 | Deleting a question that would drop a choose-N section below N fails with an error labelled `choose_n` that does not say why. | `assessment_management.py` | P2 |
-| R13 | Student Sign Out links are plain anchors, but logout is POST-only, so students are never signed out. The bell shows a hard-coded badge. Fixed by S-0. | `StudentAppLayout.tsx` | P1 |
-| R14 | The compiled bundle (`quiz_app/static/react/`) and `tsbuildinfo` are committed although the Dockerfile rebuilds the frontend. | repo | P2 |
-| R15 | Migration `0010` was generated by Django 5.1.7 while `requirements.txt` pins below 5.1. | `requirements.txt` | P2 |
-| R16 | Quiz passwords are stored as plain text (needed for show and hide on the settings page). Acceptable for a class access code, but do not reuse real passwords. | `models.py` | P2 |
+| R1 | Legacy student/teacher detail URLs land on missing React detail routes. | **Closed:** both redirect to existing list routes. | P0 |
+| R2 | Auth throttling used a process-local cache and proxy address. | **Closed for production configuration:** Redis is required when `DEBUG` is off; trusted proxy header is opt-in. Local development still uses locmem. Rate limits now key on IP only, avoiding username lockout but offering no per-account repeated-attempt limit. | P1 |
+| R3 | Teacher directory pagination was unreachable. | **Closed:** page state is sent and server pagination controls are present. | P1 |
+| R4 | Teacher import mapping, bulk archive, and department filter were missing. | **Closed:** these controls are present. | P2 |
+| R5 | Student/teacher updates used the collection endpoint. | **Closed:** PATCH uses the object ID in the URL. | P2 |
+| R6 | Legacy Django views call `messages.*`, which React pages do not display. | **Open cleanup:** calls remain in legacy views. Establish which handlers are still reachable; replace/drop dead message calls where React owns the route. | P2 |
+| R7 | `ComponentInventoryPreview` was unrouted dead code. | **Closed:** no reference remains in `App.tsx`. | P2 |
+| R8 | A local answer draft could overwrite newer server answers. | **Closed in code:** per-answer timestamps are compared and the newer answer wins. Runtime behavior still needs tests. | P2 |
+| R9 | Quiz deletion misrepresented what happens when attempts exist. | **Closed:** Delete is disabled when attempts exist and Archive is offered. | P1 |
+| R10 | “Review settings” inflated checklist completion. | **Closed:** it is a separate settings link, outside checklist counts. | P2 |
+| R11 | Publishing did not validate section/question assignment. | **Closed in code:** empty sections and unsectioned questions produce `SECTION_EMPTY` and `QUESTION_UNSECTIONED`. | P1 |
+| R12 | Choose-N deletion error was unclear. | **Superseded:** questions in quizzes with attempts are protected with `QUESTION_HAS_ATTEMPTS`; deletion is no longer allowed to make a historical attempt inconsistent. | P2 |
+| R13 | Student sign-out used GET links despite POST-only logout; notification UI was fake. | **Closed:** student layout uses `SignOutForm`; fake bell/search affordances are removed. | P1 |
+| R14 | Compiled React bundles and TypeScript build metadata are committed. | **Open:** generated artifacts remain tracked under `quiz_app/static/react/` and `frontend/tsconfig.tsbuildinfo`. | P2 |
+| R15 | Migration `0010` was generated by Django 5.1.7 while requirements pin below 5.1. | **Open:** `requirements.txt` still pins `<5.1`; decide whether to upgrade Django or regenerate/verify migration compatibility on the supported version. | P2 |
+| R16 | Quiz access codes are stored and compared as plain text. | **Open design/security limitation:** acceptable only as low-sensitivity classroom codes; do not reuse account passwords. | P2 |
 
 ### 3.2 Missing or incomplete screens
 
 | ID | Gap |
 | --- | --- |
-| M1 | Change password for signed-in users. There is no route in `App.tsx` and no endpoint in `urls.py`. Users can only reset by email, and students or teachers without an email get a placeholder `@example.com` address. |
-| M2 | Teacher profile page. `/teachers/profile/` still redirects to the dashboard. |
-| M3 | Export links for students and teachers are plain downloads with no loading or error handling. The results export is replaced in Phase 9. |
-| M4 | **Verify** that `/student/progress` is linked in `StudentAppLayout`. |
-| M5 | No teacher preview of a quiz as a student sees it, and no reusable question bank. |
+| M1 | **Closed:** signed-in password change API and Account screen are present. Account email-placeholder behavior was not re-audited. |
+| M2 | **Closed:** teacher profile screen and route are present. |
+| M3 | **Mostly closed:** directory exports use authenticated downloads with UI state; teacher results export has authenticated download/error/loading handling. Review any remaining legacy downloads separately. |
+| M4 | **Closed:** `/student/progress` redirects to `/student/attempts`, whose Results page contains the progress strip. |
+| M5 | **Open:** no teacher preview flow or reusable question bank was found. |
 
 ### 3.3 Navigation and UX
 
-- Student screens: small type, 34 to 36px buttons, and the reliability and flow issues covered in Phase 9b.
-- Teacher navigation: the mobile bar keeps Grading and Results primary, so Questions and Assignments sit under More; Quizzes and Questions share one icon; the New quiz page does not highlight Quizzes (UX-8).
-- The quiz-page options menu and the mobile More sheet lack Escape, outside-click and focus handling (UX-8).
-- Admin sidebar shows 'React Workspace' as the dashboard label and some entries share an href; the superadmin sidebar has no academic or people sections (**verify**).
+- **Student S-6 remains open:** styles still include text below 12px (including 10px/0.675rem); the student shell has no skip link. Reduced-motion and some visible-focus styles exist, but no axe, 360px, 200% zoom, or keyboard-only audit has been run.
+- **Student timed-section copy bug:** timed status includes section limits, but the start-confirmation sentence uses only `duration_minutes`; section-only timed quizzes can say “You have 0 minutes.”
+- **Date/time zone gap:** student date formatters use browser local time unless a zone is passed; no school time-zone field is supplied. `StudentQuizDetail` also formats dates locally instead of using the shared formatter.
+- Teacher navigation/menu items from UX-8 are present: own Questions icon, New quiz highlighting, Assessments group, Escape/outside-click/arrow keys and More-sheet focus handling. Axe and keyboard-flow audits remain unverified.
+- Admin dashboard label is now “Dashboard”; the superadmin/navigation layout exists, but the axe and duplicate-link audit has not been performed.
 - Essay rubrics are still free text (Phase 6).
 
 ## 4. Target architecture
@@ -76,20 +81,20 @@ Severity: **P0** broken or unusable now; **P1** blocks the stated goal (Django a
 
 Sizes are relative (S under 3 days, M about a week, L two weeks or more) for one developer using an AI coding agent.
 
-| Phase | Goal | Key work | Exit criteria | Size |
+| Phase | Goal | Current status / remaining work | Exit criteria | Size |
 | --- | --- | --- | --- | --- |
-| 3 (rest) | Close open gaps | Fix detail redirects (R1); shared cache and proxy IP handling (R2); teacher pagination, department filter, bulk archive, import column mapping (R3, R4); change password; teacher profile; sidebar cleanup | R1 to R8 and M1 to M4 closed; no retired route lands on the 404 page | M |
-| 5 | Maths | KaTeX rendering; numeric answers with tolerance and units; optional expression equivalence | Maths quiz end to end | M |
-| 6 | Rubrics and grading v2 | Rubric models; per-criterion scoring; grading UI | Essay graded by rubric with audit trail | M |
-| 7 | AI-assisted marking | Queue; teacher-triggered suggestions stored separately from final marks | Teacher approves or edits every AI score | M |
-| 8 | File upload | Private storage; multipart autosave; secure download; limits | Student uploads, teacher views | M |
-| 9a (UX-8 only) | Quiz workspace follow-ups | Fixes R9 to R11; navigation decision; menu and sheet accessibility; section checks at publish; pass-mark sync check; dead code; axe pass | R9 to R11 closed; axe clean on the teacher pages | S |
-| 9b | Student experience (S-0 and S-1 before any real exam) | Sign-out and fake-UI fixes; exam reliability (deadline-based timer, save retry queue, offline banner, resume position); new exam screen with flag and review; briefing before the clock starts; new Home, Quizzes and Results; four-tab navigation; readability and accessibility | A student can start, sit, submit and review an exam on a phone with an unreliable connection; axe clean | M |
-| 9 (export only) | Score export | Per-section scores in teacher results; Excel and CSV export | Teacher exports scores that open cleanly in Excel | M |
-| 10 | Project work | Separate module reusing rubric, grading and files | Multi-week project with draft, submit, grade | L |
-| 11 | Hardening | Accessibility audit, Playwright end-to-end tests, performance, observability | Budgets and audits pass in CI | M |
+| 3 (rest) | Close residual gaps | Core listed work is present. Remaining: R6 legacy `messages.*` cleanup; R14 generated-artifact decision; R15 Django/migration compatibility; R16 access-code handling decision; M5 preview/question bank. | Resolve residuals or explicitly defer them; route ownership and downloads are documented. | S |
+| 5 | Maths | **Not started.** KaTeX rendering; numeric answers with tolerance and units; optional expression equivalence. | Maths quiz end to end. | M |
+| 6 | Rubrics and grading v2 | **Not started.** Rubric models; per-criterion scoring; grading UI. | Essay graded by rubric with audit trail. | M |
+| 7 | AI-assisted marking | **Not started.** Queue; teacher-triggered suggestions stored separately from final marks. | Teacher approves or edits every AI score. | M |
+| 8 | File upload | **Not started.** Private storage; multipart autosave; secure download; limits. | Student uploads, teacher views. | M |
+| 9a (UX-8) | Quiz workspace follow-ups | **Core fixes present.** Run teacher axe, keyboard, mobile and zoom checks; verify redirect tests and docs. | R9–R11 remain closed; axe and keyboard flows pass. | S |
+| 9b | Student experience | **S-0–S-5 substantially present. S-6 incomplete.** Fix timed-section confirmation and timezone formatting; complete readability, skip link, axe, keyboard, 360px and 200% zoom checks. Verify S-1 edge cases with tests. | Student completes an exam on a phone with unreliable connectivity; accessibility audits pass. | M |
+| 9 (export only) | Score export | **Partly implemented.** Authenticated CSV/XLSX UI and endpoint are present; add one score column per section and cover it with tests. Tests have not been run in this review. | Teacher exports totals and section scores to Excel/CSV with the specified filters and safeguards. | S |
+| 10 | Project work | **Not started.** Separate module reusing rubric, grading and files. | Multi-week project with draft, submit, grade. | L |
+| 11 | Hardening | **Not started.** Accessibility audit, Playwright end-to-end tests, performance, observability. | Budgets and audits pass in CI. | M |
 
-**Ordering rules:** Recommended order: UX-8 and the Phase 3 leftovers (R1 first), then 9b S-0 and S-1 (before any real exam), then the score export, then the rest of 9b (S-2 to S-6), then 5, 6, 7, 8, 10, 11. Do UX-8 and 9b before Phases 5 and 6, because those add fields to the question editor and grading screens. Inside 9b, run S-0 and S-1 first; S-2 to S-5 can then run in any order, and S-6 closes it out. Phase 6 comes before 7 and 10; Phase 8 comes before 10.
+**Updated ordering:** First fix the timed-section confirmation and complete S-1 reliability verification before using real exams; then add section columns to the export; then complete S-6 and teacher accessibility audits. Handle remaining Phase 3 cleanup alongside those tasks. Phases 5 and 6 precede AI marking and project work; file storage precedes projects. S-0 to S-5 and the core UX-8 code are already present and should not be reimplemented wholesale.
 
 **Definition of done for every phase:** Django tests, Vitest, typecheck, lint and build pass in CI; every new endpoint has a cross-tenant test; docs updated.
 
@@ -164,25 +169,19 @@ Rules:
 9. Add or change question types only through quiz_app/question_types/ and frontend/src/question-types/. Do not add type-specific branches anywhere else.
 ```
 
-## Phase 3 (rest): Open gaps
+## Phase 3 (rest): Residual work
+
+**Status:** R1–R5, R7–R8, M1–M4 and the teacher-directory/export UI work are present. Do not rerun the original Phase 3 implementation prompt wholesale.
 
 ```text
-Goal: close the open Phase 3 gaps (R1 to R8 and M1 to M4 in the review).
+Goal: resolve or explicitly defer the remaining Phase 3 findings.
 
-Read: frontend/src/App.tsx, quiz_app/urls.py (react_owned_page and the detail redirects), quiz_app/rate_limiting.py, quiz_system/settings.py, quiz_app/directory_api_views.py, frontend/src/features/admin/TeacherList.tsx, StudentList.tsx, StudentImportDialog.tsx, frontend/src/api/admin.ts, frontend/src/components/layout/Sidebar.tsx, StudentAppLayout.tsx, frontend/src/features/student/StudentQuizTake.tsx. Do not edit the teacher navigation here; UX-1 rebuilds it.
-
-Do:
-1. R1 first: add React routes for /admin/students/:id and /admin/teachers/:id (a details view), or change the two detail redirects in urls.py to the list. Add a test that every redirect target in urls.py matches a route in App.tsx.
-2. R2: configure a shared cache (Redis or database) in settings. Read the client IP from a trusted proxy header only when configured. Where possible slow repeated attempts down instead of locking out a username. Update the rate-limit tests.
-3. R3 and R4: TeacherList gets server pagination, a department filter, bulk archive (the API exists) and an import dialog with column mapping, following StudentImportDialog. Use the id in the URL for update calls (R5).
-4. Change password: POST /api/v1/me/password/ (current and new password, Django validators, keep the session with update_session_auth_hash, throttled) and an Account screen reachable from the header menu for every role.
-5. Teacher profile page, and make /teachers/profile/ land on it.
-6. Sidebar (admin and student layouts): rename 'React Workspace' to 'Dashboard', remove duplicate links, add the missing superadmin sections, link Student Progress. Delete the unrouted ComponentInventoryPreview (R7).
-7. R6: where a legacy handler still calls messages.* and then redirects, return a JSON error instead if an API route exists, and remove the dead calls elsewhere.
-8. R8: when StudentQuizTake restores a saved local draft, let server answers win unless the draft is newer (store a timestamp with the draft). Add a test.
-9. M3: student and teacher export links become authenticated downloads with loading and error states.
-
-Tests: component tests for each new screen; API tests for password change (wrong current password, weak password, session stays valid, rate limit); tenant and role tests for the teacher actions.
+1. R6: inspect remaining legacy Django `messages.*` calls. Where React owns the route, remove dead message calls or return the appropriate JSON/API result; preserve messages on any real server-rendered auth flow.
+2. R14: decide whether generated files under quiz_app/static/react/ and frontend/tsconfig.tsbuildinfo belong in source control. Confirm the build/deploy pipeline before removing tracked artifacts.
+3. R15: reconcile Django>=5.0.14,<5.1 with migration 0010's Django 5.1.7 generation. Verify compatibility on the declared runtime; upgrade the supported Django range or regenerate only if safe.
+4. R16: decide whether quiz access codes remain low-sensitivity plaintext codes or should be hashed. If hashing, preserve teacher show/edit behavior deliberately (a one-way hash cannot be shown again).
+5. M5: decide whether teacher-side student preview and a reusable question bank are in scope; neither was found in the current UI.
+6. Add/update docs and tests for any decision that changes route ownership, auth behavior or migration support.
 ```
 
 ## Phase 5: Maths
@@ -257,6 +256,8 @@ UX-0 to UX-7 are built and checked in the repo at commit `6977d76`, so their pro
 
 ### UX-8: Follow-up fixes, accessibility and cleanup
 
+**Status:** R9–R11, pass-mark sync, navigation changes, and menu/sheet keyboard behavior are present in code. Do the axe, keyboard-only, 360px, 200% zoom, redirect-test and docs checks; do not reimplement the listed fixes unless a check finds a regression.
+
 ```text
 Goal: close out Phase 9a with the follow-up fixes from the repo review (R9 to R11), then clean up.
 
@@ -277,6 +278,8 @@ Do:
 ## Phase 9b: Student experience
 
 Run S-0 and S-1 first, before any real exam. S-2 to S-5 can then run in any order, and S-6 closes the phase. Paste the shared context block first in every session. Layouts are described in words because the design mockup is private.
+
+**Current status:** S-0 through S-5 are substantially represented in the current code. S-1 backend/frontend behavior has not been test-verified in this review. S-6 remains incomplete; the following prompts are retained as acceptance criteria, not instructions to rebuild completed screens.
 
 ### S-0: Sign-out, fake UI and small fixes
 
@@ -348,7 +351,7 @@ Read: StudentQuizDetail.tsx, the student quiz detail API in api_views.py, types/
 Do:
 1. Rename the screen 'Before you start'. Order: back link; title with subject chip and teacher; three fact tiles (time limit, number of sections or questions, attempts left); a 'How it works' card listing each section with its question count, time and 'answer N of M' rule; a short rules list (the timer starts when you press Start; timed sections lock when you move on or time ends; answers save automatically; when results are shown, taken from the quiz setting); the closing date AND time with a relative hint under 48 hours; the teacher's instructions; the password field with show and hide and the error beside the field.
 2. A 'I have read the instructions' checkbox, required for timed quizzes, enables Start.
-3. A sticky bottom bar with Start (or Resume, showing time left for an in-progress attempt). For timed quizzes, a confirm dialog: 'You have N minutes. The clock will not pause.'
+3. A sticky bottom bar with Start (or Resume, showing time left for an in-progress attempt). For timed quizzes, a confirm dialog with the actual total timed duration (overall duration or a clear summary of timed sections): 'You have N minutes. The clock will not pause.' Current defect: section-only timed quizzes can display 0 minutes because the message reads `duration_minutes` only.
 4. Remove the repeated subject and question-count blocks.
 5. API: the detail payload gets a section summary (title, question count, time limit, choose_n), the results policy, available_from and available_until with times, and remaining seconds for an in-progress attempt. Add whatever is missing, with tests.
 
@@ -366,7 +369,7 @@ Do:
 1. Navigation (sidebar and bottom bar): Home, Quizzes, Results, Account. Remove Assignments; /student/assignments redirects to /student/quizzes. /student/progress redirects to /student/attempts (progress becomes the top of Results in S-5). Update the Django redirects and the redirect-target test.
 2. Home: greeting with class and term; ONE 'Up next' card chosen by rule: an in-progress attempt first (with time left), else the available quiz closing soonest, else the next upcoming one. It shows subject, title, closing time with a relative hint, a single meta line (time, sections, attempts) and one primary button ('Continue' or 'Read instructions and start'). Then 'Coming up' (next 3, each with a status chip) and 'Latest result'. Remove the banner, the three shortcut buttons, the stat boxes and the marketing copy.
 3. Quizzes: default view 'To do' (available, in progress and upcoming, sorted by closing time) with 'Done' and 'Expired' as a segmented control; search; each card has title, subject, teacher, closing time, one meta line and one button.
-4. A shared date formatter: weekday, date and time in the school's time zone, with 'closes in 2 h' under 48 hours. Use it everywhere a date shows.
+4. A shared date formatter: weekday, date and time in the school's time zone, with 'closes in 2 h' under 48 hours. Pass the actual school timezone from the API and use the shared formatter everywhere a date shows. Current code often falls back to the browser timezone, and quiz detail has a separate formatter.
 5. Dashboard API: add closes_at (and opens_at for upcoming quizzes) and the section summary where missing.
 
 Tests: next-quiz selection rule, redirects, filters, date formatter, empty states.
@@ -405,25 +408,25 @@ Do:
 
 ## Phase 9: Score export (sections engine is built)
 
-Scores only. No grade bands, letter grades, result slips or candidate numbers: results are uploaded to another platform. The sections engine (formerly Prompt 1) is built and tested. Only the results and export prompt remains.
+Scores only. No grade bands, letter grades, result slips or candidate numbers: results are uploaded to another platform. The sections engine and teacher per-section result display are present. The authenticated CSV/XLSX export and UI are also present; the export currently omits per-section score columns, so this phase is not complete. The retired legacy export URL already redirects to the React results page.
 
 ### Results and export
 
 ```text
-Goal: per-section scores in results, and Excel or CSV export for teachers.
+Goal: export per-section scores as well as totals in Excel or CSV for teachers.
 
 Read: views/quiz_results_management.py (quiz_results_export_view, _best_attempts_per_quiz_student), teacher_results_api_view in api_views.py, frontend QuizResultsList.tsx, QuizResultDetail.tsx, StudentQuizResult.tsx.
 
 Do:
-1. Show per-section scores in the teacher result views (the student result already has them). No letter grade or band in section quizzes.
-2. New endpoint GET /api/v1/teacher/results/export/ with format=csv|xlsx, quiz_id, class_id, academic_year_id, term_id, attempt=best|latest|all, include_pending=0|1, include_percentage=0|1. Teachers see only their own quizzes; admins see their whole school; always school-scoped.
-3. Columns: admission number, student name, class, subject, quiz title, one column per section, total score, total marks, attempt number, status, submitted at.
-4. By default exclude attempts with ungraded essays and report how many were skipped (response header and UI warning). include_pending=1 includes them with status 'Pending grading'.
-5. Neutralise formula injection in both formats (prefix cells that start with = + - @ tab or CR). CSV is UTF-8 with BOM. Stream large exports.
-6. UI: an export control on QuizResultsList with format, attempt rule and pending toggle, loading and error states, and a pending count. Download through an authenticated fetch and blob so errors show.
-7. Retire the legacy /quizzes/results/export/ (redirect to the React results page).
+1. **Remaining:** add one dynamic column per quiz section, populated with that student's section score, to both CSV and XLSX. Preserve section order and answer-N scoring rules. Teacher result detail already displays section scores.
+2. Verify the existing GET /api/v1/teacher/results/export/ filters (`format`, `quiz_id`, `class_id`, `academic_year_id`, `term_id`, `attempt`, `include_pending`, `include_percentage`) remain school-scoped: teachers see their quizzes; admins see their school.
+3. Preserve columns: admission number, student name, class, subject, quiz title, one column per section, total score, total marks, attempt number, status, submitted at, and optional percentage.
+4. Preserve pending-essay behavior: exclude by default and report skipped count; include with status 'Pending grading' when selected.
+5. Preserve formula-cell neutralisation in CSV and XLSX, including cells beginning with `=`, `+`, `-`, `@`, tab or CR. Preserve CSV UTF-8 BOM and large-export behavior.
+6. Existing QuizResultsList export UI provides format, attempt rule, pending toggle, loading/error states and pending count. Verify it after adding section columns.
+7. The legacy `/quizzes/results/export/` route already redirects to the React results page; retain a redirect-target test.
 
-Tests: tenant and teacher scope, section columns, best/latest/all, pending exclusion, formula injection, CSV BOM, xlsx opens with openpyxl.
+Tests: add/verify tenant and teacher scope, section columns and values, best/latest/all, pending exclusion, formula injection, CSV BOM, and XLSX opens with openpyxl. No tests were run in the 2026-11-16 static review.
 ```
 
 ## Phase 10: Project work

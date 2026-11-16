@@ -60,6 +60,7 @@ from .results_export_api import (
     parse_boolean_filter,
     select_result_attempts,
 )
+from .attempt_finalisation import finalise_expired_for_quiz
 
 
 @ensure_csrf_cookie
@@ -1546,6 +1547,15 @@ def teacher_grading_detail_api_view(request, attempt_id):
     if school is None:
         return JsonResponse({"code": "FORBIDDEN", "message": "A valid school association is required."}, status=403)
 
+    # Finalise attempt if expired but unsubmitted
+    unsubmitted_attempt = QuizAttempt.objects.filter(
+        pk=attempt_id,
+        school=school,
+        is_submitted=False,
+    ).select_related("quiz").first()
+    if unsubmitted_attempt and unsubmitted_attempt.quiz:
+        finalise_expired_for_quiz(unsubmitted_attempt.quiz)
+
     attempts = QuizAttempt.objects.filter(
         pk=attempt_id,
         school=school,
@@ -1630,6 +1640,15 @@ def teacher_result_detail_api_view(request, attempt_id):
     school = get_user_school(request)
     if school is None:
         return JsonResponse({"code": "FORBIDDEN", "message": "A valid school association is required."}, status=403)
+
+    # Finalise attempt if expired but unsubmitted
+    unsubmitted_attempt = QuizAttempt.objects.filter(
+        pk=attempt_id,
+        school=school,
+        is_submitted=False,
+    ).select_related("quiz").first()
+    if unsubmitted_attempt and unsubmitted_attempt.quiz:
+        finalise_expired_for_quiz(unsubmitted_attempt.quiz)
 
     attempts = QuizAttempt.objects.filter(
         pk=attempt_id,
@@ -1799,6 +1818,19 @@ def teacher_results_api_view(request):
             status=400,
         )
 
+    quiz_id = request.GET.get("quiz_id", "").strip()
+    if quiz_id:
+        if not quiz_id.isdecimal():
+            return JsonResponse(
+                {"code": "VALIDATION_ERROR", "message": "quiz_id must be a positive integer."},
+                status=400,
+            )
+        quizzes_in_scope = quizzes.filter(pk=quiz_id)
+    else:
+        quizzes_in_scope = quizzes
+
+    finalise_expired_for_quiz(quizzes_in_scope)
+
     attempts = QuizAttempt.objects.filter(
         quiz__in=quizzes,
         school=school,
@@ -1808,13 +1840,7 @@ def teacher_results_api_view(request):
         is_submitted=True,
     ).filter(Q(quiz__subject__isnull=True) | Q(quiz__subject__school=school))
 
-    quiz_id = request.GET.get("quiz_id", "").strip()
     if quiz_id:
-        if not quiz_id.isdecimal():
-            return JsonResponse(
-                {"code": "VALIDATION_ERROR", "message": "quiz_id must be a positive integer."},
-                status=400,
-            )
         attempts = attempts.filter(quiz_id=quiz_id)
 
     class_id = request.GET.get("class_id", "").strip()
@@ -1930,6 +1956,8 @@ def teacher_grading_api_view(request):
         quizzes = Quiz.objects.filter(teacher=teacher, school=school)
     else:
         quizzes = Quiz.objects.filter(school=school)
+
+    finalise_expired_for_quiz(quizzes)
 
     include_graded = request.GET.get("include_graded") == "1"
     attempts = QuizAttempt.objects.filter(

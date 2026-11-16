@@ -61,6 +61,33 @@ services:
         condition: service_healthy
     volumes:
       - media_data:/app/media
+
+  finaliser:
+    restart: unless-stopped
+    build:
+      context: .
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        while true; do
+          python manage.py finalise_expired_attempts;
+          sleep 60;
+        done
+    environment:
+      DEBUG: ${DEBUG_DOCKER:-False}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in the environment or an optional .env file}
+      DB_HOST: ${DB_HOST_DOCKER:-db}
+      DB_NAME: ${DB_NAME:-quiz_system_db}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in the environment or an optional .env file}
+      DB_PORT: ${DB_PORT:-5432}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/1}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
 volumes:
   postgres_data:
   media_data:
