@@ -234,6 +234,19 @@ class Phase5StudentApiTests(TestCase):
         self.assertEqual(data["total_available"], 1)
         self.assertEqual(len(data["available_quizzes"]), 1)
         self.assertEqual(data["available_quizzes"][0]["title"], "Boggarts and Dementors Exam")
+        self.assertIn("closes_at", data["available_quizzes"][0])
+        self.assertIn("opens_at", data["available_quizzes"][0])
+        self.assertIn("sections", data["available_quizzes"][0])
+        self.assertIn("upcoming_quizzes", data)
+
+    def test_student_navigation_django_redirects(self):
+        """Django redirect targets: /student/assignments/ -> /app/student/quizzes, /student/progress/ -> /app/student/attempts."""
+        self.client.login(username=self.user_student_a.username, password=self.password)
+        res_assignments = self.client.get("/student/assignments/")
+        self.assertRedirects(res_assignments, "/app/student/quizzes", fetch_redirect_response=False)
+
+        res_progress = self.client.get("/student/progress/")
+        self.assertRedirects(res_progress, "/app/student/attempts", fetch_redirect_response=False)
 
     def test_student_quizzes_assigned_to_class_only(self):
         """Student A in Year 1 sees the quiz; Student B in Year 2 does not."""
@@ -258,6 +271,10 @@ class Phase5StudentApiTests(TestCase):
         self.assertEqual(data["title"], "Boggarts and Dementors Exam")
         self.assertEqual(data["can_attempt"], True)
         self.assertEqual(data["duration_minutes"], 30)
+        self.assertIn("sections", data)
+        self.assertIn("results_policy", data)
+        self.assertIn("available_from", data)
+        self.assertIn("available_until", data)
 
         # Student B (different class) gets 403
         self.client.login(username=self.user_student_b.username, password=self.password)
@@ -265,6 +282,54 @@ class Phase5StudentApiTests(TestCase):
             reverse("quiz_app:api_student_quiz_detail", kwargs={"quiz_id": self.quiz.id})
         )
         self.assertEqual(response_b.status_code, 403)
+
+    def test_student_quiz_detail_s3_sections_and_resume_payload(self):
+        """Student quiz detail payload includes section summaries, results policy, and remaining seconds for in-progress."""
+        from quiz_app.models import QuizSection
+        from django.utils import timezone
+        import datetime
+
+        # Create sections
+        sec1 = QuizSection.objects.create(
+            quiz=self.quiz,
+            school=self.school_a,
+            title="Section A: Theory",
+            order=1,
+            time_limit_minutes=15,
+            choose_n=1,
+        )
+        self.question_mcq.section = sec1
+        self.question_mcq.save()
+
+        # Create in-progress attempt started 5 minutes ago
+        five_mins_ago = timezone.now() - datetime.timedelta(minutes=5)
+        attempt = QuizAttempt.objects.create(
+            quiz=self.quiz,
+            student=self.student_a,
+            school=self.school_a,
+            is_submitted=False,
+            is_completed=False,
+            attempt_number=1,
+        )
+        QuizAttempt.objects.filter(pk=attempt.pk).update(started_at=five_mins_ago)
+
+        self.client.login(username=self.user_student_a.username, password=self.password)
+        response = self.client.get(
+            reverse("quiz_app:api_student_quiz_detail", kwargs={"quiz_id": self.quiz.id})
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+
+        self.assertEqual(data["in_progress_attempt_id"], attempt.id)
+        # 30 min duration - 5 min elapsed = 25 min = 1500 seconds remaining (+/- 5s)
+        self.assertIsNotNone(data["remaining_seconds"])
+        self.assertTrue(1450 <= data["remaining_seconds"] <= 1500)
+        self.assertEqual(data["results_policy"], "immediate" if self.quiz.show_results_immediately else "after_release")
+        self.assertEqual(len(data["sections"]), 1)
+        self.assertEqual(data["sections"][0]["title"], "Section A: Theory")
+        self.assertEqual(data["sections"][0]["question_count"], 1)
+        self.assertEqual(data["sections"][0]["time_limit"], 15)
+        self.assertEqual(data["sections"][0]["choose_n"], 1)
 
     def test_student_quiz_start_and_resume(self):
         """POST start creates attempt; second start resumes existing in-progress attempt."""

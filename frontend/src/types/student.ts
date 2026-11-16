@@ -7,19 +7,42 @@ import type { QuizResultSchoolInfo } from './teacher';
 export interface StudentDashboardQuiz {
   id: number;
   title: string;
+  description?: string;
   subject_name: string;
+  teacher_name?: string;
   duration_minutes: number;
   total_questions: number;
   total_marks: number;
+  max_attempts?: number;
+  attempts_count?: number;
+  available_from?: string | null;
   available_until: string | null;
+  opens_at?: string | null;
+  closes_at?: string | null;
+  sections?: StudentQuizDetailSectionSummary[];
+  sections_count?: number;
+  status?: string;
 }
 
 export interface StudentDashboardInProgressAttempt {
   id: number;
   quiz_id: number;
   quiz_title: string;
+  subject_name?: string;
+  teacher_name?: string;
   started_at: string | null;
   time_remaining_seconds: number | null;
+  duration_minutes?: number;
+  total_questions?: number;
+  total_marks?: number;
+  max_attempts?: number;
+  attempt_number?: number;
+  available_from?: string | null;
+  available_until?: string | null;
+  opens_at?: string | null;
+  closes_at?: string | null;
+  sections?: StudentQuizDetailSectionSummary[];
+  sections_count?: number;
 }
 
 export interface StudentDashboardRecentAttempt {
@@ -47,6 +70,7 @@ export interface StudentDashboardData {
   avg_score: number;
   best_score: number;
   available_quizzes: StudentDashboardQuiz[];
+  upcoming_quizzes?: StudentDashboardQuiz[];
   in_progress_attempts: StudentDashboardInProgressAttempt[];
   recent_attempts: StudentDashboardRecentAttempt[];
 }
@@ -81,6 +105,10 @@ export interface StudentQuiz {
   in_progress_attempt_id: number | null;
   available_from: string | null;
   available_until: string | null;
+  opens_at?: string | null;
+  closes_at?: string | null;
+  sections?: StudentQuizDetailSectionSummary[];
+  sections_count?: number;
 }
 
 export interface StudentQuizzesResponse {
@@ -99,6 +127,14 @@ export interface StudentPastAttempt {
   is_submitted: boolean;
   started_at: string | null;
   submitted_at: string | null;
+}
+
+export interface StudentQuizDetailSectionSummary {
+  id: number;
+  title: string;
+  question_count: number;
+  time_limit: number | null;
+  choose_n: number | null;
 }
 
 export interface StudentQuizDetail {
@@ -120,6 +156,9 @@ export interface StudentQuizDetail {
   attempt_message: string;
   require_password: boolean;
   in_progress_attempt_id: number | null;
+  remaining_seconds?: number | null;
+  sections?: StudentQuizDetailSectionSummary[];
+  results_policy?: 'immediate' | 'after_release';
   best_score: number | null;
   best_percentage: number | null;
   results_available: boolean;
@@ -289,6 +328,10 @@ export interface StudentQuizResultData {
   school_info?: QuizResultSchoolInfo;
   allow_review: boolean;
   results_available: boolean;
+  results_released?: boolean;
+  max_attempts?: number;
+  remaining_attempts?: number;
+  can_attempt?: boolean;
   show_correct_answers: boolean;
   questions: StudentReviewQuestion[];
 }

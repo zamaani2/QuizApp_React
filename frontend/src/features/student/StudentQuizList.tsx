@@ -1,38 +1,28 @@
 import { AppIcon } from '../../components/common/AppIcon';
 import React, { useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { studentApi } from '../../api/student';
-import type { StudentQuiz, StudentQuizStatus } from '../../types/student';
+import type { StudentQuiz } from '../../types/student';
 import { Alert } from '../../components/common/Alert';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
+import { formatClosingInfo, formatStudentDate, getOpeningRelativeHint } from '../../utils/studentDate';
 import './student.css';
 
-const STATUS_OPTIONS: { label: string; value: string }[] = [
-  { label: 'All', value: 'all' },
-  { label: 'Available', value: 'available' },
-  { label: 'In Progress', value: 'in_progress' },
-  { label: 'Completed', value: 'completed' },
-  { label: 'Upcoming', value: 'upcoming' },
-];
+type SegmentTab = 'todo' | 'done' | 'expired';
 
 export const StudentQuizList: React.FC = () => {
-  const location = useLocation();
-  const isAssignments = location.pathname.startsWith('/student/assignments');
-
   const [quizzes, setQuizzes] = useState<StudentQuiz[]>([]);
   const [className, setClassName] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [activeTab, setActiveTab] = useState<SegmentTab>('todo');
   const [searchTerm, setSearchTerm] = useState<string>('');
 
-  const loadQuizzes = async (status: string) => {
+  const loadQuizzes = async () => {
     try {
       setLoading(true);
       setError(null);
-      const res = await studentApi.getStudentQuizzes({
-        status: status === 'all' ? undefined : status,
-      });
+      const res = await studentApi.getStudentQuizzes();
       setQuizzes(res.quizzes);
       setClassName(res.class_name);
     } catch (err) {
@@ -43,42 +33,90 @@ export const StudentQuizList: React.FC = () => {
   };
 
   useEffect(() => {
-    loadQuizzes(statusFilter);
-  }, [statusFilter]);
+    loadQuizzes();
+  }, []);
 
-  const filteredQuizzes = quizzes.filter((q) => {
-    if (!searchTerm.trim()) return true;
-    const term = searchTerm.toLowerCase();
-    return (
-      q.title.toLowerCase().includes(term) ||
-      q.subject_name.toLowerCase().includes(term) ||
-      q.teacher_name.toLowerCase().includes(term)
-    );
-  });
+  const getFilteredQuizzes = () => {
+    let list = [...quizzes];
 
-  const getStatusBadge = (status: StudentQuizStatus) => {
-    switch (status) {
-      case 'available':
-        return <span className="stu-badge stu-badge--success">Available</span>;
-      case 'in_progress':
-        return <span className="stu-badge stu-badge--warning">In Progress</span>;
-      case 'completed':
-        return <span className="stu-badge stu-badge--muted">Completed</span>;
-      case 'upcoming':
-        return <span className="stu-badge stu-badge--sky">Upcoming</span>;
-      case 'expired':
-        return <span className="stu-badge stu-badge--danger">Expired</span>;
-      default:
-        return <span className="stu-badge stu-badge--muted">Unavailable</span>;
+    if (activeTab === 'todo') {
+      list = list.filter(
+        (q) => q.status === 'available' || q.status === 'in_progress' || q.status === 'upcoming'
+      );
+      // Sort by closing time soonest
+      list.sort((a, b) => {
+        const aTime = a.closes_at || a.available_until;
+        const bTime = b.closes_at || b.available_until;
+        if (!aTime && !bTime) return 0;
+        if (!aTime) return 1;
+        if (!bTime) return -1;
+        return new Date(aTime).getTime() - new Date(bTime).getTime();
+      });
+    } else if (activeTab === 'done') {
+      list = list.filter((q) => q.status === 'completed');
+    } else if (activeTab === 'expired') {
+      list = list.filter((q) => q.status === 'expired');
     }
+
+    if (searchTerm.trim()) {
+      const term = searchTerm.toLowerCase();
+      list = list.filter(
+        (q) =>
+          q.title.toLowerCase().includes(term) ||
+          q.subject_name.toLowerCase().includes(term) ||
+          (q.teacher_name && q.teacher_name.toLowerCase().includes(term))
+      );
+    }
+
+    return list;
+  };
+
+  const filteredQuizzes = getFilteredQuizzes();
+
+  const getButtonConfig = (quiz: StudentQuiz) => {
+    if (quiz.status === 'in_progress' && quiz.in_progress_attempt_id) {
+      return {
+        label: 'Resume',
+        link: `/student/take/${quiz.in_progress_attempt_id}`,
+        className: 'stu-btn-warning',
+      };
+    }
+    if (quiz.status === 'available' && quiz.can_attempt) {
+      return {
+        label: 'Read instructions and start',
+        link: `/student/quizzes/${quiz.id}`,
+        className: 'stu-btn-primary',
+      };
+    }
+    if (quiz.status === 'completed') {
+      return {
+        label: 'View result',
+        link: `/student/quizzes/${quiz.id}`,
+        className: 'stu-btn-outline',
+      };
+    }
+    return {
+      label: 'View details',
+      link: `/student/quizzes/${quiz.id}`,
+      className: 'stu-btn-outline',
+    };
+  };
+
+  const formatMetaLine = (quiz: StudentQuiz) => {
+    const timeStr = quiz.duration_minutes > 0 ? `${quiz.duration_minutes} min` : 'Untimed';
+    const sectionsCount = quiz.sections_count || quiz.sections?.length || 1;
+    const sectionsStr = `${sectionsCount} ${sectionsCount === 1 ? 'section' : 'sections'}`;
+    const remAttempts = Math.max(0, quiz.max_attempts - quiz.attempts_count);
+    const attemptsStr = `${remAttempts} ${remAttempts === 1 ? 'attempt' : 'attempts'} left`;
+    return `${timeStr} • ${sectionsStr} • ${attemptsStr}`;
   };
 
   return (
-    <div data-testid="student-quiz-list">
-      {/* Promotion Prep Style Header */}
-      <div className="stu-welcome">
+    <div data-testid="student-quiz-list" className="stu-quiz-list-container">
+      {/* Header */}
+      <div className="stu-welcome core-space--margin-bottom-4">
         <div className="stu-welcome__heading-row">
-          <h1 className="stu-welcome__name">{isAssignments ? 'My Assignments' : 'Available Quizzes'}</h1>
+          <h1 className="stu-welcome__name">Quizzes</h1>
           {className && (
             <span className="stu-welcome__role-badge">
               <AppIcon name="graduationCap" aria-hidden="true" /> {className}
@@ -86,14 +124,48 @@ export const StudentQuizList: React.FC = () => {
           )}
         </div>
         <p className="stu-welcome__subtitle">
-          {isAssignments
-            ? 'View quizzes and assessments assigned specifically to your class cohort.'
-            : 'Browse, start, or review your assigned quizzes and assessments.'}
+          Your assessments and assigned quizzes.
         </p>
       </div>
 
+      {/* Segmented Control */}
+      <div
+        className="stu-segmented-control"
+        role="group"
+        aria-label="Quiz status filters"
+        data-testid="quiz-segmented-control"
+      >
+        <button
+          type="button"
+          className={`stu-segmented-tab ${activeTab === 'todo' ? 'stu-segmented-tab--active' : ''}`}
+          aria-pressed={activeTab === 'todo'}
+          onClick={() => setActiveTab('todo')}
+          data-testid="tab-todo"
+        >
+          To do
+        </button>
+        <button
+          type="button"
+          className={`stu-segmented-tab ${activeTab === 'done' ? 'stu-segmented-tab--active' : ''}`}
+          aria-pressed={activeTab === 'done'}
+          onClick={() => setActiveTab('done')}
+          data-testid="tab-done"
+        >
+          Done
+        </button>
+        <button
+          type="button"
+          className={`stu-segmented-tab ${activeTab === 'expired' ? 'stu-segmented-tab--active' : ''}`}
+          aria-pressed={activeTab === 'expired'}
+          onClick={() => setActiveTab('expired')}
+          data-testid="tab-expired"
+        >
+          Expired
+        </button>
+      </div>
+
       {/* Search Input */}
-      <div className="core-space--margin-bottom-3">
+      <div className="core-space--margin-bottom-4">
         <div className="stu-search">
           <span className="stu-search__icon" aria-hidden="true">
             <AppIcon name="search" />
@@ -105,30 +177,16 @@ export const StudentQuizList: React.FC = () => {
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             aria-label="Search quizzes"
+            data-testid="quiz-search-input"
           />
         </div>
-      </div>
-
-      {/* Status Filter Horizontal Pills */}
-      <div className="stu-filter-pills" role="group" aria-label="Quiz status filters">
-        {STATUS_OPTIONS.map((opt) => (
-          <button
-            key={opt.value}
-            type="button"
-            className={`stu-filter-pill ${statusFilter === opt.value ? 'stu-filter-pill--active' : ''}`}
-            aria-pressed={statusFilter === opt.value}
-            onClick={() => setStatusFilter(opt.value)}
-          >
-            {opt.label}
-          </button>
-        ))}
       </div>
 
       {error && (
         <Alert variant="danger" dismissible={false} className="core-space--margin-bottom-3">
           <h5>Error loading quizzes</h5>
           <p className="core-space--margin-bottom-2">{error}</p>
-          <button className="stu-btn-outline" onClick={() => loadQuizzes(statusFilter)}>
+          <button className="stu-btn-outline" onClick={loadQuizzes}>
             Retry
           </button>
         </Alert>
@@ -139,100 +197,86 @@ export const StudentQuizList: React.FC = () => {
           <LoadingSpinner size="lg" message="Loading quizzes..." />
         </div>
       ) : filteredQuizzes.length === 0 ? (
-        <div className="stu-card core-text--center core-space--padding-y-5">
+        <div className="stu-card core-text--center core-space--padding-y-5" data-testid="quiz-list-empty">
           <AppIcon name="clipboardCheck" className="core-text--muted" style={{ fontSize: '2.5rem' }} aria-hidden="true" />
-          <h2 className="stu-card__title core-space--margin-top-3 core-space--margin-bottom-1" style={{ fontSize: '1.1rem' }}>No quizzes found</h2>
+          <h2 className="stu-card__title core-space--margin-top-3 core-space--margin-bottom-1" style={{ fontSize: '1.1rem' }}>
+            No quizzes found
+          </h2>
           <p className="core-text--muted core-space--margin-bottom-0" style={{ fontSize: '0.875rem' }}>
             {searchTerm
               ? 'No quizzes match your search filter.'
-              : 'There are no quizzes matching this status.'}
+              : activeTab === 'todo'
+              ? 'You have no quizzes to do right now.'
+              : activeTab === 'done'
+              ? 'You have not completed any quizzes yet.'
+              : 'No expired quizzes found.'}
           </p>
         </div>
       ) : (
-        /* Mobile-First Card List (Promotion Prep Style) */
-        <div className="stu-card-list">
-          {filteredQuizzes.map((quiz) => (
-            <div key={quiz.id} className="stu-quiz-card">
-              <div className="stu-quiz-card__header">
-                <div className="stu-quiz-card__icon-title">
-                  <div className="stu-quiz-card__icon">
-                    <AppIcon name="bookText" aria-hidden="true" />
-                  </div>
+        /* Mobile-First Card List */
+        <div className="stu-card-list" data-testid="quiz-cards-list">
+          {filteredQuizzes.map((quiz) => {
+            const btnConfig = getButtonConfig(quiz);
+            const isUpcoming = quiz.status === 'upcoming';
+            const closingDate = quiz.closes_at || quiz.available_until;
+            const openingDate = quiz.opens_at || quiz.available_from;
+
+            return (
+              <div key={quiz.id} className="stu-quiz-card" data-testid={`quiz-card-${quiz.id}`}>
+                <div className="stu-quiz-card__header">
                   <div>
-                    <h2 className="stu-quiz-card__title">{quiz.title}</h2>
-                    <div className="core-display-flex core-layout--align-center core-layout--gap-2 core-layout--wrap">
-                      <span className="stu-badge stu-badge--sky">{quiz.subject_name}</span>
-                      <span className="core-type--small core-text--muted">By {quiz.teacher_name}</span>
+                    <h2 className="stu-quiz-card__title" data-testid={`quiz-title-${quiz.id}`}>
+                      {quiz.title}
+                    </h2>
+                    <div className="core-display-flex core-layout--align-center core-layout--gap-2 core-layout--wrap core-space--margin-top-1">
+                      <span className="stu-badge stu-badge--sky" data-testid={`quiz-subject-${quiz.id}`}>
+                        {quiz.subject_name}
+                      </span>
+                      <span className="core-type--small core-text--muted" data-testid={`quiz-teacher-${quiz.id}`}>
+                        By {quiz.teacher_name}
+                      </span>
                     </div>
                   </div>
                 </div>
-                {getStatusBadge(quiz.status)}
-              </div>
 
-              {quiz.description && (
-                <p className="core-text--muted core-type--small core-space--margin-bottom-0" style={{ lineHeight: '1.4' }}>
-                  {quiz.description}
-                </p>
-              )}
-
-              <div className="stu-quiz-card__meta">
-                <span className="stu-quiz-card__meta-item">
-                  <AppIcon name="clock" aria-hidden="true" />
-                  {quiz.duration_minutes > 0 ? `${quiz.duration_minutes} mins` : 'Untimed'}
-                </span>
-                <span>•</span>
-                <span className="stu-quiz-card__meta-item">
-                  <AppIcon name="circleHelp" aria-hidden="true" />
-                  {quiz.total_questions} questions
-                </span>
-                <span>•</span>
-                <span className="stu-quiz-card__meta-item">
-                  <AppIcon name="star" aria-hidden="true" />
-                  {quiz.total_marks} marks
-                </span>
-                <span>•</span>
-                <span className="stu-quiz-card__meta-item">
-                  {quiz.attempts_count} of {quiz.max_attempts} attempts
-                </span>
-                {quiz.attempts_count > 0 && quiz.results_available && quiz.best_percentage !== null && (
-                  <>
-                    <span>•</span>
-                    <span className="stu-quiz-card__meta-item core-text--primary core-type--weight-semibold">
-                      Best: {quiz.best_percentage}%
-                    </span>
-                  </>
+                {/* Closing / Opening Time with relative hint */}
+                {(closingDate || openingDate) && (
+                  <div className="core-type--small core-text--muted core-space--margin-top-2" data-testid={`quiz-timing-${quiz.id}`}>
+                    <AppIcon name="clock" aria-hidden="true" className="core-space--margin-right-1" />
+                    {isUpcoming && openingDate ? (
+                      <span>
+                        Opens {formatStudentDate(openingDate)}
+                        {getOpeningRelativeHint(openingDate) && (
+                          <strong className="core-space--margin-left-1">({getOpeningRelativeHint(openingDate)})</strong>
+                        )}
+                      </span>
+                    ) : closingDate ? (
+                      <span>
+                        Closes {formatClosingInfo(closingDate).fullDisplay}
+                      </span>
+                    ) : null}
+                  </div>
                 )}
-              </div>
 
-              <div className="stu-quiz-card__footer">
-                {quiz.status === 'in_progress' && quiz.in_progress_attempt_id ? (
+                {/* Single Meta Line (time, sections, attempts) */}
+                <div className="stu-quiz-card__single-meta" data-testid={`quiz-meta-${quiz.id}`}>
+                  {formatMetaLine(quiz)}
+                </div>
+
+                {/* One Primary Button */}
+                <div className="stu-quiz-card__footer">
                   <Link
-                    to={`/student/take/${quiz.in_progress_attempt_id}`}
-                    className="stu-btn-warning"
-                    style={{ width: '100%' }}
+                    to={btnConfig.link}
+                    className={btnConfig.className}
+                    style={{ width: '100%', minHeight: '44px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                    data-testid={`quiz-action-btn-${quiz.id}`}
                   >
-                    Resume Assessment →
+                    {btnConfig.label} →
                   </Link>
-                ) : quiz.can_attempt ? (
-                  <Link
-                    to={`/student/quizzes/${quiz.id}`}
-                    className="stu-btn-primary"
-                    style={{ width: '100%' }}
-                  >
-                    Take Quiz
-                  </Link>
-                ) : (
-                  <Link
-                    to={`/student/quizzes/${quiz.id}`}
-                    className="stu-btn-outline"
-                    style={{ width: '100%' }}
-                  >
-                    View Details & Attempts
-                  </Link>
-                )}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

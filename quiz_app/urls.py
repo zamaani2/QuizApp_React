@@ -505,6 +505,8 @@ urlpatterns = [
     
     # Student Quiz URLs
     path("quizzes/available/", react_owned_page(student_quiz_list_view, "/app/student/quizzes"), name="student_quiz_list"),
+    path("student/assignments/", react_owned_page(student_quiz_list_view, "/app/student/quizzes"), name="student_assignments_redirect"),
+    path("student/progress/", react_owned_page(student_quiz_attempts_view, "/app/student/attempts"), name="student_progress_redirect"),
     path("quizzes/my-attempts/", react_owned_page(student_quiz_attempts_view, "/app/student/attempts"), name="student_quiz_attempts"),
     path("quizzes/<int:quiz_id>/preview/", react_owned_page(student_quiz_detail_view, "/app/student/quizzes/{quiz_id}"), name="student_quiz_detail"),
     path("quizzes/<int:quiz_id>/start/", react_owned_page(student_quiz_start_view, "/app/student/quizzes/{quiz_id}"), name="student_quiz_start"),

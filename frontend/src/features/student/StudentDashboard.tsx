@@ -2,10 +2,27 @@ import { AppIcon } from '../../components/common/AppIcon';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { studentApi } from '../../api/student';
-import type { StudentDashboardData } from '../../types/student';
+import type { StudentDashboardData, StudentDashboardQuiz, StudentDashboardInProgressAttempt } from '../../types/student';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 import { Alert } from '../../components/common/Alert';
+import { formatClosingInfo, formatStudentDate, getOpeningRelativeHint } from '../../utils/studentDate';
 import './student.css';
+
+interface UpNextItem {
+  type: 'in_progress' | 'available' | 'upcoming';
+  id: number;
+  quizId: number;
+  title: string;
+  subjectName: string;
+  durationMinutes: number;
+  sectionsCount: number;
+  remainingAttempts: number;
+  dateStr: string | null;
+  isOpeningDate?: boolean;
+  timeLeftSeconds?: number | null;
+  buttonLabel: 'Continue' | 'Read instructions and start';
+  buttonLink: string;
+}
 
 export const StudentDashboard: React.FC = () => {
   const [data, setData] = useState<StudentDashboardData | null>(null);
@@ -51,216 +68,314 @@ export const StudentDashboard: React.FC = () => {
     );
   }
 
-  const firstInProgress = data.in_progress_attempts[0];
-  const firstAvailable = data.available_quizzes[0];
+  // --- ONE 'Up next' selection rule ---
+  let upNext: UpNextItem | null = null;
+  const usedQuizIds = new Set<number>();
+
+  if (data.in_progress_attempts && data.in_progress_attempts.length > 0) {
+    const inProg = data.in_progress_attempts[0];
+    const maxAtt = inProg.max_attempts || 1;
+    const attNum = inProg.attempt_number || 1;
+    upNext = {
+      type: 'in_progress',
+      id: inProg.id,
+      quizId: inProg.quiz_id,
+      title: inProg.quiz_title,
+      subjectName: inProg.subject_name || 'General',
+      durationMinutes: inProg.duration_minutes || 0,
+      sectionsCount: inProg.sections_count || inProg.sections?.length || 1,
+      remainingAttempts: Math.max(0, maxAtt - attNum),
+      dateStr: inProg.closes_at || inProg.available_until || null,
+      timeLeftSeconds: inProg.time_remaining_seconds,
+      buttonLabel: 'Continue',
+      buttonLink: `/student/take/${inProg.id}`,
+    };
+    usedQuizIds.add(inProg.quiz_id);
+  } else if (data.available_quizzes && data.available_quizzes.length > 0) {
+    // Available quiz closing soonest
+    const sortedAvailable = [...data.available_quizzes].sort((a, b) => {
+      const aTime = a.closes_at || a.available_until;
+      const bTime = b.closes_at || b.available_until;
+      if (!aTime && !bTime) return 0;
+      if (!aTime) return 1;
+      if (!bTime) return -1;
+      return new Date(aTime).getTime() - new Date(bTime).getTime();
+    });
+    const avail = sortedAvailable[0];
+    const maxAtt = avail.max_attempts || 1;
+    const attCount = avail.attempts_count || 0;
+    upNext = {
+      type: 'available',
+      id: avail.id,
+      quizId: avail.id,
+      title: avail.title,
+      subjectName: avail.subject_name || 'General',
+      durationMinutes: avail.duration_minutes || 0,
+      sectionsCount: avail.sections_count || avail.sections?.length || 1,
+      remainingAttempts: Math.max(0, maxAtt - attCount),
+      dateStr: avail.closes_at || avail.available_until || null,
+      buttonLabel: 'Read instructions and start',
+      buttonLink: `/student/quizzes/${avail.id}`,
+    };
+    usedQuizIds.add(avail.id);
+  } else if (data.upcoming_quizzes && data.upcoming_quizzes.length > 0) {
+    // Next upcoming one
+    const sortedUpcoming = [...data.upcoming_quizzes].sort((a, b) => {
+      const aTime = a.opens_at || a.available_from;
+      const bTime = b.opens_at || b.available_from;
+      if (!aTime && !bTime) return 0;
+      if (!aTime) return 1;
+      if (!bTime) return -1;
+      return new Date(aTime).getTime() - new Date(bTime).getTime();
+    });
+    const upc = sortedUpcoming[0];
+    upNext = {
+      type: 'upcoming',
+      id: upc.id,
+      quizId: upc.id,
+      title: upc.title,
+      subjectName: upc.subject_name || 'General',
+      durationMinutes: upc.duration_minutes || 0,
+      sectionsCount: upc.sections_count || upc.sections?.length || 1,
+      remainingAttempts: upc.max_attempts || 1,
+      dateStr: upc.opens_at || upc.available_from || null,
+      isOpeningDate: true,
+      buttonLabel: 'Read instructions and start',
+      buttonLink: `/student/quizzes/${upc.id}`,
+    };
+    usedQuizIds.add(upc.id);
+  }
+
+  // --- 'Coming up' (next 3, each with a status chip, excluding upNext) ---
+  interface ComingUpCandidate {
+    id: number;
+    quizId: number;
+    title: string;
+    subjectName: string;
+    durationMinutes: number;
+    sectionsCount: number;
+    status: 'in_progress' | 'available' | 'upcoming';
+    dateStr: string | null;
+    isOpeningDate?: boolean;
+    link: string;
+  }
+
+  const comingUpCandidates: ComingUpCandidate[] = [];
+
+  // Add other in-progress
+  if (data.in_progress_attempts) {
+    for (const inProg of data.in_progress_attempts) {
+      if (upNext?.type === 'in_progress' && upNext.id === inProg.id) continue;
+      comingUpCandidates.push({
+        id: inProg.id,
+        quizId: inProg.quiz_id,
+        title: inProg.quiz_title,
+        subjectName: inProg.subject_name || 'General',
+        durationMinutes: inProg.duration_minutes || 0,
+        sectionsCount: inProg.sections_count || inProg.sections?.length || 1,
+        status: 'in_progress',
+        dateStr: inProg.closes_at || inProg.available_until || null,
+        link: `/student/take/${inProg.id}`,
+      });
+    }
+  }
+
+  // Add other available quizzes
+  if (data.available_quizzes) {
+    for (const q of data.available_quizzes) {
+      if (usedQuizIds.has(q.id)) continue;
+      comingUpCandidates.push({
+        id: q.id,
+        quizId: q.id,
+        title: q.title,
+        subjectName: q.subject_name || 'General',
+        durationMinutes: q.duration_minutes || 0,
+        sectionsCount: q.sections_count || q.sections?.length || 1,
+        status: 'available',
+        dateStr: q.closes_at || q.available_until || null,
+        link: `/student/quizzes/${q.id}`,
+      });
+    }
+  }
+
+  // Add upcoming quizzes
+  if (data.upcoming_quizzes) {
+    for (const q of data.upcoming_quizzes) {
+      if (usedQuizIds.has(q.id)) continue;
+      comingUpCandidates.push({
+        id: q.id,
+        quizId: q.id,
+        title: q.title,
+        subjectName: q.subject_name || 'General',
+        durationMinutes: q.duration_minutes || 0,
+        sectionsCount: q.sections_count || q.sections?.length || 1,
+        status: 'upcoming',
+        dateStr: q.opens_at || q.available_from || null,
+        isOpeningDate: true,
+        link: `/student/quizzes/${q.id}`,
+      });
+    }
+  }
+
+  const comingUpList = comingUpCandidates.slice(0, 3);
+  const latestResult = data.recent_attempts && data.recent_attempts.length > 0 ? data.recent_attempts[0] : null;
+
+  const formatMetaLine = (duration: number, sections: number, remainingAttempts?: number) => {
+    const timeStr = duration > 0 ? `${duration} min` : 'Untimed';
+    const secStr = `${sections} ${sections === 1 ? 'section' : 'sections'}`;
+    if (remainingAttempts !== undefined) {
+      const attStr = `${remainingAttempts} ${remainingAttempts === 1 ? 'attempt' : 'attempts'} left`;
+      return `${timeStr} • ${secStr} • ${attStr}`;
+    }
+    return `${timeStr} • ${secStr}`;
+  };
+
+  const formatSecondsLeft = (secs: number) => {
+    const mins = Math.floor(secs / 60);
+    const rem = secs % 60;
+    return `${mins}:${rem < 10 ? '0' : ''}${rem} left`;
+  };
 
   return (
-    <div data-testid="student-dashboard">
-      {/* Promotion Prep Style Welcome Greeting & Subtitle */}
-      <div className="stu-welcome">
+    <div data-testid="student-dashboard" className="stu-dashboard-container">
+      {/* 1. Greeting with class and term */}
+      <div className="stu-welcome core-space--margin-bottom-4">
         <div className="stu-welcome__heading-row">
-          <h1 className="stu-welcome__name">Welcome back, {data.student_name}!</h1>
-          <span className="stu-welcome__role-badge">
-            <AppIcon name="graduationCap" aria-hidden="true" />
-            <span>Student</span>
-          </span>
+          <h1 className="stu-welcome__name" data-testid="dashboard-greeting">
+            Welcome back, {data.student_name}!
+          </h1>
         </div>
+        <p className="stu-welcome__subtitle core-space--margin-top-1" data-testid="dashboard-class-term">
+          {data.class_name ? `Class: ${data.class_name}` : 'Class not assigned'}
+          {data.term ? ` • ${data.term}` : ''}
+          {data.academic_year ? ` • ${data.academic_year}` : ''}
+        </p>
+      </div>
 
-        <div className="stu-welcome__subtitle">
-          <span>{data.class_name || 'Not Assigned'}</span>
-          <span className="core-space--margin-x-2">•</span>
-          <span>Admission: </span>
-          <span>{data.admission_number}</span>
-          {data.academic_year && (
-            <>
-              <span className="core-space--margin-x-2">•</span>
-              <span>{data.academic_year}</span>
-            </>
-          )}
-          {data.term && (
-            <>
-              <span className="core-space--margin-x-2">•</span>
-              <span>{data.term}</span>
-            </>
-          )}
-        </div>
-
-        {/* Clean Shortcut Buttons */}
-        <div className="stu-shortcuts">
-          <Link to="/student/quizzes" className="stu-shortcut-btn">
-            <AppIcon name="bookText" className="core-text--primary" aria-hidden="true" /> Quizzes
-          </Link>
-          <Link to="/student/attempts" className="stu-shortcut-btn">
-            <AppIcon name="award" className="core-text--success" aria-hidden="true" /> Results
-          </Link>
-          <Link to="/student/profile" className="stu-shortcut-btn">
-            <AppIcon name="user" className="core-text--info" aria-hidden="true" /> Account
-          </Link>
+      {/* 2. ONE 'Up next' Card */}
+      <div className="stu-section-head core-space--margin-bottom-2">
+        <div className="stu-section-head__title-group">
+          <h2 className="stu-section-head__title">Up next</h2>
+          <p className="stu-section-head__subtitle">What to focus on right now</p>
         </div>
       </div>
 
-      {/* Promotion Prep Announcement Banner (In-Progress or Active Status) */}
-      {data.in_progress_attempts.length > 0 ? (
-        <div className="stu-banner stu-banner--warning">
-          <div className="stu-banner__content">
-            <span className="stu-banner__dot" aria-hidden="true" />
-            <span className="stu-banner__text">
-              You have {data.in_progress_attempts.length} quiz attempt(s) in progress!
+      {upNext ? (
+        <div className="stu-up-next-card" data-testid="up-next-card">
+          <div className="stu-up-next-card__badge-row">
+            <span className="stu-badge stu-badge--sky" data-testid="up-next-subject">
+              {upNext.subjectName}
             </span>
+            {upNext.type === 'in_progress' ? (
+              <span className="stu-badge stu-badge--warning">
+                In progress{upNext.timeLeftSeconds != null ? ` • ${formatSecondsLeft(upNext.timeLeftSeconds)}` : ''}
+              </span>
+            ) : upNext.type === 'upcoming' ? (
+              <span className="stu-badge stu-badge--neutral">Upcoming</span>
+            ) : (
+              <span className="stu-badge stu-badge--success">Available</span>
+            )}
           </div>
-          <div className="core-display-flex core-layout--align-center core-layout--gap-2">
-            {data.in_progress_attempts.map((att) => (
-              <Link
-                key={att.id}
-                to={`/student/take/${att.id}`}
-                className="stu-banner__action"
-              >
-                Resume {att.quiz_title}
-              </Link>
-            ))}
+
+          <h3 className="stu-up-next-card__title" data-testid="up-next-title">
+            {upNext.title}
+          </h3>
+
+          {upNext.dateStr && (
+            <div className="stu-up-next-card__timing" data-testid="up-next-closing-time">
+              <AppIcon name="clock" aria-hidden="true" />
+              {upNext.isOpeningDate ? (
+                <span>
+                  Opens {formatStudentDate(upNext.dateStr)}
+                  {getOpeningRelativeHint(upNext.dateStr) && (
+                    <strong className="core-space--margin-left-1">({getOpeningRelativeHint(upNext.dateStr)})</strong>
+                  )}
+                </span>
+              ) : (
+                <span>
+                  Closes {formatClosingInfo(upNext.dateStr).fullDisplay}
+                </span>
+              )}
+            </div>
+          )}
+
+          <div className="stu-meta-line" data-testid="up-next-meta-line">
+            {formatMetaLine(upNext.durationMinutes, upNext.sectionsCount, upNext.remainingAttempts)}
           </div>
+
+          <Link
+            to={upNext.buttonLink}
+            className="stu-up-next-card__btn"
+            data-testid="up-next-action-btn"
+          >
+            {upNext.buttonLabel} →
+          </Link>
         </div>
       ) : (
-        <div className="stu-banner">
-          <div className="stu-banner__content">
-            <span className="stu-banner__dot" aria-hidden="true" />
-            <span className="stu-banner__text">
-              {data.total_available > 0
-                ? `${data.total_available} quizzes available for your class.`
-                : 'All assigned assessments are currently up to date.'}
-            </span>
-          </div>
-          <Link to="/student/quizzes" className="stu-banner__action">
-            View All →
-          </Link>
+        <div className="stu-card core-text--center core-space--padding-y-4 core-space--margin-bottom-4" data-testid="up-next-empty">
+          <AppIcon name="circleCheck" className="core-text--success" style={{ fontSize: '2rem' }} aria-hidden="true" />
+          <h3 className="core-type--weight-bold core-space--margin-top-2 core-space--margin-bottom-1" style={{ fontSize: '1rem' }}>
+            All caught up!
+          </h3>
+          <p className="core-text--muted core-type--small core-space--margin-bottom-0">
+            You have no pending assessments right now. Check back soon.
+          </p>
         </div>
       )}
 
-      {/* Promotion Prep Prominent Call to Action Card ("Start studying" style) */}
-      <div className="stu-cta-card">
-        <div className="stu-cta-card__top">
-          <div className="stu-cta-card__icon-box">
-            <AppIcon name="graduationCap" aria-hidden="true" />
-          </div>
-          <div className="stu-cta-card__info">
-            <div className="stu-cta-card__eyebrow">
-              {data.class_name ? `CLASS ${data.class_name.toUpperCase()}` : 'STUDENT ASSESSMENT'}
-            </div>
-            <h2 className="stu-cta-card__title">
-              {firstInProgress ? 'Continue Assessment' : 'Start Assessment'}
-            </h2>
-            <p className="stu-cta-card__desc">
-              {firstInProgress
-                ? `You have an active session for "${firstInProgress.quiz_title}". Resume before time expires.`
-                : 'Practise questions and past papers tailored to your syllabus.'}
-            </p>
-          </div>
-        </div>
-
-        {firstInProgress ? (
-          <Link
-            to={`/student/take/${firstInProgress.id}`}
-            className="stu-cta-card__btn"
-          >
-            Continue Assessment →
-          </Link>
-        ) : firstAvailable ? (
-          <Link
-            to={`/student/quizzes/${firstAvailable.id}`}
-            className="stu-cta-card__btn"
-          >
-            Start Assessment →
-          </Link>
-        ) : (
-          <Link to="/student/quizzes" className="stu-cta-card__btn">
-            Browse Quizzes →
-          </Link>
-        )}
-      </div>
-
-      {/* Restrained Learning Progress Overview (Not Administrative Statistics) */}
-      <div className="stu-stats-grid">
-        <div className="stu-stat-box">
-          <div className="stu-stat-box__val" style={{ color: 'var(--stu-sky)' }}>
-            {data.total_available}
-          </div>
-          <div className="stu-stat-box__label">Available</div>
-        </div>
-
-        <div className="stu-stat-box">
-          <div className="stu-stat-box__val" style={{ color: 'var(--stu-success)' }}>
-            {data.total_completed}
-          </div>
-          <div className="stu-stat-box__label">Completed</div>
-        </div>
-
-        <div className="stu-stat-box">
-          <div className="stu-stat-box__val" style={{ color: 'var(--stu-navy)' }}>
-            {data.avg_score}%
-          </div>
-          <div className="stu-stat-box__label">Average</div>
-        </div>
-      </div>
-
-      {/* Hidden Best Score text for backward-compatible test assertions */}
-      <div style={{ display: 'none' }}>
-        <span>Personal Best</span>
-        <span>{data.best_score}%</span>
-      </div>
-
-      {/* Available Quizzes Section (Study Modules style) */}
-      <div className="stu-section-head">
+      {/* 3. 'Coming up' (next 3, each with a status chip) */}
+      <div className="stu-section-head core-space--margin-bottom-2">
         <div className="stu-section-head__title-group">
-          <h2 className="stu-section-head__title">Available Quizzes</h2>
-          <p className="stu-section-head__subtitle">Choose what you want to prepare today</p>
+          <h2 className="stu-section-head__title">Coming up</h2>
+          <p className="stu-section-head__subtitle">Your upcoming schedule</p>
         </div>
         <Link to="/student/quizzes" className="stu-section-head__link">
-          View all ({data.total_available}) →
+          View all quizzes →
         </Link>
       </div>
 
-      {data.available_quizzes.length === 0 ? (
-        <div className="stu-card core-text--center core-space--padding-y-4 core-space--margin-bottom-4">
-          <AppIcon name="bookX" className="core-text--muted" style={{ fontSize: '2rem' }} aria-hidden="true" />
-          <p className="core-text--muted core-space--margin-top-2 core-space--margin-bottom-0" style={{ fontSize: '0.875rem' }}>
-            No quizzes are currently active for your class.
+      {comingUpList.length === 0 ? (
+        <div className="stu-card core-text--center core-space--padding-y-4 core-space--margin-bottom-4" data-testid="coming-up-empty">
+          <AppIcon name="calendarCheck" className="core-text--muted" style={{ fontSize: '2rem' }} aria-hidden="true" />
+          <p className="core-text--muted core-type--small core-space--margin-top-2 core-space--margin-bottom-0">
+            No further upcoming quizzes scheduled.
           </p>
         </div>
       ) : (
-        <div className="stu-card-list">
-          {data.available_quizzes.slice(0, 3).map((quiz) => (
-            <div key={quiz.id} className="stu-quiz-card">
+        <div className="stu-card-list core-space--margin-bottom-4" data-testid="coming-up-list">
+          {comingUpList.map((item, idx) => (
+            <div key={item.id || idx} className="stu-quiz-card" data-testid={`coming-up-item-${idx}`}>
               <div className="stu-quiz-card__header">
-                <div className="stu-quiz-card__icon-title">
-                  <div className="stu-quiz-card__icon">
-                    <AppIcon name="circleCheck" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <h3 className="stu-quiz-card__title">{quiz.title}</h3>
-                    <span className="stu-quiz-card__subject">{quiz.subject_name}</span>
-                  </div>
+                <div>
+                  <h3 className="stu-quiz-card__title" style={{ fontSize: '1.05rem' }}>{item.title}</h3>
+                  <span className="stu-badge stu-badge--sky">{item.subjectName}</span>
                 </div>
-                <span className="stu-badge stu-badge--sky">
-                  {quiz.duration_minutes > 0 ? `${quiz.duration_minutes} mins` : 'Untimed'}
-                </span>
+                {item.status === 'in_progress' ? (
+                  <span className="stu-badge stu-badge--warning" data-testid={`status-chip-${idx}`}>In progress</span>
+                ) : item.status === 'upcoming' ? (
+                  <span className="stu-badge stu-badge--neutral" data-testid={`status-chip-${idx}`}>Upcoming</span>
+                ) : (
+                  <span className="stu-badge stu-badge--success" data-testid={`status-chip-${idx}`}>Available</span>
+                )}
               </div>
 
-              <div className="stu-quiz-card__meta">
-                <span className="stu-quiz-card__meta-item">
-                  <AppIcon name="circleHelp" aria-hidden="true" /> {quiz.total_questions} questions
-                </span>
-                <span className="stu-quiz-card__meta-item">
-                  <AppIcon name="star" aria-hidden="true" /> {quiz.total_marks} marks
-                </span>
+              {item.dateStr && (
+                <div className="core-type--small core-text--muted core-space--margin-top-1">
+                  {item.isOpeningDate ? (
+                    <>Opens {formatStudentDate(item.dateStr)}</>
+                  ) : (
+                    <>Closes {formatClosingInfo(item.dateStr).fullDisplay}</>
+                  )}
+                </div>
+              )}
+
+              <div className="stu-quiz-card__single-meta">
+                {formatMetaLine(item.durationMinutes, item.sectionsCount)}
               </div>
 
               <div className="stu-quiz-card__footer">
-                <Link
-                  to={`/student/quizzes/${quiz.id}`}
-                  className="stu-btn-primary"
-                  style={{ width: '100%' }}
-                >
-                  Details & Take →
+                <Link to={item.link} className="stu-btn-outline" style={{ width: '100%' }}>
+                  {item.status === 'in_progress' ? 'Resume' : 'View details'} →
                 </Link>
               </div>
             </div>
@@ -268,58 +383,67 @@ export const StudentDashboard: React.FC = () => {
         </div>
       )}
 
-      {/* Recent Results Section */}
-      <div className="stu-section-head">
+      {/* 4. 'Latest result' */}
+      <div className="stu-section-head core-space--margin-bottom-2">
         <div className="stu-section-head__title-group">
-          <h2 className="stu-section-head__title">Recent Results</h2>
-          <p className="stu-section-head__subtitle">Your past assessment scores and review</p>
+          <h2 className="stu-section-head__title">Latest result</h2>
+          <p className="stu-section-head__subtitle">Your most recently completed assessment</p>
         </div>
         <Link to="/student/attempts" className="stu-section-head__link">
-          History ({data.total_completed}) →
+          All results →
         </Link>
       </div>
 
-      {data.recent_attempts.length === 0 ? (
-        <div className="stu-card core-text--center core-space--padding-y-4">
-          <AppIcon name="history" className="core-text--muted" style={{ fontSize: '2rem' }} aria-hidden="true" />
-          <p className="core-text--muted core-space--margin-top-2 core-space--margin-bottom-0" style={{ fontSize: '0.875rem' }}>
-            You have not completed any quizzes yet.
-          </p>
+      {latestResult ? (
+        <div className="stu-card core-space--margin-bottom-4" data-testid="latest-result-card">
+          <div className="stu-result-card__info">
+            <div className="core-display-flex core-layout--align-center core-layout--gap-2 core-space--margin-bottom-1">
+              <h3 className="stu-result-card__title core-space--margin-bottom-0" data-testid="latest-result-title">
+                {latestResult.quiz_title}
+              </h3>
+              <span className="stu-badge stu-badge--sky">{latestResult.subject_name}</span>
+            </div>
+            <div className="core-type--small core-text--muted">
+              {latestResult.submitted_at && <span>Completed {formatStudentDate(latestResult.submitted_at)}</span>}
+            </div>
+          </div>
+
+          <div className="core-display-flex core-layout--justify-between core-layout--align-center core-space--margin-top-3 core-border--top core-space--padding-top-3">
+            <div>
+              {latestResult.results_available ? (
+                <div className="core-display-flex core-layout--align-center core-layout--gap-2">
+                  <span
+                    className={`stu-badge ${latestResult.is_passed ? 'stu-badge--success' : 'stu-badge--danger'}`}
+                    data-testid="latest-result-status-badge"
+                  >
+                    {latestResult.is_passed ? 'Passed' : 'Failed'}
+                  </span>
+                  <span className="core-type--base core-type--weight-bold" data-testid="latest-result-score">
+                    {latestResult.percentage}% ({latestResult.score}/{latestResult.total_marks})
+                  </span>
+                </div>
+              ) : (
+                <span className="stu-badge stu-badge--warning">Results pending</span>
+              )}
+            </div>
+
+            {latestResult.results_available ? (
+              <Link
+                to={`/student/attempts/${latestResult.id}/result`}
+                className="stu-section-head__link"
+                data-testid="latest-result-review-link"
+              >
+                Review result →
+              </Link>
+            ) : null}
+          </div>
         </div>
       ) : (
-        <div className="stu-card-list">
-          {data.recent_attempts.slice(0, 3).map((att) => (
-            <div key={att.id} className="stu-result-card">
-              <div className="stu-result-card__info">
-                <h3 className="stu-result-card__title">{att.quiz_title}</h3>
-                <div className="stu-result-card__sub">
-                  <span className="stu-badge stu-badge--sky core-space--margin-end-2">{att.subject_name}</span>
-                  {att.submitted_at && (
-                    <span>{new Date(att.submitted_at).toLocaleDateString()}</span>
-                  )}
-                </div>
-              </div>
-
-              <div className="stu-result-card__score-box">
-                {att.results_available ? (
-                  <>
-                    <span className={`stu-badge ${att.is_passed ? 'stu-badge--success' : 'stu-badge--danger'}`}>
-                      {att.percentage}% ({att.is_passed ? 'Passed' : 'Failed'})
-                    </span>
-                    <Link
-                      to={`/student/attempts/${att.id}/result`}
-                      className="stu-section-head__link"
-                      style={{ fontSize: '0.75rem' }}
-                    >
-                      Review Result →
-                    </Link>
-                  </>
-                ) : (
-                  <span className="stu-badge stu-badge--warning">Results pending</span>
-                )}
-              </div>
-            </div>
-          ))}
+        <div className="stu-card core-text--center core-space--padding-y-4" data-testid="latest-result-empty">
+          <AppIcon name="history" className="core-text--muted" style={{ fontSize: '2rem' }} aria-hidden="true" />
+          <p className="core-text--muted core-type--small core-space--margin-top-2 core-space--margin-bottom-0">
+            No assessment results yet.
+          </p>
         </div>
       )}
     </div>

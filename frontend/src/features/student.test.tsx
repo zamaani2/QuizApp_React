@@ -78,13 +78,10 @@ describe('Phase 5 Student Feature Components', () => {
         expect(screen.getByText('Welcome back, Harry Potter!')).toBeInTheDocument();
       });
 
-      expect(screen.getByText('Year 1')).toBeInTheDocument();
-      expect(screen.getAllByText('ADM-001').length).toBeGreaterThanOrEqual(1);
-      expect(screen.getByText('88.5%')).toBeInTheDocument();
-      expect(screen.getByText('98%')).toBeInTheDocument();
+      expect(screen.getByText(/Year 1/)).toBeInTheDocument();
       expect(screen.getByText('Defense Against the Dark Arts Quiz')).toBeInTheDocument();
       expect(screen.getByText('Potions Basics')).toBeInTheDocument();
-      expect(screen.getByText('Resume Defense Against the Dark Arts Quiz')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /Continue/i })).toBeInTheDocument();
     });
   });
 
@@ -132,13 +129,13 @@ describe('Phase 5 Student Feature Components', () => {
         expect(screen.getByText('Transfiguration Fundamentals')).toBeInTheDocument();
       });
 
-      expect(screen.getByText('Available Quizzes')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 1, name: /Quizzes/i })).toBeInTheDocument();
       expect(screen.getByText('Transfiguration')).toBeInTheDocument();
       expect(screen.getByText('By Prof. McGonagall')).toBeInTheDocument();
-      expect(screen.getByText('45 mins')).toBeInTheDocument();
-      expect(screen.getByText('Take Quiz')).toBeInTheDocument();
+      expect(screen.getByText(/45 min/)).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /Read instructions and start/i })).toBeInTheDocument();
       const filterGroup = screen.getByRole('group', { name: 'Quiz status filters' });
-      expect(within(filterGroup).getByRole('button', { name: 'All' })).toHaveAttribute(
+      expect(within(filterGroup).getByRole('button', { name: 'To do' })).toHaveAttribute(
         'aria-pressed',
         'true'
       );
@@ -195,7 +192,7 @@ describe('Phase 5 Student Feature Components', () => {
       expect(
         screen.getByText('Read questions carefully. Choose the single best answer.')
       ).toBeInTheDocument();
-      expect(screen.getByText('Start Assessment Now')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^Start/i })).toBeInTheDocument();
     });
   });
 
@@ -241,10 +238,10 @@ describe('Phase 5 Student Feature Components', () => {
         expect(screen.getByText('Herbology Practical')).toBeInTheDocument();
       });
 
-      expect(screen.getByText('My Quiz Attempts')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 1, name: 'Results' })).toBeInTheDocument();
       expect(screen.getByText('Herbology')).toBeInTheDocument();
       expect(screen.getAllByText('96%').length).toBeGreaterThanOrEqual(1);
-      expect(screen.getByText('Review Result')).toBeInTheDocument();
+      expect(screen.getByText(/Review result/i)).toBeInTheDocument();
     });
   });
 
@@ -303,7 +300,7 @@ describe('Phase 5 Student Feature Components', () => {
         expect(screen.getByText('Herbology Practical')).toBeInTheDocument();
       });
 
-      expect(screen.getByText('Passed')).toBeInTheDocument();
+      expect(screen.getByText('Well done, you passed!')).toBeInTheDocument();
       expect(screen.getByText('100%')).toBeInTheDocument();
       expect(
         screen.getByText(/What earmuffs color protects against Mandrake cries/i)
@@ -679,8 +676,8 @@ describe('Phase 5 Student Feature Components', () => {
       expect(await screen.findByText('Answer offline.')).toBeInTheDocument();
       fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Local answer' } });
       expect(screen.getByText(/You are offline\. Your 1 answer is safe on this device/)).toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: 'Submit Quiz' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Confirm and Submit' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Review and submit' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Submit exam' }));
 
       expect(screen.getAllByText(/Reconnect to submit/).length).toBeGreaterThan(0);
       expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -732,7 +729,7 @@ describe('Phase 5 Student Feature Components', () => {
 
       expect(screen.getByText('How should one approach a Hippogriff?')).toBeInTheDocument();
       expect(screen.getByText('Bowing with continuous eye contact')).toBeInTheDocument();
-      expect(screen.getByText('Submit Quiz')).toBeInTheDocument();
+      expect(screen.getByText('Review and submit')).toBeInTheDocument();
       expect(screen.getByTestId('quiz-timer')).toBeInTheDocument();
     });
 

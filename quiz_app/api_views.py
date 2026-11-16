@@ -2131,7 +2131,17 @@ def student_dashboard_api_view(request):
     ).filter(
         Q(available_from__lte=now) | Q(available_from__isnull=True),
         Q(available_until__gte=now) | Q(available_until__isnull=True),
-    ).select_related("subject").distinct()
+    ).select_related("subject", "teacher").order_by(
+        F("available_until").asc(nulls_last=True), "pk"
+    ).distinct()
+
+    upcoming_quizzes_qs = Quiz.objects.filter(
+        classes=assigned_class,
+        school=school,
+        status="published",
+        is_active=True,
+        available_from__gt=now,
+    ).select_related("subject", "teacher").order_by("available_from", "pk").distinct()
 
     all_attempts = QuizAttempt.objects.filter(
         student=student,
@@ -2148,28 +2158,103 @@ def student_dashboard_api_view(request):
 
     avail_list = []
     for q in available_quizzes_qs[:10]:
+        q_attempts_count = all_attempts.filter(quiz=q).count()
+        sections_summary = [
+            {
+                "id": s.pk,
+                "title": s.title,
+                "question_count": s.questions.count(),
+                "time_limit": s.time_limit_minutes,
+                "choose_n": s.choose_n,
+            }
+            for s in q.sections.all().order_by("order", "pk")
+        ]
         avail_list.append({
             "id": q.pk,
             "title": q.title,
+            "description": q.description or "",
             "subject_name": q.subject.subject_name if q.subject else "General",
+            "teacher_name": q.teacher.full_name if q.teacher else "Instructor",
             "duration_minutes": q.time_limit or 0,
             "total_questions": q.questions.count(),
             "total_marks": q.total_marks,
+            "max_attempts": q.max_attempts,
+            "attempts_count": q_attempts_count,
+            "available_from": q.available_from.isoformat() if q.available_from else None,
             "available_until": q.available_until.isoformat() if q.available_until else None,
+            "opens_at": q.available_from.isoformat() if q.available_from else None,
+            "closes_at": q.available_until.isoformat() if q.available_until else None,
+            "sections": sections_summary,
+            "sections_count": len(sections_summary),
+        })
+
+    upcoming_list = []
+    for q in upcoming_quizzes_qs[:10]:
+        sections_summary = [
+            {
+                "id": s.pk,
+                "title": s.title,
+                "question_count": s.questions.count(),
+                "time_limit": s.time_limit_minutes,
+                "choose_n": s.choose_n,
+            }
+            for s in q.sections.all().order_by("order", "pk")
+        ]
+        upcoming_list.append({
+            "id": q.pk,
+            "title": q.title,
+            "description": q.description or "",
+            "subject_name": q.subject.subject_name if q.subject else "General",
+            "teacher_name": q.teacher.full_name if q.teacher else "Instructor",
+            "duration_minutes": q.time_limit or 0,
+            "total_questions": q.questions.count(),
+            "total_marks": q.total_marks,
+            "max_attempts": q.max_attempts,
+            "attempts_count": 0,
+            "available_from": q.available_from.isoformat() if q.available_from else None,
+            "available_until": q.available_until.isoformat() if q.available_until else None,
+            "opens_at": q.available_from.isoformat() if q.available_from else None,
+            "closes_at": q.available_until.isoformat() if q.available_until else None,
+            "sections": sections_summary,
+            "sections_count": len(sections_summary),
+            "status": "upcoming",
         })
 
     in_prog_list = []
     for a in in_progress_attempts[:5]:
         time_rem = None
-        if a.quiz.time_limit and a.quiz.time_limit > 0:
+        if a.quiz.time_limit and a.quiz.time_limit > 0 and a.started_at:
             elapsed = (now - a.started_at).total_seconds() / 60
             time_rem = max(0, int((a.quiz.time_limit - elapsed) * 60))
+        sections_summary = [
+            {
+                "id": s.pk,
+                "title": s.title,
+                "question_count": s.questions.count(),
+                "time_limit": s.time_limit_minutes,
+                "choose_n": s.choose_n,
+            }
+            for s in a.quiz.sections.all().order_by("order", "pk")
+        ]
         in_prog_list.append({
             "id": a.pk,
             "quiz_id": a.quiz.pk,
             "quiz_title": a.quiz.title,
+            "subject_name": a.quiz.subject.subject_name if a.quiz.subject else "General",
+            "teacher_name": a.quiz.teacher.full_name if a.quiz.teacher else "Instructor",
             "started_at": a.started_at.isoformat() if a.started_at else None,
             "time_remaining_seconds": time_rem,
+            "duration_minutes": a.quiz.time_limit or 0,
+            "total_questions": a.quiz.questions.count(),
+            "total_marks": a.quiz.total_marks,
+            "max_attempts": a.quiz.max_attempts,
+            "attempt_number": a.attempt_number,
+            "available_from": a.quiz.available_from.isoformat() if a.quiz.available_from else None,
+            "available_until": a.quiz.available_until.isoformat() if a.quiz.available_until else None,
+            "opens_at": a.quiz.available_from.isoformat() if a.quiz.available_from else None,
+            "closes_at": a.quiz.available_until.isoformat() if a.quiz.available_until else None,
+            "sections": sections_summary,
+            "sections_count": len(sections_summary),
         })
 
     recent_list = []
@@ -2205,6 +2290,7 @@ def student_dashboard_api_view(request):
         "avg_score": round(float(avg_score), 1),
         "best_score": round(float(best_score), 1),
         "available_quizzes": avail_list,
+        "upcoming_quizzes": upcoming_list,
         "in_progress_attempts": in_prog_list,
         "recent_attempts": recent_list,
     })
@@ -2299,6 +2385,17 @@ def student_quizzes_api_view(request):
         if status_filter and status_filter != "all" and item_status != status_filter:
             continue
 
+        sections_summary = [
+            {
+                "id": s.pk,
+                "title": s.title,
+                "question_count": s.questions.count(),
+                "time_limit": s.time_limit_minutes,
+                "choose_n": s.choose_n,
+            }
+            for s in quiz.sections.all().order_by("order", "pk")
+        ]
+
         quiz_results.append({
             "id": quiz.pk,
             "title": quiz.title,
@@ -2321,6 +2418,10 @@ def student_quizzes_api_view(request):
             "in_progress_attempt_id": in_prog.pk if in_prog else None,
             "available_from": quiz.available_from.isoformat() if quiz.available_from else None,
             "available_until": quiz.available_until.isoformat() if quiz.available_until else None,
+            "opens_at": quiz.available_from.isoformat() if quiz.available_from else None,
+            "closes_at": quiz.available_until.isoformat() if quiz.available_until else None,
+            "sections": sections_summary,
+            "sections_count": len(sections_summary),
         })
 
     return JsonResponse({
@@ -2377,8 +2478,24 @@ def student_quiz_detail_api_view(request, quiz_id):
         default=None,
     )
     in_prog = attempts.filter(is_submitted=False, is_completed=False).first()
+    in_prog_remaining_seconds = None
+    if in_prog and quiz.time_limit and quiz.time_limit > 0 and in_prog.started_at:
+        elapsed_seconds = (timezone.now() - in_prog.started_at).total_seconds()
+        in_prog_remaining_seconds = max(0, int((quiz.time_limit * 60) - elapsed_seconds))
+
     can_attempt, attempt_message = quiz.can_student_attempt(student)
     remaining_attempts = max(0, quiz.max_attempts - attempts_count)
+
+    sections_summary = [
+        {
+            "id": s.pk,
+            "title": s.title,
+            "question_count": s.questions.count(),
+            "time_limit": s.time_limit_minutes,
+            "choose_n": s.choose_n,
+        }
+        for s in quiz.sections.all().order_by("order", "pk")
+    ]
 
     past_attempts = []
     for a in attempts:
@@ -2417,6 +2534,9 @@ def student_quiz_detail_api_view(request, quiz_id):
         "attempt_message": attempt_message or "",
         "require_password": bool(quiz.require_password),
         "in_progress_attempt_id": in_prog.pk if in_prog else None,
+        "remaining_seconds": in_prog_remaining_seconds,
+        "sections": sections_summary,
+        "results_policy": "immediate" if quiz.show_results_immediately else "after_release",
         "best_score": best_attempt.score if best_attempt else None,
         "best_percentage": best_attempt.percentage if best_attempt else None,
         "results_available": results_available,
@@ -3448,7 +3568,7 @@ def student_attempts_api_view(request):
         attempts = attempts.filter(is_submitted=False, is_completed=False)
     elif status_filter == "passed":
         attempts = _student_visible_attempts(attempts, school).filter(is_passed=True)
-    elif status_filter == "failed":
+    elif status_filter in {"failed", "not_passed", "not_yet_passed"}:
         attempts = _student_visible_attempts(attempts, school).filter(
             is_submitted=True,
             is_passed=False,
@@ -3531,7 +3651,11 @@ def student_quiz_result_api_view(request, attempt_id):
         return JsonResponse(
             {
                 "code": "RESULTS_NOT_RELEASED",
-                "message": "Your results are being held by your teacher and are not available yet.",
+                "message": "Your teacher will release results after marking",
+                "results_released": False,
+                "submitted_at": attempt.submitted_at.isoformat() if attempt.submitted_at else None,
+                "quiz_title": attempt.quiz.title,
+                "subject_name": attempt.quiz.subject.subject_name if attempt.quiz.subject else "",
             },
             status=403,
         )
@@ -3649,6 +3773,9 @@ def student_quiz_result_api_view(request, attempt_id):
         "unanswered": attempt.unanswered,
         "school_info": _serialize_result_school_info(school),
         "passing_marks": quiz.passing_marks,
+        "max_attempts": attempt.quiz.max_attempts,
+        "remaining_attempts": max(0, attempt.quiz.max_attempts - QuizAttempt.objects.filter(student=student, quiz=attempt.quiz, school=school).count()),
+        "can_attempt": attempt.quiz.can_student_attempt(student)[0],
         "is_passed": attempt.is_passed() if callable(getattr(attempt, "is_passed", None)) else False,
         "has_pending_marking": bool(pending_marking_question_ids),
         "started_at": attempt.started_at.isoformat() if attempt.started_at else None,

@@ -107,10 +107,10 @@ describe('Mobile-First Responsive Verification', () => {
           expect(screen.getByText('Welcome back, Alhassan Mohammed!')).toBeInTheDocument();
         });
 
-        // Verification of Promotion Prep layout components
-        expect(screen.getByText('Year 3 SHS')).toBeInTheDocument();
+        // Verification of Home layout components
+        expect(screen.getByText(/Year 3 SHS/)).toBeInTheDocument();
         expect(screen.getAllByText('Akontombra SHS').length).toBeGreaterThanOrEqual(1);
-        expect(screen.getByText('Continue Assessment')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /Continue/i })).toBeInTheDocument();
         expect(screen.getByText('Core Mathematics Mock Exam')).toBeInTheDocument();
 
         // Mobile bottom navigation is rendered
@@ -163,12 +163,12 @@ describe('Mobile-First Responsive Verification', () => {
         );
 
         await waitFor(() => {
-          expect(screen.getByText('Available Quizzes')).toBeInTheDocument();
+          expect(screen.getByRole('heading', { level: 1, name: /Quizzes/i })).toBeInTheDocument();
         });
 
         expect(screen.getByText('Social Studies Assessment')).toBeInTheDocument();
         expect(screen.getByText('Social Studies')).toBeInTheDocument();
-        expect(screen.getByText('Take Quiz')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /Read instructions and start/i })).toBeInTheDocument();
       });
 
       it(`renders StudentQuizTake distraction-free assessment at ${width}px`, async () => {
@@ -222,8 +222,7 @@ describe('Mobile-First Responsive Verification', () => {
         expect(screen.getByTestId('quiz-timer')).toBeInTheDocument();
 
         // Assessment controls exist
-        expect(screen.getByText('Submit Quiz')).toBeInTheDocument();
-        expect(screen.getByText('Review & Submit')).toBeInTheDocument();
+        expect(screen.getByText('Review and submit')).toBeInTheDocument();
 
         // Dedicated distraction-free layout: NO ordinary dashboard bottom nav is present!
         expect(container.querySelector('.stu-bottom-nav')).toBeNull();

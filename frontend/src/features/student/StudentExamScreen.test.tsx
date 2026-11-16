@@ -1,0 +1,501 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { StudentQuizTake } from './StudentQuizTake';
+import fs from 'fs';
+import path from 'path';
+
+describe('S-2: Exam Screen Specification', () => {
+  const draftStorage = new Map<string, string>();
+  const localStorageMock = {
+    getItem: (key: string) => draftStorage.get(key) ?? null,
+    setItem: (key: string, value: string) => draftStorage.set(key, value),
+    removeItem: (key: string) => draftStorage.delete(key),
+    clear: () => draftStorage.clear(),
+  };
+
+  const sampleQuestions = [
+    {
+      id: 101,
+      order: 1,
+      question_type: 'multiple_choice',
+      question_text: 'What is the capital of Ghana?',
+      marks: 2,
+      choices: [
+        { id: 1, choice_text: 'Accra' },
+        { id: 2, choice_text: 'Kumasi' },
+        { id: 3, choice_text: 'Tamale' },
+      ],
+      section_id: 1,
+    },
+    {
+      id: 102,
+      order: 2,
+      question_type: 'multiple_choice',
+      question_text: 'Which ocean lies to the south of Ghana?',
+      marks: 3,
+      choices: [
+        { id: 4, choice_text: 'Atlantic Ocean' },
+        { id: 5, choice_text: 'Indian Ocean' },
+      ],
+      section_id: 1,
+    },
+  ];
+
+  const buildTakeData = (overrides: Record<string, unknown> = {}) => ({
+    attempt_id: 501,
+    quiz_id: 20,
+    quiz_title: 'West African Geography Examination',
+    started_at: '2026-11-15T09:00:00Z',
+    server_time: new Date().toISOString(),
+    attempt_deadline_at: new Date(Date.now() + 1450 * 1000).toISOString(),
+    time_remaining_seconds: 1450, // 24:10
+    is_submitted: false,
+    total_questions: sampleQuestions.length,
+    answered_count: 0,
+    questions: sampleQuestions,
+    sections: [
+      {
+        id: 1,
+        title: 'Section A: General Geography',
+        instructions: 'Answer all questions.',
+        order: 1,
+        time_limit_minutes: null,
+        choose_n: null,
+        questions: sampleQuestions,
+        groups: [
+          {
+            id: 10,
+            title: 'West Africa Overview',
+            stimulus_text: 'West Africa is the westernmost region of Africa, bordered by the Atlantic Ocean.',
+            order: 1,
+            questions: sampleQuestions,
+          },
+        ],
+      },
+    ],
+    section_timing_enabled: false,
+    existing_responses: {},
+    ...overrides,
+  });
+
+  beforeEach(() => {
+    draftStorage.clear();
+    vi.stubGlobal('localStorage', localStorageMock);
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const renderExam = async (takeData = buildTakeData()) => {
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/save/')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            success: true,
+            server_time: new Date().toISOString(),
+            attempt_deadline_at: null,
+            section_deadline_at: null,
+            response_updated_at: new Date().toISOString(),
+          }),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => takeData,
+      });
+    });
+
+    const utils = render(
+      <MemoryRouter initialEntries={['/student/take/501']}>
+        <Routes>
+          <Route path="/student/take/:attemptId" element={<StudentQuizTake />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await screen.findByText('West African Geography Examination');
+    return utils;
+  };
+
+  describe('Layout & Sticky White Header', () => {
+    it('renders Row 1 with quiz title and ONE timer pill, Row 2 with question count and sync status, and no submit button in header', async () => {
+      const { container } = await renderExam();
+
+      // Top bar header is present
+      const header = container.querySelector('.stu-exam-top-bar');
+      expect(header).toBeInTheDocument();
+
+      // Row 1: Title and ONE timer pill
+      expect(screen.getByText('West African Geography Examination')).toBeInTheDocument();
+      const timerPill = screen.getByTestId('quiz-timer');
+      expect(timerPill).toBeInTheDocument();
+      expect(timerPill).toHaveTextContent(/Time left 24:10/);
+
+      // Row 2: Question count and S-1 sync status
+      expect(screen.getByText('Question 1 of 2')).toBeInTheDocument();
+      expect(screen.getByTestId('student-sync-status')).toBeInTheDocument();
+
+      // Thin progress bar under Row 2
+      expect(container.querySelector('.stu-exam-progress-bar')).toBeInTheDocument();
+
+      // No Submit button in the header
+      const headerSubmitBtn = header?.querySelector('button.stu-btn-primary');
+      expect(headerSubmitBtn).toBeNull();
+      expect(screen.queryByText('Submit Quiz')).not.toBeInTheDocument();
+    });
+
+    it('renders section timer pill with Section title and time, and overall time as small text beside it when sections are timed', async () => {
+      const timedSectionData = buildTakeData({
+        section_timing_enabled: true,
+        active_section_id: 1,
+        time_remaining_seconds: 1800,
+        attempt_deadline_at: new Date(Date.now() + 1800 * 1000).toISOString(),
+        sections: [
+          {
+            id: 1,
+            title: 'Section A',
+            instructions: '',
+            order: 1,
+            time_limit_minutes: 15,
+            choose_n: null,
+            deadline_at: new Date(Date.now() + 761 * 1000).toISOString(), // 12:41
+            remaining_seconds: 761,
+            questions: sampleQuestions,
+            groups: [],
+          },
+        ],
+      });
+
+      await renderExam(timedSectionData);
+
+      // ONE timer pill displays section title and time
+      const timerPill = screen.getByTestId('quiz-timer');
+      expect(timerPill).toHaveTextContent(/Section A.*12:41/);
+
+      // Overall time is small text beside it
+      const overallTimer = screen.getByTestId('overall-timer');
+      expect(overallTimer).toBeInTheDocument();
+      expect(overallTimer).toHaveTextContent(/Overall 30:00/);
+    });
+  });
+
+  describe('Question Card & Stimulus', () => {
+    it('renders marks chip, question text at 20px, and collapsible non-sticky shared passage', async () => {
+      const { container } = await renderExam();
+
+      // Marks chip
+      const marksChip = screen.getByTestId('marks-chip');
+      expect(marksChip).toHaveTextContent('2 marks');
+
+      // Question text heading
+      const questionHeading = screen.getByTestId('question-heading');
+      expect(questionHeading).toHaveTextContent('What is the capital of Ghana?');
+
+      // Shared stimulus passage is collapsible with 'Hide passage' initially
+      const toggleBtn = screen.getByRole('button', { name: 'Hide passage' });
+      expect(toggleBtn).toBeInTheDocument();
+      expect(screen.getByText(/West Africa is the westernmost region/)).toBeInTheDocument();
+
+      // Tapping 'Hide passage' collapses the stimulus content and changes button to 'Show passage'
+      fireEvent.click(toggleBtn);
+      expect(screen.getByRole('button', { name: 'Show passage' })).toBeInTheDocument();
+      expect(screen.queryByText(/West Africa is the westernmost region/)).not.toBeInTheDocument();
+
+      // Tapping 'Show passage' re-expands it
+      fireEvent.click(screen.getByRole('button', { name: 'Show passage' }));
+      expect(screen.getByText(/West Africa is the westernmost region/)).toBeInTheDocument();
+
+      // Stimulus container is not sticky
+      const stimulus = container.querySelector('.stu-exam-stimulus');
+      expect(stimulus).not.toBeNull();
+    });
+
+    it('moves focus to the question heading when question changes', async () => {
+      await renderExam();
+
+      const heading = screen.getByTestId('question-heading');
+      expect(document.activeElement).toBe(heading);
+
+      // Move to Next question
+      const nextBtn = screen.getByRole('button', { name: 'Next' });
+      fireEvent.click(nextBtn);
+
+      const nextHeading = screen.getByTestId('question-heading');
+      expect(nextHeading).toHaveTextContent('Which ocean lies to the south of Ghana?');
+      expect(document.activeElement).toBe(nextHeading);
+    });
+  });
+
+  describe('Flag for Review & Clear Answer', () => {
+    it('toggles flag for review, updates navigator button text, and stores flags per attempt on device', async () => {
+      await renderExam();
+
+      // Initially unflagged
+      const flagBtn = screen.getByTestId('flag-button');
+      expect(flagBtn).toHaveAttribute('aria-pressed', 'false');
+      expect(flagBtn).toHaveTextContent('Flag for review');
+      expect(screen.getByTestId('navigator-toggle-btn')).toHaveTextContent('1 / 2 - 0 flagged');
+
+      // Tap flag button
+      fireEvent.click(flagBtn);
+
+      // Marked as flagged
+      expect(flagBtn).toHaveAttribute('aria-pressed', 'true');
+      expect(flagBtn).toHaveTextContent('Flagged for review');
+      expect(screen.getByTestId('navigator-toggle-btn')).toHaveTextContent('1 / 2 - 1 flagged');
+
+      // Verifies flags are persisted in localStorage
+      const storedFlags = JSON.parse(localStorage.getItem('quiz_flags_501') || '[]');
+      expect(storedFlags).toContain(101);
+
+      // Tap flag button again to unflag
+      fireEvent.click(flagBtn);
+      expect(flagBtn).toHaveAttribute('aria-pressed', 'false');
+      expect(flagBtn).toHaveTextContent('Flag for review');
+      expect(screen.getByTestId('navigator-toggle-btn')).toHaveTextContent('1 / 2 - 0 flagged');
+
+      const updatedFlags = JSON.parse(localStorage.getItem('quiz_flags_501') || '[]');
+      expect(updatedFlags).not.toContain(101);
+    });
+
+    it('restores stored flags for the attempt from localStorage on initial load', async () => {
+      localStorage.setItem('quiz_flags_501', JSON.stringify([101]));
+      await renderExam();
+
+      const flagBtn = screen.getByTestId('flag-button');
+      expect(flagBtn).toHaveAttribute('aria-pressed', 'true');
+      expect(flagBtn).toHaveTextContent('Flagged for review');
+      expect(screen.getByTestId('navigator-toggle-btn')).toHaveTextContent('1 / 2 - 1 flagged');
+    });
+
+    it('clears the answered selection when Clear answer is clicked', async () => {
+      await renderExam();
+
+      // Select choice 'Accra'
+      const accraChoice = screen.getByRole('radio', { name: 'Accra' });
+      await act(async () => {
+        fireEvent.click(accraChoice);
+      });
+      expect(accraChoice).toBeChecked();
+
+      // Click 'Clear answer'
+      const clearBtn = screen.getByTestId('clear-answer-button');
+      await act(async () => {
+        fireEvent.click(clearBtn);
+      });
+
+      // Accra is no longer checked
+      expect(accraChoice).not.toBeChecked();
+    });
+  });
+
+  describe('Navigator Sheet with Distinct States & Legend', () => {
+    it('displays number grid with shape/icon/color differentiation and legend', async () => {
+      // Setup: Q1 is answered, Q2 is flagged
+      localStorage.setItem('quiz_flags_501', JSON.stringify([102]));
+      const takeDataWithAnswer = buildTakeData({
+        existing_responses: {
+          '101': {
+            selected_choice_id: 1,
+            selected_choice_ids: [1],
+            text_answer: '',
+            answer_data: { choice_ids: [1] },
+          },
+        },
+      });
+
+      await renderExam(takeDataWithAnswer);
+
+      // Open Navigator sheet
+      fireEvent.click(screen.getByTestId('navigator-toggle-btn'));
+
+      expect(screen.getByRole('heading', { name: 'Question Navigator' })).toBeInTheDocument();
+
+      // Q1 is Current (since currentIndex=0)
+      const q1Btn = screen.getByTestId('navigator-btn-101');
+      expect(q1Btn).toHaveClass('stu-palette-btn--current');
+      expect(q1Btn).toHaveTextContent('●');
+
+      // Q2 is Flagged
+      const q2Btn = screen.getByTestId('navigator-btn-102');
+      expect(q2Btn).toHaveClass('stu-palette-btn--flagged');
+
+      // Legend exists with all 4 states
+      const legend = screen.getByLabelText('Navigator legend');
+      expect(legend).toBeInTheDocument();
+      expect(screen.getByText('Current')).toBeInTheDocument();
+      expect(screen.getByText('Answered')).toBeInTheDocument();
+      expect(screen.getByText('Unanswered')).toBeInTheDocument();
+      expect(screen.getByText('Flagged')).toBeInTheDocument();
+
+      // Tapping Q2 in Navigator jumps to Q2 and closes the sheet
+      fireEvent.click(q2Btn);
+      expect(screen.queryByRole('heading', { name: 'Question Navigator' })).not.toBeInTheDocument();
+      expect(screen.getByTestId('question-heading')).toHaveTextContent('Which ocean lies to the south of Ghana?');
+    });
+
+    it('provides section tabs in the navigator sheet when multiple sections exist', async () => {
+      const multiSectionData = buildTakeData({
+        sections: [
+          {
+            id: 1,
+            title: 'Section A: General',
+            instructions: '',
+            order: 1,
+            time_limit_minutes: null,
+            choose_n: null,
+            questions: [sampleQuestions[0]],
+            groups: [],
+          },
+          {
+            id: 2,
+            title: 'Section B: Advanced',
+            instructions: '',
+            order: 2,
+            time_limit_minutes: null,
+            choose_n: null,
+            questions: [sampleQuestions[1]],
+            groups: [],
+          },
+        ],
+      });
+
+      await renderExam(multiSectionData);
+
+      // Open Navigator
+      fireEvent.click(screen.getByTestId('navigator-toggle-btn'));
+
+      // Section tabs exist
+      expect(screen.getByRole('tab', { name: 'Section A: General' })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'Section B: Advanced' })).toBeInTheDocument();
+
+      // Switch to Section B tab
+      fireEvent.click(screen.getByRole('tab', { name: 'Section B: Advanced' }));
+      expect(screen.getByTestId('navigator-btn-102')).toBeInTheDocument();
+    });
+  });
+
+  describe('Review Screen Before Submit', () => {
+    it('shows Review and submit button on the last question of the last section, opens review screen grouped by section, and jumps back on row tap', async () => {
+      await renderExam();
+
+      // Navigate to Question 2 (last question of the only section)
+      fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+
+      // Primary button is now 'Review and submit'
+      const reviewSubmitBtn = screen.getByRole('button', { name: 'Review and submit' });
+      expect(reviewSubmitBtn).toBeInTheDocument();
+
+      // Click 'Review and submit'
+      fireEvent.click(reviewSubmitBtn);
+
+      // Review modal is displayed
+      expect(screen.getByRole('heading', { name: 'Review and Submit' })).toBeInTheDocument();
+
+      // Summary counts are visible
+      const summary = screen.getByTestId('review-summary');
+      expect(summary).toBeInTheDocument();
+      expect(summary).toHaveTextContent('Total');
+      expect(summary).toHaveTextContent('Answered');
+      expect(summary).toHaveTextContent('Not Answered');
+      expect(summary).toHaveTextContent('Flagged');
+
+      // Question rows list grouped by section
+      expect(screen.getAllByText('Section A: General Geography').length).toBeGreaterThanOrEqual(1);
+      expect(screen.getByTestId('review-row-101')).toBeInTheDocument();
+      expect(screen.getByTestId('review-row-102')).toBeInTheDocument();
+
+      // Primary and secondary action buttons
+      expect(screen.getByRole('button', { name: 'Submit exam' })).toBeInTheDocument();
+      const keepWorkingBtn = screen.getByRole('button', { name: 'Keep working' });
+      expect(keepWorkingBtn).toBeInTheDocument();
+
+      // Tapping row 1 jumps back to Q1 and closes the modal
+      fireEvent.click(screen.getByTestId('review-row-101'));
+      expect(screen.queryByRole('heading', { name: 'Review and Submit' })).not.toBeInTheDocument();
+      expect(screen.getByTestId('question-heading')).toHaveTextContent('What is the capital of Ghana?');
+    });
+  });
+
+  describe('Accessibility & Reduced Motion', () => {
+    it('announces visually hidden polite messages at 10, 5, and 1 minute milestones', async () => {
+      vi.useFakeTimers();
+      const serverNow = new Date('2026-11-15T09:00:00.000Z');
+      vi.setSystemTime(serverNow);
+
+      // Quiz with 11 minutes (660 seconds) remaining
+      const timedData = buildTakeData({
+        started_at: serverNow.toISOString(),
+        server_time: serverNow.toISOString(),
+        attempt_deadline_at: new Date(serverNow.getTime() + 660 * 1000).toISOString(),
+        time_remaining_seconds: 660,
+      });
+
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => timedData,
+      });
+
+      render(
+        <MemoryRouter initialEntries={['/student/take/501']}>
+          <Routes>
+            <Route path="/student/take/:attemptId" element={<StudentQuizTake />} />
+          </Routes>
+        </MemoryRouter>
+      );
+
+      await act(async () => {
+        for (let index = 0; index < 8; index += 1) await Promise.resolve();
+      });
+
+      const announcement = screen.getByTestId('timer-announcement');
+      expect(announcement).toHaveAttribute('aria-live', 'polite');
+      expect(announcement).toHaveTextContent('');
+
+      // Advance to 10 minutes remaining (600s remaining)
+      vi.setSystemTime(new Date(serverNow.getTime() + 60 * 1000));
+      fireEvent.focus(window);
+      expect(announcement).toHaveTextContent('10 minutes remaining.');
+
+      // Advance to 5 minutes remaining (300s remaining)
+      vi.setSystemTime(new Date(serverNow.getTime() + 360 * 1000));
+      fireEvent.focus(window);
+      expect(announcement).toHaveTextContent('5 minutes remaining.');
+
+      // Advance to 1 minute remaining (60s remaining)
+      vi.setSystemTime(new Date(serverNow.getTime() + 600 * 1000));
+      fireEvent.focus(window);
+      expect(announcement).toHaveTextContent('1 minute remaining.');
+    });
+
+    it('disables animation pulsing under prefers-reduced-motion in student.css', () => {
+      const cssPath = path.resolve(__dirname, 'student.css');
+      const cssContent = fs.readFileSync(cssPath, 'utf8');
+
+      expect(cssContent).toMatch(/@media\s*\(\s*prefers-reduced-motion:\s*reduce\s*\)/);
+      expect(cssContent).toMatch(/animation:\s*none\s*!important/);
+    });
+
+    it('verifies choices have at least 56px height and touch targets meet 44px minimum', () => {
+      const cssPath = path.resolve(__dirname, 'student.css');
+      const cssContent = fs.readFileSync(cssPath, 'utf8');
+
+      // Choice items min-height: 56px
+      expect(cssContent).toMatch(/\.stu-exam-choice\s*\{[^}]*min-height:\s*56px/);
+
+      // Buttons touch targets meet 44px
+      expect(cssContent).toMatch(/\.stu-exam-flag-btn\s*\{[^}]*min-height:\s*44px/);
+      expect(cssContent).toMatch(/\.stu-exam-clear-btn\s*\{[^}]*min-height:\s*44px/);
+      expect(cssContent).toMatch(/\.stu-palette-btn\s*\{[^}]*min-height:\s*44px/);
+      expect(cssContent).toMatch(/\.stu-exam-question-text\s*\{[^}]*font-size:\s*20px/);
+    });
+  });
+});

@@ -3,7 +3,6 @@ import { Link, useLocation } from 'react-router-dom';
 import {
   Home,
   HelpCircle,
-  ClipboardList,
   Award,
   User,
   PanelLeftClose,
@@ -38,14 +37,7 @@ export const STUDENT_NAV_ITEMS: StudentNavItem[] = [
     label: 'Quizzes',
     to: '/student/quizzes',
     icon: HelpCircle,
-    isActive: (p) => p.startsWith('/student/quizzes'),
-  },
-  {
-    id: 'assignments',
-    label: 'Assignments',
-    to: '/student/assignments',
-    icon: ClipboardList,
-    isActive: (p) => p.startsWith('/student/assignments'),
+    isActive: (p) => p.startsWith('/student/quizzes') || p.startsWith('/student/take'),
   },
   {
     id: 'results',
@@ -53,13 +45,6 @@ export const STUDENT_NAV_ITEMS: StudentNavItem[] = [
     to: '/student/attempts',
     icon: Award,
     isActive: (p) => p.startsWith('/student/attempts'),
-  },
-  {
-    id: 'progress',
-    label: 'Progress',
-    to: '/student/progress',
-    icon: Award,
-    isActive: (p) => p.startsWith('/student/progress'),
   },
   {
     id: 'account',

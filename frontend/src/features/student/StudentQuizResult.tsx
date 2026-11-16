@@ -2,31 +2,65 @@ import { AppIcon } from '../../components/common/AppIcon';
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { studentApi } from '../../api/student';
-import type { StudentQuizResultData } from '../../types/student';
+import type { StudentQuizResultData, StudentReviewQuestion } from '../../types/student';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 import { Alert } from '../../components/common/Alert';
 import { getQuestionType } from '../../question-types';
+import { formatStudentDate } from '../../utils/studentDate';
 import './student.css';
 
-const formatMarks = (value: number) => new Intl.NumberFormat(undefined, {
-  maximumFractionDigits: 2,
-}).format(value);
+type QuestionStatus = 'correct' | 'incorrect' | 'not_answered' | 'awaiting_marking';
+
+function getQuestionStatus(q: StudentReviewQuestion): QuestionStatus {
+  if (q.is_pending_marking) {
+    return 'awaiting_marking';
+  }
+  const isAnswerEmpty =
+    q.student_answer === '' ||
+    q.student_answer === null ||
+    q.student_answer === undefined ||
+    (Array.isArray(q.review_data?.student_answer) && q.review_data.student_answer.length === 0) ||
+    (typeof q.review_data?.student_answer === 'string' && !q.review_data.student_answer.trim());
+
+  if (isAnswerEmpty && !q.is_correct) {
+    return 'not_answered';
+  }
+  return q.is_correct ? 'correct' : 'incorrect';
+}
 
 export const StudentQuizResult: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const [result, setResult] = useState<StudentQuizResultData | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [isPendingRelease, setIsPendingRelease] = useState<boolean>(false);
+  const [submittedTime, setSubmittedTime] = useState<string | null>(null);
+  const [showIncorrectOnly, setShowIncorrectOnly] = useState<boolean>(false);
 
   const loadResult = async () => {
     if (!id) return;
     try {
       setLoading(true);
       setError(null);
+      setIsPendingRelease(false);
       const res = await studentApi.getStudentQuizResult(Number(id));
+      if (res.results_available === false || res.results_released === false) {
+        setIsPendingRelease(true);
+        setSubmittedTime(res.submitted_at);
+      }
       setResult(res);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load quiz results.');
+    } catch (err: unknown) {
+      const errorMsg = err instanceof Error ? err.message : 'Failed to load quiz results.';
+      // Check if error is results not released (403 or code RESULTS_NOT_RELEASED)
+      if (
+        errorMsg.toLowerCase().includes('release results after marking') ||
+        errorMsg.toLowerCase().includes('results are being held') ||
+        errorMsg.toLowerCase().includes('not available yet')
+      ) {
+        setIsPendingRelease(true);
+      } else {
+        setError(errorMsg);
+      }
     } finally {
       setLoading(false);
     }
@@ -44,6 +78,34 @@ export const StudentQuizResult: React.FC = () => {
     );
   }
 
+  // 5. When results are not yet released
+  if (isPendingRelease) {
+    return (
+      <div data-testid="student-quiz-result-pending" className="stu-result-pending-view">
+        <div className="core-space--margin-bottom-3">
+          <Link to="/student/attempts" className="stu-section-head__link">
+            ← Back to Results
+          </Link>
+        </div>
+
+        <div className="stu-card core-text--center core-space--padding-y-5 core-space--margin-bottom-4">
+          <AppIcon name="clock" className="core-text--warning" style={{ fontSize: '3rem' }} aria-hidden="true" />
+          <h2 className="core-type--weight-bold core-space--margin-top-3 core-space--margin-bottom-2" style={{ fontSize: '1.25rem', color: 'var(--stu-navy)' }}>
+            Your teacher will release results after marking
+          </h2>
+          <p className="core-text--muted core-space--margin-bottom-3">
+            {submittedTime
+              ? `Submitted on ${formatStudentDate(submittedTime)}.`
+              : 'Your attempt has been submitted successfully.'}
+          </p>
+          <Link to="/student/attempts" className="stu-btn-outline">
+            View All Results →
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   if (error || !result) {
     return (
       <div data-testid="student-quiz-result-error">
@@ -55,7 +117,7 @@ export const StudentQuizResult: React.FC = () => {
               Retry
             </button>
             <Link to="/student/attempts" className="stu-btn-outline">
-              Back to History
+              Back to Results
             </Link>
           </div>
         </Alert>
@@ -63,146 +125,296 @@ export const StudentQuizResult: React.FC = () => {
     );
   }
 
-  const isProvisional = result.has_pending_marking;
+  const isProvisional = Boolean(result.has_pending_marking);
+
+  // Calculate pass percentage and headline
+  const passPercentage =
+    result.total_marks > 0
+      ? Math.round((result.passing_marks / result.total_marks) * 100)
+      : 50;
+
+  const headline = isProvisional
+    ? 'Provisional'
+    : result.is_passed
+      ? 'Well done, you passed!'
+      : `Not there yet. The pass mark is ${passPercentage}%.`;
+
+  // Time taken formatting
+  const getTimeTaken = () => {
+    if (result.duration_minutes != null && result.duration_minutes > 0) {
+      return `${result.duration_minutes} ${result.duration_minutes === 1 ? 'min' : 'mins'}`;
+    }
+    if (result.started_at && result.submitted_at) {
+      const diffMins = Math.max(
+        1,
+        Math.round((new Date(result.submitted_at).getTime() - new Date(result.started_at).getTime()) / 60000)
+      );
+      return `${diffMins} mins`;
+    }
+    return null;
+  };
+
+  const timeTaken = getTimeTaken();
+
+  // Unanswered count
+  const unansweredCount =
+    result.unanswered ??
+    result.questions.filter((q) => {
+      return (
+        q.student_answer === '' ||
+        q.student_answer === null ||
+        q.student_answer === undefined ||
+        (Array.isArray(q.review_data?.student_answer) && q.review_data.student_answer.length === 0)
+      );
+    }).length;
+
+  // Filter questions for Question Review
+  const filteredQuestions = showIncorrectOnly
+    ? result.questions.filter((q) => getQuestionStatus(q) === 'incorrect')
+    : result.questions;
+
+  // SVG Score ring calculation
+  const radius = 48;
+  const circumference = 2 * Math.PI * radius;
+  const strokeDashoffset = circumference - (Math.min(100, Math.max(0, result.percentage)) / 100) * circumference;
+
+  const renderStatusBadge = (status: QuestionStatus) => {
+    switch (status) {
+      case 'correct':
+        return (
+          <span className="stu-status-badge stu-status-badge--correct" data-testid="status-word-correct">
+            <AppIcon name="circleCheck" aria-hidden="true" />
+            <span>Correct</span>
+          </span>
+        );
+      case 'incorrect':
+        return (
+          <span className="stu-status-badge stu-status-badge--incorrect" data-testid="status-word-incorrect">
+            <AppIcon name="circleX" aria-hidden="true" />
+            <span>Incorrect</span>
+          </span>
+        );
+      case 'not_answered':
+        return (
+          <span className="stu-status-badge stu-status-badge--unanswered" data-testid="status-word-not-answered">
+            <AppIcon name="circleHelp" aria-hidden="true" />
+            <span>Not answered</span>
+          </span>
+        );
+      case 'awaiting_marking':
+        return (
+          <span className="stu-status-badge stu-status-badge--flagged" data-testid="status-word-awaiting-marking">
+            <AppIcon name="clock" aria-hidden="true" />
+            <span>Awaiting marking</span>
+          </span>
+        );
+    }
+  };
+
+  const scrollToReview = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const elem = document.getElementById('question-review-section');
+    if (elem) {
+      elem.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
 
   return (
-    <div data-testid="student-quiz-result">
-      {/* Top Back Navigation & Title */}
-      <div className="core-space--margin-bottom-2">
-        <Link to="/student/attempts" className="stu-section-head__link">
-          ← Back to My Attempts
+    <div data-testid="student-quiz-result" className="stu-result-detail-view">
+      {/* Top Back Navigation */}
+      <div className="core-space--margin-bottom-3">
+        <Link to="/student/attempts" className="stu-section-head__link" data-testid="back-to-results-link">
+          ← Back to Results
         </Link>
       </div>
 
-      <div className="stu-welcome">
+      {/* Header */}
+      <div className="stu-welcome core-space--margin-bottom-4">
         <div className="stu-welcome__heading-row">
-          <h1 className="stu-welcome__name">{result.quiz_title}</h1>
+          <h1 className="stu-welcome__name" data-testid="result-quiz-title">{result.quiz_title}</h1>
           <span className="stu-badge stu-badge--sky">{result.subject_name || 'General'}</span>
         </div>
-        <div className="stu-welcome__subtitle">
+        <div className="stu-welcome__subtitle core-space--margin-top-1">
           <span>Student: {result.student_name}</span>
-          {result.submitted_at && (
-            <>
-              <span className="core-space--margin-x-2">•</span>
-              <span>{new Date(result.submitted_at).toLocaleDateString()}</span>
-            </>
-          )}
+          {result.teacher_name && <span> • Instructor: {result.teacher_name}</span>}
         </div>
       </div>
 
-      {/* Prominent Score Summary Card (Promotion Prep Style) */}
-      <div className="stu-cta-card">
-        <div className="stu-cta-card__top">
+      {/* 2. Result Detail Headline & Score Ring Card */}
+      <div className="stu-result-headline-card" data-testid="result-score-card">
+        {/* Score Ring */}
+        <div className="stu-score-ring-container" data-testid="score-ring">
+          <svg className="stu-score-ring-svg" viewBox="0 0 120 120">
+            <circle
+              cx="60"
+              cy="60"
+              r={radius}
+              stroke="var(--stu-surface-alt, #e2e8f0)"
+              strokeWidth="10"
+              fill="transparent"
+            />
+            <circle
+              cx="60"
+              cy="60"
+              r={radius}
+              stroke={result.is_passed ? 'var(--stu-success, #16a34a)' : 'var(--stu-navy, #1e3a8a)'}
+              strokeWidth="10"
+              strokeDasharray={circumference}
+              strokeDashoffset={strokeDashoffset}
+              strokeLinecap="round"
+              fill="transparent"
+            />
+          </svg>
           <div
-            className="stu-cta-card__icon-box"
             style={{
-              backgroundColor: isProvisional
-                ? 'var(--stu-sky-subtle)'
-                : result.is_passed
-                  ? 'var(--stu-success-bg)'
-                  : 'var(--stu-danger-bg)',
-              color: isProvisional
-                ? 'var(--stu-sky)'
-                : result.is_passed
-                  ? 'var(--stu-success)'
-                  : 'var(--stu-danger)',
+              position: 'absolute',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
             }}
           >
-            <AppIcon name={isProvisional ? 'info' : result.is_passed ? 'circleCheck' : 'circleX'} />
-          </div>
-          <div className="stu-cta-card__info">
-            <div className="stu-cta-card__eyebrow">
-              {isProvisional ? 'PROVISIONAL' : result.is_passed ? 'ASSESSMENT PASSED' : 'NEEDS IMPROVEMENT'}
-            </div>
-            <h2 className="stu-cta-card__title">
-              {isProvisional
-                ? 'Provisional'
-                : `${formatMarks(result.score)} / ${formatMarks(result.total_marks)} Marks (${formatMarks(result.percentage)}%)`}
-            </h2>
-            <p className="stu-cta-card__desc">
-              {isProvisional
-                ? 'Awaiting teacher marking before your final result is available.'
-                : (
-                  <>
-                    Passing threshold: {result.passing_marks} marks. Outcome:{' '}
-                    <strong>{result.is_passed ? 'Passed' : 'Needs Improvement'}</strong>.
-                  </>
-                )}
-            </p>
+            {isProvisional ? (
+              <>
+                <span className="core-type--weight-bold" style={{ fontSize: '1.4rem', color: 'var(--stu-navy)' }} data-testid="score-percentage">
+                  --
+                </span>
+                <span className="core-type--small core-text--muted" data-testid="score-marks">
+                  Pending
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="core-type--weight-bold" style={{ fontSize: '1.4rem', color: 'var(--stu-navy)' }} data-testid="score-percentage">
+                  {result.percentage}%
+                </span>
+                <span className="core-type--small core-text--muted" data-testid="score-marks">
+                  {result.score} / {result.total_marks}
+                </span>
+              </>
+            )}
           </div>
         </div>
 
-        <div className="core-display-flex core-layout--align-center core-layout--gap-2 core-layout--wrap">
-          {!isProvisional && (
-            <a
-              href={`/app/student/attempts/${result.attempt_id}/result/print`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="stu-btn-outline"
-              style={{ flex: 1, minWidth: '140px' }}
-            >
-              <AppIcon name="printer" className="core-space--margin-end-1" aria-hidden="true" /> Print Result
-            </a>
-          )}
-          <Link
-            to="/student/quizzes"
-            className="stu-btn-primary"
-            style={{ flex: 1, minWidth: '140px' }}
+        {/* Headline, submitted date/time, time taken, unanswered count */}
+        <div className="stu-result-headline-info">
+          <h2
+            className="stu-result-headline-title"
+            style={{ color: result.is_passed ? 'var(--stu-success, #16a34a)' : 'var(--stu-navy)' }}
+            data-testid="result-headline"
           >
-            More Quizzes →
-          </Link>
+            {headline}
+          </h2>
+
+          {isProvisional && (
+            <p className="core-type--small core-text--muted core-space--margin-bottom-2" data-testid="provisional-notice">
+              Awaiting teacher marking before your final result is available.
+            </p>
+          )}
+
+          <div className="stu-result-headline-timing">
+            {result.submitted_at && (
+              <span data-testid="submitted-time">
+                <AppIcon name="calendarDays" aria-hidden="true" className="core-space--margin-right-1" />
+                Submitted {formatStudentDate(result.submitted_at)}
+              </span>
+            )}
+            {timeTaken && (
+              <span data-testid="time-taken">
+                <AppIcon name="clock" aria-hidden="true" className="core-space--margin-right-1" />
+                Time taken: {timeTaken}
+              </span>
+            )}
+            <span data-testid="unanswered-count">
+              <AppIcon name="circleHelp" aria-hidden="true" className="core-space--margin-right-1" />
+              {unansweredCount} {unansweredCount === 1 ? 'question' : 'questions'} unanswered
+            </span>
+          </div>
+
+          {/* 4. Action Buttons */}
+          <div className="core-display-flex core-layout--align-center core-layout--gap-2 core-layout--wrap core-space--margin-top-3">
+            <a
+              href="#question-review-section"
+              onClick={scrollToReview}
+              className="stu-btn-outline"
+              data-testid="action-review-answers"
+            >
+              Review my answers ↓
+            </a>
+
+            {result.can_attempt && (result.remaining_attempts ?? 0) > 0 && (
+              <Link
+                to={`/student/quizzes/${result.quiz_id}`}
+                className="stu-btn-primary"
+                data-testid="action-try-again"
+              >
+                Try again - {result.remaining_attempts} {result.remaining_attempts === 1 ? 'attempt' : 'attempts'} left
+              </Link>
+            )}
+
+            {!isProvisional && (
+              <a
+                href={`/app/student/attempts/${result.attempt_id}/result/print`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="stu-btn-outline"
+                data-testid="action-print-result"
+              >
+                <AppIcon name="printer" className="core-space--margin-end-1" aria-hidden="true" />
+                Print result
+              </a>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Metrics Row */}
-      {!isProvisional && <div className="stu-stats-grid core-space--margin-bottom-4">
-        <div className="stu-stat-box">
-          <div className="stu-stat-box__val" style={{ color: 'var(--stu-navy)' }}>
-            {formatMarks(result.score)}
-          </div>
-          <div className="stu-stat-box__label">Marks Obtained</div>
-        </div>
-
-        <div className="stu-stat-box">
-          <div
-            className="stu-stat-box__val"
-            style={{ color: result.is_passed ? 'var(--stu-success)' : 'var(--stu-danger)' }}
-          >
-            {result.percentage}%
-          </div>
-          <div className="stu-stat-box__label">Score</div>
-        </div>
-
-        <div className="stu-stat-box">
-          <div className="stu-stat-box__val" style={{ color: 'var(--stu-sky)' }}>
-            {result.passing_marks}
-          </div>
-          <div className="stu-stat-box__label">Passing Mark</div>
-        </div>
-      </div>}
-
-      {!isProvisional && result.section_scores && result.section_scores.length > 0 && (
-        <section className="stu-card core-space--margin-bottom-4" aria-label="Section scores">
-          <h2 className="core-type--heading-5">Section scores</h2>
+      {/* Section Scores Card */}
+      {result.section_scores && result.section_scores.length > 0 && (
+        <div className="stu-card core-space--margin-bottom-4" data-testid="section-scores-card">
+          <h2 className="core-type--weight-bold core-space--margin-bottom-3" style={{ fontSize: '1.05rem', color: 'var(--stu-navy)' }}>
+            Section scores
+          </h2>
           <div className="core-display-flex core-layout--column core-layout--gap-2">
             {result.section_scores.map((section) => (
-              <div key={section.section_id} className="core-display-flex core-layout--justify-between core-border-bottom core-space--padding-y-2">
-                <span>{section.title}</span>
-                <strong>{formatMarks(section.score)} / {formatMarks(section.total_marks)}</strong>
+              <div
+                key={section.section_id}
+                className="core-display-flex core-layout--justify-between core-layout--align-center core-space--padding-y-2 core-border--bottom"
+                data-testid={`section-score-item-${section.section_id}`}
+              >
+                <span className="core-type--weight-medium">{section.title}</span>
+                <span className="core-type--weight-bold" data-testid={`section-score-${section.section_id}`}>
+                  {section.score} / {section.total_marks} ({section.total_marks > 0 ? Math.round((section.score / section.total_marks) * 100) : 0}%)
+                </span>
               </div>
             ))}
           </div>
-        </section>
+        </div>
       )}
 
-      {/* Question-by-Question Review Section */}
-      <div className="stu-section-head">
+      {/* 3. Question-by-Question Review Section */}
+      <div id="question-review-section" data-testid="question-review-section" className="stu-section-head core-space--margin-bottom-3">
         <div className="stu-section-head__title-group">
-          <h2 className="stu-section-head__title">Question-by-Question Review</h2>
+          <h2 className="stu-section-head__title">Question Review</h2>
           <p className="stu-section-head__subtitle">
-            {result.questions.length} Questions Reviewed
+            {result.questions.length} questions in this assessment
           </p>
         </div>
+
+        {/* 'Show incorrect only' filter */}
+        <label
+          className="core-display-flex core-layout--align-center core-layout--gap-2"
+          style={{ cursor: 'pointer', userSelect: 'none' }}
+          data-testid="show-incorrect-only-toggle"
+        >
+          <input
+            type="checkbox"
+            checked={showIncorrectOnly}
+            onChange={(e) => setShowIncorrectOnly(e.target.checked)}
+            data-testid="show-incorrect-only-checkbox"
+            style={{ width: '18px', height: '18px', cursor: 'pointer' }}
+          />
+          <span className="core-type--small core-type--weight-semibold">Show incorrect only</span>
+        </label>
       </div>
 
       {!result.allow_review ? (
@@ -212,60 +424,74 @@ export const StudentQuizResult: React.FC = () => {
             Detailed question review is disabled by your instructor for this quiz.
           </p>
         </div>
-      ) : result.questions.length === 0 ? (
-        <div className="stu-card core-text--center core-space--padding-y-4">
-          <p className="core-text--muted core-type--small core-space--margin-bottom-0">No questions available for review.</p>
+      ) : filteredQuestions.length === 0 ? (
+        <div className="stu-card core-text--center core-space--padding-y-4" data-testid="review-empty">
+          <p className="core-text--muted core-type--small core-space--margin-bottom-0">
+            {showIncorrectOnly
+              ? 'Great job! You have no incorrect answers to display.'
+              : 'No questions available for review.'}
+          </p>
         </div>
       ) : (
-        <div className="stu-card-list">
-          {result.questions.map((q, idx) => (
-            <div
-              key={q.id}
-              className={`stu-card ${q.is_pending_marking ? '' : q.is_correct ? 'stu-card--result-correct' : 'stu-card--result-incorrect'}`}
-            >
-              <div className="question-review__header">
-                <h3 className="question-review__number">Question {idx + 1}</h3>
-                {q.is_pending_marking ? (
-                  <span className="stu-badge stu-badge--warning">Awaiting marking</span>
-                ) : (
-                  <span className={`stu-badge ${q.is_correct ? 'stu-badge--success' : 'stu-badge--danger'}`}>
-                    {q.marks_obtained} / {q.marks} pts
-                  </span>
+        <div className="stu-card-list" data-testid="question-review-list">
+          {filteredQuestions.map((q, idx) => {
+            const status = getQuestionStatus(q);
+            return (
+              <div key={q.id} className="stu-card core-space--margin-bottom-3" data-testid={`question-review-item-${q.id}`}>
+                <div className="core-display-flex core-layout--justify-between core-layout--align-center core-space--margin-bottom-2 core-layout--wrap core-layout--gap-2">
+                  <h3 className="core-type--weight-bold core-space--margin-bottom-0" style={{ fontSize: '1rem', color: 'var(--stu-navy)' }}>
+                    Question {idx + 1}
+                  </h3>
+                  {/* Status with both icon AND word */}
+                  <div className="core-display-flex core-layout--align-center core-layout--gap-2">
+                    {renderStatusBadge(status)}
+                    {!q.is_pending_marking && (
+                      <span className="core-type--small core-text--muted core-type--weight-bold">
+                        {q.marks_obtained} / {q.marks} pts
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <p className="core-type--base core-type--weight-medium core-space--margin-bottom-3">
+                  {q.question_text}
+                </p>
+
+                {(() => {
+                  const Review = getQuestionType(q.question_type).Review;
+                  return (
+                    <Review
+                      answer={q.review_data?.student_answer ?? q.student_answer}
+                      correctAnswer={
+                        result.show_correct_answers
+                          ? q.review_data?.correct_answer ?? q.correct_answer
+                          : null
+                      }
+                      choices={q.choices}
+                      showCorrectAnswers={result.show_correct_answers}
+                    />
+                  );
+                })()}
+
+                {/* Explanation Callout */}
+                {result.show_correct_answers && q.explanation && (
+                  <div
+                    className="core-space--margin-top-3 core-space--padding-2 core-radius core-type--small core-text--dark"
+                    style={{
+                      backgroundColor: 'var(--stu-surface-alt)',
+                      border: '1px solid var(--stu-border)',
+                    }}
+                    data-testid={`explanation-${q.id}`}
+                  >
+                    <strong style={{ color: 'var(--stu-navy)' }}>
+                      <AppIcon name="lightbulb" className="core-space--margin-end-1" aria-hidden="true" /> Explanation:
+                    </strong>{' '}
+                    {q.explanation}
+                  </div>
                 )}
               </div>
-              <p className="question-review__question-title">{q.question_text}</p>
-
-              {(() => {
-                const Review = getQuestionType(q.question_type).Review;
-                return (
-                  <Review
-                    answer={q.review_data?.student_answer ?? q.student_answer}
-                    correctAnswer={result.show_correct_answers
-                      ? q.review_data?.correct_answer ?? q.correct_answer
-                      : null}
-                    choices={q.choices}
-                    showCorrectAnswers={result.show_correct_answers}
-                  />
-                );
-              })()}
-
-              {/* Explanation Callout */}
-              {result.show_correct_answers && q.explanation && (
-                <div
-                  className="core-space--margin-top-3 core-space--padding-2 core-radius core-type--small core-text--dark"
-                  style={{
-                    backgroundColor: 'var(--stu-sky-subtle)',
-                    border: '1px solid var(--stu-sky-border)',
-                  }}
-                >
-                  <strong style={{ color: 'var(--stu-sky)' }}>
-                    <AppIcon name="lightbulb" className="core-space--margin-end-1" aria-hidden="true" /> Explanation:
-                  </strong>{' '}
-                  {q.explanation}
-                </div>
-              )}
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

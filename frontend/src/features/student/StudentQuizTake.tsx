@@ -65,10 +65,34 @@ export const StudentQuizTake: React.FC = () => {
   const [secondsRemaining, setSecondsRemaining] = useState<number | null>(null);
 
   // Modals & Drawers
-  const [showSubmitModal, setShowSubmitModal] = useState<boolean>(false);
+  const [showReviewModal, setShowReviewModal] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [showPaletteDrawer, setShowPaletteDrawer] = useState<boolean>(false);
+  const [navigatorSectionId, setNavigatorSectionId] = useState<number | null>(null);
+  const [isPassageCollapsed, setIsPassageCollapsed] = useState<boolean>(false);
+
+  // Flags per attempt on device
+  const [flaggedQuestions, setFlaggedQuestions] = useState<Set<number>>(() => {
+    if (!attemptId) return new Set();
+    try {
+      const raw = localStorage.getItem(`quiz_flags_${attemptId}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return new Set(parsed.map(Number));
+      }
+    } catch {
+      // ignore
+    }
+    return new Set();
+  });
+
+  // Visually hidden announcements at 10, 5, 1 minute
+  const [timerAnnouncement, setTimerAnnouncement] = useState<string>('');
+  const announcedMilestonesRef = useRef<Set<number>>(new Set());
+
+  // Focus ref for question heading
+  const questionHeadingRef = useRef<HTMLHeadingElement | null>(null);
 
   // Auto-submitted due to timer expiration
   const [timeExpiredModal, setTimeExpiredModal] = useState<boolean>(false);
@@ -228,6 +252,18 @@ export const StudentQuizTake: React.FC = () => {
         queueFailureRef.current = true;
         setSaveStatus('error');
         setSaveErrorMessage('The saved answers on this device could not be read.');
+      }
+
+      try {
+        const rawFlags = localStorage.getItem(`quiz_flags_${attemptId}`);
+        if (rawFlags) {
+          const parsedFlags = JSON.parse(rawFlags);
+          if (Array.isArray(parsedFlags)) {
+            setFlaggedQuestions(new Set(parsedFlags.map(Number)));
+          }
+        }
+      } catch {
+        // ignore
       }
 
       const initialResponses = { ...res.existing_responses };
@@ -583,6 +619,7 @@ export const StudentQuizTake: React.FC = () => {
       if (timeUpSubmitTimerRef.current) window.clearTimeout(timeUpSubmitTimerRef.current);
       try {
         localStorage.removeItem(`quiz_draft_${attemptId}`);
+        localStorage.removeItem(`quiz_flags_${attemptId}`);
       } catch {
         queueFailureRef.current = true;
         setSaveErrorMessage('The quiz was submitted, but the local answer copy could not be cleared.');
@@ -769,6 +806,95 @@ export const StudentQuizTake: React.FC = () => {
 
   const confirmSectionNavigation = () => submitCurrentSection();
 
+  const toggleFlag = (questionId: number) => {
+    setFlaggedQuestions((prev) => {
+      const next = new Set(prev);
+      if (next.has(questionId)) {
+        next.delete(questionId);
+      } else {
+        next.add(questionId);
+      }
+      if (attemptId) {
+        try {
+          localStorage.setItem(`quiz_flags_${attemptId}`, JSON.stringify(Array.from(next)));
+        } catch {
+          // ignore
+        }
+      }
+      return next;
+    });
+  };
+
+  const clearAnswer = (questionId: number) => {
+    if (!attemptId) return;
+    const key = String(questionId);
+    const cleared: StudentQuestionResponse = {
+      selected_choice_id: null,
+      selected_choice_ids: [],
+      text_answer: '',
+      answer_data: {},
+    };
+    responseRef.current = { ...responseRef.current, [key]: cleared };
+    responseTimestampsRef.current[key] = Date.now() + serverOffsetRef.current;
+    setResponses(responseRef.current);
+
+    const timer = debounceTimersRef.current.get(questionId);
+    if (timer !== undefined) window.clearTimeout(timer);
+    debounceTimersRef.current.delete(questionId);
+    debouncedAnswersRef.current.delete(questionId);
+
+    const question = data?.questions.find((item) => item.id === questionId);
+    const entry: PendingStudentSave = {
+      question_id: questionId,
+      response: cleared,
+      timestamp: responseTimestampsRef.current[key],
+      client_sequence: ++nextSequenceRef.current,
+      section_id: question?.section_id ?? currentSection?.id ?? null,
+    };
+    enqueueAnswer(entry);
+    setSaveErrorMessage(null);
+  };
+
+  const jumpToQuestion = (sectionId: number | null | undefined, questionIndex: number) => {
+    flushDebouncedAnswers();
+    void saveQueueRef.current?.flush();
+    if (sectionId !== undefined && sectionId !== null && sectionId !== currentSection?.id) {
+      if (!data?.section_timing_enabled) {
+        setSelectedSectionId(sectionId);
+        setCurrentIndex(questionIndex);
+        return;
+      }
+    }
+    setCurrentIndex(questionIndex);
+  };
+
+  // Move focus to the question heading when the question changes
+  useEffect(() => {
+    questionHeadingRef.current?.focus();
+  }, [currentIndex, currentQuestion?.id]);
+
+  // Visually hidden polite announcements at 10, 5, and 1 minute
+  useEffect(() => {
+    const hasTimedSec = Boolean(
+      data?.section_timing_enabled
+      && currentSection?.time_limit_minutes !== null
+      && sectionSecondsRemaining !== null
+    );
+    const activeRemaining = hasTimedSec ? sectionSecondsRemaining : secondsRemaining;
+    if (activeRemaining === null || activeRemaining === undefined) return;
+
+    if (activeRemaining <= 600 && activeRemaining > 300 && !announcedMilestonesRef.current.has(600)) {
+      announcedMilestonesRef.current.add(600);
+      setTimerAnnouncement('10 minutes remaining.');
+    } else if (activeRemaining <= 300 && activeRemaining > 60 && !announcedMilestonesRef.current.has(300)) {
+      announcedMilestonesRef.current.add(300);
+      setTimerAnnouncement('5 minutes remaining.');
+    } else if (activeRemaining <= 60 && activeRemaining > 0 && !announcedMilestonesRef.current.has(60)) {
+      announcedMilestonesRef.current.add(60);
+      setTimerAnnouncement('1 minute remaining.');
+    }
+  }, [data?.section_timing_enabled, currentSection?.time_limit_minutes, sectionSecondsRemaining, secondsRemaining]);
+
   // Format time remaining
   const formatTime = (seconds: number | null): string => {
     if (seconds === null) return 'Untimed';
@@ -825,22 +951,90 @@ export const StudentQuizTake: React.FC = () => {
 
   return (
     <div className="stu-exam-shell" data-testid="student-quiz-take">
-      {/* Distraction-Free Top Bar */}
+      {/* Visually hidden polite timer announcement */}
+      <div
+        className="stu-visually-hidden"
+        role="status"
+        aria-live="polite"
+        data-testid="timer-announcement"
+      >
+        {timerAnnouncement}
+      </div>
+
+      {/* Sticky White Header */}
       <header className="stu-exam-top-bar" role="banner">
         <div className="stu-exam-top-bar__inner">
-          <div className="stu-exam-top-bar__title-wrap">
-            <h1 className="stu-exam-top-bar__title">{data.quiz_title}</h1>
-            <div className="stu-exam-top-bar__qcount">
-              {currentSection ? `${currentSection.title} • ` : ''}
-              Question {currentIndex + 1} of {visibleQuestions.length} • Answered: {answeredCount}/{data.total_questions}
-              {currentSection?.choose_n !== null && currentSection?.choose_n !== undefined
-                ? ` • Answer ${sectionAnsweredCount} of ${currentSection.choose_n} (${visibleQuestions.length} available)`
-                : ''}
+          {/* Row 1: quiz title on the left and ONE timer pill on the right. With timed sections the pill reads 'Section A  12:41' and overall time is small text beside it; otherwise 'Time left 24:10'. */}
+          <div className="stu-exam-top-bar__row1">
+            <div className="stu-exam-top-bar__title-wrap">
+              <h1 className="stu-exam-top-bar__title">{data.quiz_title}</h1>
+            </div>
+
+            <div className="stu-exam-top-bar__timer-container">
+              {data.section_timing_enabled && currentSection?.time_limit_minutes !== null && sectionSecondsRemaining !== null ? (
+                <>
+                  <div
+                    className={`stu-exam-timer-badge ${
+                      sectionSecondsRemaining < 60
+                        ? 'stu-exam-timer-badge--critical'
+                        : sectionSecondsRemaining < 300
+                        ? 'stu-exam-timer-badge--warning'
+                        : ''
+                    }`}
+                    data-testid="quiz-timer"
+                    aria-label={`Section time remaining: ${formatTime(sectionSecondsRemaining)}`}
+                  >
+                    <AppIcon name="clock" aria-hidden="true" />
+                    <span>{currentSection.title}  {formatTime(sectionSecondsRemaining)}</span>
+                  </div>
+                  {secondsRemaining !== null && (
+                    <span
+                      className="stu-exam-overall-time"
+                      data-testid="overall-timer"
+                      aria-label={`Overall time remaining: ${formatTime(secondsRemaining)}`}
+                    >
+                      Overall {formatTime(secondsRemaining)}
+                    </span>
+                  )}
+                </>
+              ) : secondsRemaining !== null ? (
+                <div
+                  className={`stu-exam-timer-badge ${
+                    secondsRemaining < 60
+                      ? 'stu-exam-timer-badge--critical'
+                      : secondsRemaining < 300
+                      ? 'stu-exam-timer-badge--warning'
+                      : ''
+                  }`}
+                  data-testid="quiz-timer"
+                  aria-label={`Time remaining: ${formatTime(secondsRemaining)}`}
+                >
+                  <AppIcon name="clock" aria-hidden="true" />
+                  <span>Time left {formatTime(secondsRemaining)}</span>
+                </div>
+              ) : (
+                <div
+                  className="stu-exam-timer-badge"
+                  data-testid="quiz-timer"
+                  aria-label="Quiz is untimed"
+                >
+                  <AppIcon name="clock" aria-hidden="true" />
+                  <span>Untimed</span>
+                </div>
+              )}
             </div>
           </div>
 
-          <div className="core-display-flex core-layout--align-center core-layout--gap-2">
-            {/* Autosave status indicator */}
+          {/* Row 2: 'Question 5 of 20' on the left and the sync status from S-1 on the right. */}
+          <div className="stu-exam-top-bar__row2">
+            <div className="stu-exam-top-bar__qcount">
+              Question {currentIndex + 1} of {visibleQuestions.length}
+              {currentSection?.choose_n !== null && currentSection?.choose_n !== undefined
+                ? ` • Answer ${sectionAnsweredCount} of ${currentSection.choose_n}`
+                : ''}
+            </div>
+
+            {/* Autosave status indicator from S-1 */}
             <div
               className="core-type--small core-type--weight-semibold"
               style={{ fontSize: '0.75rem', whiteSpace: 'nowrap' }}
@@ -872,91 +1066,21 @@ export const StudentQuizTake: React.FC = () => {
                 </span>
               )}
             </div>
-
-            {/* Server-authoritative timer badge */}
-            {secondsRemaining !== null && (
-              <div
-                className={`stu-exam-timer-badge ${
-                  secondsRemaining < 60
-                    ? 'stu-exam-timer-badge--critical'
-                    : secondsRemaining < 300
-                    ? 'stu-exam-timer-badge--warning'
-                    : ''
-                }`}
-                data-testid="quiz-timer"
-                aria-label={`Time remaining: ${formatTime(secondsRemaining)}`}
-              >
-                <AppIcon name="clock" aria-hidden="true" />
-                <span>{formatTime(secondsRemaining)}</span>
-              </div>
-            )}
-            {data.section_timing_enabled && currentSection?.time_limit_minutes !== null && sectionSecondsRemaining !== null && (
-              <div
-                className={`stu-exam-timer-badge ${sectionSecondsRemaining < 60 ? 'stu-exam-timer-badge--critical' : ''}`}
-                data-testid="section-timer"
-                aria-label={`Section time remaining: ${formatTime(sectionSecondsRemaining)}`}
-              >
-                <AppIcon name="clock" aria-hidden="true" />
-                <span>{formatTime(sectionSecondsRemaining)}</span>
-              </div>
-            )}
-
-            {/* Direct Submit Action */}
-            <button
-              type="button"
-              className="stu-btn-primary"
-              style={{ padding: '0.35rem 0.75rem', fontSize: '0.8rem' }}
-              onClick={() => setShowSubmitModal(true)}
-            >
-              Submit Quiz
-            </button>
           </div>
-        </div>
 
-        {sections.length > 1 && (
-          <nav className="stu-exam-section-nav" aria-label="Exam sections">
-            {sections.map((section, index) => {
-              const activeIndex = currentSection
-                ? sections.findIndex((item) => item.id === currentSection.id)
-                : -1;
-              const isCurrent = currentSection?.id === section.id;
-              const canMove = !data.section_timing_enabled || index === activeIndex || index === activeIndex + 1;
-              return (
-                <button
-                  key={section.id ?? 'unsectioned'}
-                  type="button"
-                  className={`stu-btn-outline ${isCurrent ? 'stu-exam-section-nav__active' : ''}`}
-                  disabled={!canMove || (data.section_timing_enabled && activeIndex < 0)}
-                  aria-current={isCurrent ? 'step' : undefined}
-                  onClick={() => requestSectionNavigation(section.id)}
-                >
-                  {index + 1}. {section.title}
-                  {section.is_locked && !isCurrent ? ' (locked)' : ''}
-                </button>
-              );
-            })}
-          </nav>
-        )}
-
-        {/* Minimal Progress Bar */}
-        <div
-          style={{
-            height: '3px',
-            backgroundColor: 'var(--stu-border-light)',
-            width: '100%',
-            marginTop: '0.45rem',
-            borderRadius: '2px',
-            overflow: 'hidden',
-          }}
-        >
+          {/* Under it a thin progress bar. No Submit button in the header. */}
           <div
-            style={{
-              height: '100%',
-              backgroundColor: 'var(--stu-sky)',
-              width: `${progressPercent}%`,
-              transition: 'width 0.3s ease',
-            }}
-          />
+            className="stu-exam-progress-bar"
+            role="progressbar"
+            aria-valuenow={progressPercent}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
+            <div
+              className="stu-exam-progress-bar__fill"
+              style={{ width: `${progressPercent}%` }}
+            />
+          </div>
         </div>
       </header>
 
@@ -1012,26 +1136,47 @@ export const StudentQuizTake: React.FC = () => {
         )}
         {currentQuestion && (
           <div className="stu-exam-card">
+            {/* Shared stimulus: collapsible (max-height 40vh, scrolls, 'Hide passage'), not sticky */}
             {activeGroup?.stimulus_text && (
-              <aside className="stu-exam-stimulus" aria-label="Shared stimulus">
-                <strong>{activeGroup.title}</strong>
-                <div>{activeGroup.stimulus_text}</div>
+              <aside className="stu-exam-stimulus" aria-label="Shared passage">
+                <div className="stu-exam-stimulus__header">
+                  <div className="stu-exam-stimulus__title">
+                    <AppIcon name="bookOpenText" className="core-space--margin-end-1" aria-hidden="true" />
+                    <strong>{activeGroup.title || 'Shared passage'}</strong>
+                  </div>
+                  <button
+                    type="button"
+                    className="stu-btn-outline stu-exam-stimulus__toggle"
+                    onClick={() => setIsPassageCollapsed(!isPassageCollapsed)}
+                    aria-expanded={!isPassageCollapsed}
+                  >
+                    {isPassageCollapsed ? 'Show passage' : 'Hide passage'}
+                  </button>
+                </div>
+                {!isPassageCollapsed && (
+                  <div className="stu-exam-stimulus__content">
+                    {activeGroup.stimulus_text}
+                  </div>
+                )}
               </aside>
             )}
-            {/* Question Heading & Marks */}
+
+            {/* Question Heading & Marks chip */}
             <div className="stu-exam-question-head">
-              <span className="stu-badge stu-badge--sky">
-                Question {currentIndex + 1} of {visibleQuestions.length}
-              </span>
-              <span className="stu-badge stu-badge--muted">
+              <span className="stu-marks-chip" data-testid="marks-chip">
                 {currentQuestion.marks} {currentQuestion.marks === 1 ? 'mark' : 'marks'}
               </span>
             </div>
 
-            {/* Large Readable Question Text */}
-            <div className="stu-exam-question-text">
+            {/* Question Text at 20px, focus moved on question change */}
+            <h2
+              ref={questionHeadingRef}
+              tabIndex={-1}
+              className="stu-exam-question-text"
+              data-testid="question-heading"
+            >
               {currentQuestion.question_text.replace(/_{5,}/g, '__________')}
-            </div>
+            </h2>
 
             {currentAnswer && (() => {
               const Player = getQuestionType(currentQuestion.question_type).Player;
@@ -1045,6 +1190,34 @@ export const StudentQuizTake: React.FC = () => {
                 </div>
               );
             })()}
+
+            {/* Under the card: a 'Flag for review' toggle and a 'Clear answer' button */}
+            <div className="stu-exam-card-actions">
+              <button
+                type="button"
+                className={`stu-exam-flag-btn ${
+                  flaggedQuestions.has(currentQuestion.id) ? 'stu-exam-flag-btn--flagged' : ''
+                }`}
+                onClick={() => toggleFlag(currentQuestion.id)}
+                aria-pressed={flaggedQuestions.has(currentQuestion.id)}
+                data-testid="flag-button"
+              >
+                <AppIcon name="flag" aria-hidden="true" />
+                <span>
+                  {flaggedQuestions.has(currentQuestion.id) ? 'Flagged for review' : 'Flag for review'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className="stu-exam-clear-btn"
+                onClick={() => clearAnswer(currentQuestion.id)}
+                data-testid="clear-answer-button"
+              >
+                <AppIcon name="rotateCounterclockwise" aria-hidden="true" />
+                <span>Clear answer</span>
+              </button>
+            </div>
           </div>
         )}
       </main>
@@ -1052,47 +1225,51 @@ export const StudentQuizTake: React.FC = () => {
       {/* Distraction-Free Sticky Bottom Bar */}
       <footer className="stu-exam-bottom-bar" role="contentinfo">
         <div className="stu-exam-bottom-bar__inner">
-          {/* Previous Button */}
+          {/* Back Button */}
           <button
             type="button"
             className="stu-btn-outline"
             disabled={currentIndex === 0}
             onClick={() => navigateQuestion(Math.max(0, currentIndex - 1))}
-            style={{ minWidth: '95px' }}
+            style={{ minWidth: '95px', minHeight: '44px' }}
           >
-            ← Previous
+            Back
           </button>
 
-          {/* Question Palette Trigger / Progress Pill */}
+          {/* Navigator button ('5 / 20 - 4 flagged') */}
           <button
             type="button"
             className="stu-btn-outline"
-            style={{ fontSize: '0.8rem', padding: '0.45rem 0.75rem' }}
-            onClick={() => setShowPaletteDrawer(!showPaletteDrawer)}
+            style={{ fontSize: '0.82rem', padding: '0.45rem 0.85rem', minHeight: '44px' }}
+            onClick={() => {
+              setNavigatorSectionId(currentSection?.id ?? null);
+              setShowPaletteDrawer(true);
+            }}
             aria-label="Toggle Question Navigator"
+            data-testid="navigator-toggle-btn"
           >
             <AppIcon name="layoutGrid" className="core-space--margin-end-1" aria-hidden="true" />
             <span>
-              {currentIndex + 1} / {visibleQuestions.length}
+              {currentIndex + 1} / {visibleQuestions.length} - {flaggedQuestions.size} flagged
             </span>
           </button>
 
-          {/* Next or Review & Submit Button */}
+          {/* Next or Review and submit Button */}
           {currentIndex < visibleQuestions.length - 1 ? (
             <button
               type="button"
               className="stu-btn-primary"
               onClick={() => navigateQuestion(Math.min(visibleQuestions.length - 1, currentIndex + 1))}
-              style={{ minWidth: '95px' }}
+              style={{ minWidth: '95px', minHeight: '44px' }}
             >
-              Next →
+              Next
             </button>
           ) : nextSection ? (
             <button
               type="button"
               className="stu-btn-primary"
               onClick={() => requestSectionNavigation(nextSection.id)}
-              style={{ minWidth: '130px' }}
+              style={{ minWidth: '130px', minHeight: '44px' }}
             >
               Next section →
             </button>
@@ -1100,26 +1277,27 @@ export const StudentQuizTake: React.FC = () => {
             <button
               type="button"
               className="stu-btn-primary"
-              onClick={() => setShowSubmitModal(true)}
-              style={{ minWidth: '130px', backgroundColor: 'var(--stu-navy)' }}
+              onClick={() => setShowReviewModal(true)}
+              style={{ minWidth: '140px', minHeight: '44px', backgroundColor: 'var(--stu-navy)' }}
             >
-              Review & Submit
+              Review and submit
             </button>
           )}
         </div>
       </footer>
 
-      {/* Question Palette Modal Drawer */}
+      {/* Question Navigator Sheet */}
       <Modal
         isOpen={showPaletteDrawer}
         onClose={() => setShowPaletteDrawer(false)}
         title="Question Navigator"
-        size="md"
+        size="lg"
         footer={
           <div className="core-display-flex core-layout--justify-end core-size--width-full">
             <button
               type="button"
               className="stu-btn-primary"
+              style={{ minHeight: '44px' }}
               onClick={() => setShowPaletteDrawer(false)}
             >
               Back to Assessment
@@ -1128,54 +1306,111 @@ export const StudentQuizTake: React.FC = () => {
         }
       >
         <div>
+          {sections.length > 1 && (
+            <div className="stu-navigator-tabs" role="tablist" aria-label="Section tabs">
+              {sections.map((section, idx) => {
+                const isSelected = (navigatorSectionId ?? currentSection?.id) === section.id;
+                return (
+                  <button
+                    key={section.id ?? 'unsectioned'}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    className={`stu-navigator-tab ${isSelected ? 'stu-navigator-tab--active' : ''}`}
+                    onClick={() => setNavigatorSectionId(section.id)}
+                  >
+                    {section.title || `Section ${idx + 1}`}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           <p className="core-type--small core-text--muted core-space--margin-bottom-3">
             Tap any question number to jump directly to it:
           </p>
 
           <div className="stu-palette-grid core-space--margin-bottom-3">
-            {visibleQuestions.map((q, idx) => {
-              const ans = responses[String(q.id)];
-              const isAnswered = ans
-                ? isQuestionAnswered(q.question_type, ans)
-                : false;
-              const isCurrent = idx === currentIndex;
+            {(() => {
+              const activeNavSection = sections.length > 1
+                ? sections.find((s) => s.id === (navigatorSectionId ?? currentSection?.id)) ?? currentSection
+                : currentSection;
+              const navQuestions = activeNavSection?.questions ?? visibleQuestions;
 
-              let btnModifier = 'stu-palette-btn--unanswered';
-              if (isCurrent) {
-                btnModifier = 'stu-palette-btn--current';
-              } else if (isAnswered) {
-                btnModifier = 'stu-palette-btn--answered';
-              }
+              return navQuestions.map((q, idx) => {
+                const ans = responses[String(q.id)];
+                const isAnswered = ans
+                  ? isQuestionAnswered(q.question_type, ans)
+                  : false;
+                const isCurrent = activeNavSection?.id === currentSection?.id && idx === currentIndex;
+                const isFlagged = flaggedQuestions.has(q.id);
 
-              return (
-                <button
-                  key={q.id}
-                  type="button"
-                  className={`stu-palette-btn ${btnModifier}`}
-                  onClick={() => {
-                    navigateQuestion(idx);
-                    setShowPaletteDrawer(false);
-                  }}
-                  title={`Question ${idx + 1}: ${isAnswered ? 'Answered' : 'Unanswered'}`}
-                >
-                  {idx + 1}
-                </button>
-              );
-            })}
+                let btnModifier = 'stu-palette-btn--unanswered';
+                let statusLabel = 'Unanswered';
+                if (isCurrent) {
+                  btnModifier = 'stu-palette-btn--current';
+                  statusLabel = 'Current';
+                } else if (isFlagged) {
+                  btnModifier = 'stu-palette-btn--flagged';
+                  statusLabel = isAnswered ? 'Flagged (Answered)' : 'Flagged (Unanswered)';
+                } else if (isAnswered) {
+                  btnModifier = 'stu-palette-btn--answered';
+                  statusLabel = 'Answered';
+                }
+
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    className={`stu-palette-btn ${btnModifier}`}
+                    onClick={() => {
+                      jumpToQuestion(activeNavSection?.id, idx);
+                      setShowPaletteDrawer(false);
+                    }}
+                    title={`Question ${idx + 1}: ${statusLabel}`}
+                    aria-label={`Question ${idx + 1}: ${statusLabel}`}
+                    data-testid={`navigator-btn-${q.id}`}
+                  >
+                    <span className="stu-palette-btn__num">{idx + 1}</span>
+                    {isFlagged ? (
+                      <AppIcon name="flag" size={11} className="stu-palette-btn__icon" aria-hidden="true" />
+                    ) : isCurrent ? (
+                      <span className="stu-palette-btn__icon" aria-hidden="true">●</span>
+                    ) : isAnswered ? (
+                      <AppIcon name="check" size={11} className="stu-palette-btn__icon" aria-hidden="true" />
+                    ) : (
+                      <span className="stu-palette-btn__icon" aria-hidden="true">-</span>
+                    )}
+                  </button>
+                );
+              });
+            })()}
           </div>
 
-          <div className="core-display-flex core-layout--align-center core-layout--gap-3 core-space--padding-top-2 core-border--top core-type--small core-text--muted">
-            <div className="core-display-flex core-layout--align-center core-layout--gap-1">
-              <span className="stu-palette-btn stu-palette-btn--current" style={{ width: '16px', height: '16px', fontSize: '9px' }}>✓</span>
+          <div className="stu-palette-legend" aria-label="Navigator legend">
+            <div className="stu-palette-legend__item">
+              <span className="stu-palette-btn stu-palette-btn--current stu-palette-btn--legend" aria-hidden="true">
+                <span className="stu-palette-btn__num">●</span>
+              </span>
               <span>Current</span>
             </div>
-            <div className="core-display-flex core-layout--align-center core-layout--gap-1">
-              <span className="stu-palette-btn stu-palette-btn--answered" style={{ width: '16px', height: '16px', fontSize: '9px' }}>✓</span>
+            <div className="stu-palette-legend__item">
+              <span className="stu-palette-btn stu-palette-btn--answered stu-palette-btn--legend" aria-hidden="true">
+                <AppIcon name="check" size={12} className="stu-palette-btn__icon" />
+              </span>
               <span>Answered</span>
             </div>
-            <div className="core-display-flex core-layout--align-center core-layout--gap-1">
-              <span className="stu-palette-btn stu-palette-btn--unanswered" style={{ width: '16px', height: '16px', fontSize: '9px' }}>-</span>
+            <div className="stu-palette-legend__item">
+              <span className="stu-palette-btn stu-palette-btn--unanswered stu-palette-btn--legend" aria-hidden="true">
+                <span className="stu-palette-btn__num">-</span>
+              </span>
               <span>Unanswered</span>
+            </div>
+            <div className="stu-palette-legend__item">
+              <span className="stu-palette-btn stu-palette-btn--flagged stu-palette-btn--legend" aria-hidden="true">
+                <AppIcon name="flag" size={12} className="stu-palette-btn__icon" />
+              </span>
+              <span>Flagged</span>
             </div>
           </div>
         </div>
@@ -1212,30 +1447,32 @@ export const StudentQuizTake: React.FC = () => {
         </p>
       </Modal>
 
-      {/* Confirmation Submit Modal */}
+      {/* Review Screen Before Submit Modal */}
       <Modal
-        isOpen={showSubmitModal}
-        onClose={() => setShowSubmitModal(false)}
-        title="Submit Quiz Assessment"
-        size="md"
+        isOpen={showReviewModal}
+        onClose={() => setShowReviewModal(false)}
+        title="Review and Submit"
+        size="lg"
         footer={
           <div className="core-display-flex core-layout--gap-2 core-layout--justify-end core-size--width-full">
             <Button
               variant="outline-secondary"
-              size="sm"
-              onClick={() => setShowSubmitModal(false)}
+              size="md"
+              onClick={() => setShowReviewModal(false)}
               disabled={submitting}
+              style={{ minHeight: '44px' }}
             >
-              Continue Working
+              Keep working
             </Button>
             <Button
               variant="success"
-              size="sm"
+              size="md"
               className="core-type--weight-bold"
               onClick={() => void handleSubmit(false)}
               loading={submitting}
+              style={{ minHeight: '44px' }}
             >
-              Confirm and Submit
+              Submit exam
             </Button>
           </div>
         }
@@ -1247,35 +1484,128 @@ export const StudentQuizTake: React.FC = () => {
             </Alert>
           )}
 
-          <p className="core-space--margin-bottom-3">
-            Are you sure you want to finish and submit <strong>{data.quiz_title}</strong>?
-          </p>
-
-          <div className="core-space--padding-3 core-surface--light core-radius core-border core-space--margin-bottom-3">
-            <div className="core-display-flex core-layout--justify-between core-space--margin-bottom-1 core-type--small">
-              <span>Total Questions:</span>
-              <strong>{data.total_questions}</strong>
+          {/* Summary counts */}
+          <div className="stu-exam-review-summary" data-testid="review-summary">
+            <div className="stu-exam-review-stat">
+              <span className="stu-exam-review-stat__value">{data.total_questions}</span>
+              <span className="stu-exam-review-stat__label">Total</span>
             </div>
-            <div className="core-display-flex core-layout--justify-between core-space--margin-bottom-1 core-type--small">
-              <span>Questions Answered:</span>
-              <strong className="core-text--success">{answeredCount}</strong>
+            <div className="stu-exam-review-stat stu-exam-review-stat--answered">
+              <span className="stu-exam-review-stat__value">{answeredCount}</span>
+              <span className="stu-exam-review-stat__label">Answered</span>
             </div>
-            <div className="core-display-flex core-layout--justify-between core-type--small">
-              <span>Unanswered Questions:</span>
-              <strong
-                className={
-                  data.total_questions - answeredCount > 0 ? 'core-text--danger' : 'core-text--success'
-                }
-              >
-                {data.total_questions - answeredCount}
-              </strong>
+            <div className="stu-exam-review-stat stu-exam-review-stat--unanswered">
+              <span className="stu-exam-review-stat__value">{data.total_questions - answeredCount}</span>
+              <span className="stu-exam-review-stat__label">Not Answered</span>
+            </div>
+            <div className="stu-exam-review-stat stu-exam-review-stat--flagged">
+              <span className="stu-exam-review-stat__value">{flaggedQuestions.size}</span>
+              <span className="stu-exam-review-stat__label">Flagged</span>
             </div>
           </div>
 
           {data.total_questions - answeredCount > 0 && (
-            <div className="core-alert core-alert--warning core-type--small core-space--margin-bottom-0">
+            <div className="core-alert core-alert--warning core-type--small core-space--margin-bottom-3" role="alert">
               <AppIcon name="triangleAlert" className="core-space--margin-end-1" />
-              You have unanswered questions. Unanswered questions will receive 0 marks.
+              You have {data.total_questions - answeredCount} unanswered question{data.total_questions - answeredCount === 1 ? '' : 's'}. Unanswered questions will receive 0 marks.
+            </div>
+          )}
+
+          <p className="core-type--small core-text--muted core-space--margin-bottom-3">
+            Review your answers below. Tap any question to jump back and change your response.
+          </p>
+
+          {/* List grouped by section */}
+          {sections.length > 0 ? (
+            sections.map((section) => (
+              <div key={section.id ?? 'unsectioned'} className="stu-exam-review-section">
+                <h3 className="stu-exam-review-section__title">
+                  {section.title}
+                </h3>
+                <div className="stu-exam-review-list">
+                  {section.questions.map((q, idx) => {
+                    const ans = responses[String(q.id)];
+                    const isAnswered = ans ? isQuestionAnswered(q.question_type, ans) : false;
+                    const isFlagged = flaggedQuestions.has(q.id);
+
+                    return (
+                      <button
+                        key={q.id}
+                        type="button"
+                        className="stu-exam-review-row"
+                        onClick={() => {
+                          jumpToQuestion(section.id, idx);
+                          setShowReviewModal(false);
+                        }}
+                        data-testid={`review-row-${q.id}`}
+                      >
+                        <span className="stu-exam-review-row__num">Q{idx + 1}</span>
+                        <span className="stu-exam-review-row__text" title={q.question_text}>
+                          {q.question_text}
+                        </span>
+                        <span className="stu-exam-review-row__status">
+                          {isFlagged ? (
+                            <span className="stu-status-badge stu-status-badge--flagged">
+                              <AppIcon name="flag" size={11} className="core-space--margin-end-1" />
+                              Flagged
+                            </span>
+                          ) : isAnswered ? (
+                            <span className="stu-status-badge stu-status-badge--answered">
+                              Answered
+                            </span>
+                          ) : (
+                            <span className="stu-status-badge stu-status-badge--unanswered">
+                              Not answered
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))
+          ) : (
+            <div className="stu-exam-review-list">
+              {data.questions.map((q, idx) => {
+                const ans = responses[String(q.id)];
+                const isAnswered = ans ? isQuestionAnswered(q.question_type, ans) : false;
+                const isFlagged = flaggedQuestions.has(q.id);
+
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    className="stu-exam-review-row"
+                    onClick={() => {
+                      jumpToQuestion(null, idx);
+                      setShowReviewModal(false);
+                    }}
+                    data-testid={`review-row-${q.id}`}
+                  >
+                    <span className="stu-exam-review-row__num">Q{idx + 1}</span>
+                    <span className="stu-exam-review-row__text" title={q.question_text}>
+                      {q.question_text}
+                    </span>
+                    <span className="stu-exam-review-row__status">
+                      {isFlagged ? (
+                        <span className="stu-status-badge stu-status-badge--flagged">
+                          <AppIcon name="flag" size={11} className="core-space--margin-end-1" />
+                          Flagged
+                        </span>
+                      ) : isAnswered ? (
+                        <span className="stu-status-badge stu-status-badge--answered">
+                          Answered
+                        </span>
+                      ) : (
+                        <span className="stu-status-badge stu-status-badge--unanswered">
+                          Not answered
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>

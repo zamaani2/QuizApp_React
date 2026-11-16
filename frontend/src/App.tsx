@@ -597,11 +597,7 @@ const AppShellWithRoutes: FC = () => {
           />
           <Route
             path="/student/assignments"
-            element={
-              <RoleGuard allowedRoles={['student']}>
-                <StudentQuizList />
-              </RoleGuard>
-            }
+            element={<Navigate to="/student/quizzes" replace />}
           />
           <Route
             path="/student/quizzes/:id"
@@ -621,11 +617,7 @@ const AppShellWithRoutes: FC = () => {
           />
           <Route
             path="/student/progress"
-            element={
-              <RoleGuard allowedRoles={['student']}>
-                <StudentProgressView />
-              </RoleGuard>
-            }
+            element={<Navigate to="/student/attempts" replace />}
           />
           <Route
             path="/student/attempts/:id/result"
