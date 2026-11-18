@@ -533,6 +533,196 @@ class Phase5StudentApiTests(TestCase):
         self.client.login(username=self.user_student_x.username, password=self.password)
         res_x = self.client.get(result_url)
         self.assertEqual(res_x.status_code, 404)
+
+    def test_student_quiz_result_marks_obtained_from_marks_awarded(self):
+        """
+        Rank 4 · P0-1: student_quiz_result_api_view returns marks_obtained from
+        marks_awarded (not nonexistent 'score').
+        1. Correct answer receives marks_obtained == 5.
+        2. Wrong answer receives marks_obtained == 0.
+        3. Wrong answer with negative marking receives marks_obtained == negative value.
+        """
+        quiz = Quiz.objects.create(
+            title="MCQ Marks Test Quiz",
+            description="Testing marks_obtained in result API",
+            subject=self.subject_a,
+            teacher=self.teacher_a,
+            school=self.school_a,
+            academic_year=self.academic_year_a,
+            term=self.term_a,
+            status="published",
+            time_limit=15,
+            total_marks=5,
+            passing_marks=3,
+            allow_review=True,
+            show_correct_answers=True,
+            show_results_immediately=True,
+        )
+        quiz.classes.add(self.class_a)
+
+        mc_question = Question.objects.create(
+            quiz=quiz,
+            school=self.school_a,
+            question_text="What is 2 + 2?",
+            question_type="multiple_choice",
+            marks=5,
+            negative_marks=0,
+            order=1,
+        )
+        correct_choice = AnswerChoice.objects.create(
+            question=mc_question,
+            school=self.school_a,
+            choice_text="4",
+            is_correct=True,
+            order=1,
+        )
+        wrong_choice = AnswerChoice.objects.create(
+            question=mc_question,
+            school=self.school_a,
+            choice_text="5",
+            is_correct=False,
+            order=2,
+        )
+
+        self.client.login(username=self.user_student_a.username, password=self.password)
+
+        # Case 1: Student submits correct choice -> marks_obtained == 5
+        attempt_correct = QuizAttempt.objects.create(
+            quiz=quiz,
+            student=self.student_a,
+            school=self.school_a,
+            attempt_number=1,
+            is_submitted=False,
+        )
+        attempt_correct.capture_configuration()
+
+        resp_correct = QuizResponse.objects.create(
+            attempt=attempt_correct,
+            question=mc_question,
+            school=self.school_a,
+            selected_choice=correct_choice,
+        )
+        resp_correct.selected_choices.add(correct_choice)
+
+        attempt_correct.submit()
+        self.assertTrue(attempt_correct.is_submitted)
+
+        result_url_correct = reverse(
+            "quiz_app:api_student_quiz_result",
+            kwargs={"attempt_id": attempt_correct.pk},
+        )
+        res_correct = self.client.get(result_url_correct)
+        self.assertEqual(res_correct.status_code, 200)
+        data_correct = res_correct.json()
+        self.assertEqual(len(data_correct["questions"]), 1)
+        self.assertEqual(data_correct["questions"][0]["marks_obtained"], 5)
+        self.assertEqual(data_correct["questions"][0]["marks"], 5)
+        self.assertTrue(data_correct["questions"][0]["is_correct"])
+
+        # Case 2: Student submits wrong choice -> marks_obtained == 0
+        attempt_wrong = QuizAttempt.objects.create(
+            quiz=quiz,
+            student=self.student_a,
+            school=self.school_a,
+            attempt_number=2,
+            is_submitted=False,
+        )
+        attempt_wrong.capture_configuration()
+
+        resp_wrong = QuizResponse.objects.create(
+            attempt=attempt_wrong,
+            question=mc_question,
+            school=self.school_a,
+            selected_choice=wrong_choice,
+        )
+        resp_wrong.selected_choices.add(wrong_choice)
+
+        attempt_wrong.submit()
+        self.assertTrue(attempt_wrong.is_submitted)
+
+        result_url_wrong = reverse(
+            "quiz_app:api_student_quiz_result",
+            kwargs={"attempt_id": attempt_wrong.pk},
+        )
+        res_wrong = self.client.get(result_url_wrong)
+        self.assertEqual(res_wrong.status_code, 200)
+        data_wrong = res_wrong.json()
+        self.assertEqual(len(data_wrong["questions"]), 1)
+        self.assertEqual(data_wrong["questions"][0]["marks_obtained"], 0)
+        self.assertEqual(data_wrong["questions"][0]["marks"], 5)
+        self.assertFalse(data_wrong["questions"][0]["is_correct"])
+
+        # Case 3: Wrong answer with negative marking -> marks_obtained == -1
+        quiz_neg = Quiz.objects.create(
+            title="MCQ Negative Marking Quiz",
+            subject=self.subject_a,
+            teacher=self.teacher_a,
+            school=self.school_a,
+            academic_year=self.academic_year_a,
+            term=self.term_a,
+            status="published",
+            time_limit=15,
+            total_marks=5,
+            passing_marks=3,
+            allow_review=True,
+            show_correct_answers=True,
+            show_results_immediately=True,
+        )
+        quiz_neg.classes.add(self.class_a)
+        mc_negative = Question.objects.create(
+            quiz=quiz_neg,
+            school=self.school_a,
+            question_text="Capital of France?",
+            question_type="multiple_choice",
+            marks=5,
+            negative_marks=1.0,
+            order=1,
+        )
+        c_wrong = AnswerChoice.objects.create(
+            question=mc_negative,
+            school=self.school_a,
+            choice_text="London",
+            is_correct=False,
+            order=1,
+        )
+        AnswerChoice.objects.create(
+            question=mc_negative,
+            school=self.school_a,
+            choice_text="Paris",
+            is_correct=True,
+            order=2,
+        )
+
+        attempt_neg = QuizAttempt.objects.create(
+            quiz=quiz_neg,
+            student=self.student_a,
+            school=self.school_a,
+            attempt_number=1,
+            is_submitted=False,
+        )
+        attempt_neg.capture_configuration()
+
+        resp_neg = QuizResponse.objects.create(
+            attempt=attempt_neg,
+            question=mc_negative,
+            school=self.school_a,
+            selected_choice=c_wrong,
+        )
+        resp_neg.selected_choices.add(c_wrong)
+
+        attempt_neg.submit()
+        res_neg = self.client.get(
+            reverse(
+                "quiz_app:api_student_quiz_result",
+                kwargs={"attempt_id": attempt_neg.pk},
+            )
+        )
+        self.assertEqual(res_neg.status_code, 200)
+        data_neg = res_neg.json()
+        self.assertEqual(len(data_neg["questions"]), 1)
+        self.assertEqual(data_neg["questions"][0]["marks_obtained"], -1)
+        self.assertFalse(data_neg["questions"][0]["is_correct"])
+
     def test_student_profile_api_success_and_scoping(self):
         """
         Student can retrieve their own comprehensive profile, academic cohort,
@@ -570,3 +760,94 @@ class Phase5StudentApiTests(TestCase):
         self.client.login(username=self.user_teacher_a.username, password=self.password)
         res_teacher = self.client.get(profile_url)
         self.assertEqual(res_teacher.status_code, 403)
+
+    def test_legacy_student_quiz_post_routes_are_gone(self):
+        """
+        Legacy POST endpoints (start, save, submit) must return 410 GONE,
+        preventing bypass of section-lock, choose-N, and sequence rules.
+        Legacy GET routes redirect to /app/...
+        React API routes continue to work cleanly.
+        """
+        self.client.login(username=self.user_student_a.username, password=self.password)
+
+        # 1. Legacy start POST returns 410 GONE and creates no attempt
+        legacy_start_url = reverse("quiz_app:student_quiz_start", args=[self.quiz.pk])
+        res_legacy_start = self.client.post(legacy_start_url)
+        self.assertEqual(res_legacy_start.status_code, 410)
+        self.assertEqual(
+            res_legacy_start.json(),
+            {"code": "GONE", "message": "Use the new quiz interface."},
+        )
+        self.assertEqual(
+            QuizAttempt.objects.filter(student=self.student_a, quiz=self.quiz).count(),
+            0,
+        )
+
+        # 1b. Legacy start GET redirects to /app/student/quizzes/<id>
+        res_legacy_start_get = self.client.get(legacy_start_url)
+        self.assertEqual(res_legacy_start_get.status_code, 302)
+        self.assertEqual(
+            res_legacy_start_get.url,
+            f"/app/student/quizzes/{self.quiz.pk}",
+        )
+
+        # 2. React API start route creates an attempt
+        api_start_url = reverse("quiz_app:api_student_quiz_start", args=[self.quiz.pk])
+        res_api_start = self.client.post(
+            api_start_url,
+            data=json.dumps({}),
+            content_type="application/json",
+        )
+        self.assertEqual(res_api_start.status_code, 200)
+        attempt_id = res_api_start.json()["attempt_id"]
+        attempt = QuizAttempt.objects.get(id=attempt_id)
+        self.assertEqual(attempt.responses.count(), 0)
+
+        # 3. Legacy save POST returns 410 GONE and creates/modifies no QuizResponse
+        legacy_save_url = reverse("quiz_app:student_quiz_save", args=[attempt.pk])
+        res_legacy_save = self.client.post(
+            legacy_save_url,
+            data={"question_id": self.question_mcq.pk, "selected_choices": [self.choice_correct.pk]},
+        )
+        self.assertEqual(res_legacy_save.status_code, 410)
+        self.assertEqual(
+            res_legacy_save.json(),
+            {"code": "GONE", "message": "Use the new quiz interface."},
+        )
+        self.assertEqual(attempt.responses.count(), 0)
+
+        # 4. React API save persists responses correctly
+        api_save_url = reverse("quiz_app:api_student_quiz_save", args=[attempt.pk])
+        res_api_save = self.client.post(
+            api_save_url,
+            data=json.dumps({
+                "question_id": self.question_mcq.pk,
+                "selected_choices": [self.choice_correct.pk],
+                "client_sequence": 1,
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(res_api_save.status_code, 200)
+        self.assertEqual(attempt.responses.count(), 1)
+
+        # 5. Legacy submit POST returns 410 GONE and does not submit attempt
+        legacy_submit_url = reverse("quiz_app:student_quiz_submit", args=[attempt.pk])
+        res_legacy_submit = self.client.post(legacy_submit_url)
+        self.assertEqual(res_legacy_submit.status_code, 410)
+        self.assertEqual(
+            res_legacy_submit.json(),
+            {"code": "GONE", "message": "Use the new quiz interface."},
+        )
+        attempt.refresh_from_db()
+        self.assertFalse(attempt.is_submitted)
+
+        # 6. React API submit successfully submits the attempt
+        api_submit_url = reverse("quiz_app:api_student_quiz_submit", args=[attempt.pk])
+        res_api_submit = self.client.post(
+            api_submit_url,
+            data=json.dumps({}),
+            content_type="application/json",
+        )
+        self.assertEqual(res_api_submit.status_code, 200)
+        attempt.refresh_from_db()
+        self.assertTrue(attempt.is_submitted)

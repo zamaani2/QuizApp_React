@@ -151,9 +151,6 @@ const StudentQuizTake = lazy(() =>
 const StudentProfileView = lazy(() =>
   import('./features/student/StudentProfileView').then((m) => ({ default: m.StudentProfileView }))
 );
-const StudentProgressView = lazy(() =>
-  import('./features/student/StudentProgressView').then((m) => ({ default: m.StudentProgressView }))
-);
 const AccountSettings = lazy(() =>
   import('./features/account/AccountSettings').then((m) => ({ default: m.AccountSettings }))
 );
@@ -201,6 +198,24 @@ const AppShellWithRoutes: FC = () => {
         </main>
       );
     }
+  }
+
+  const mustChangePassword = Boolean(data?.user?.must_change_password);
+  const isChangePasswordRoute = location.pathname === '/account' || location.pathname === '/change-password';
+
+  if (mustChangePassword) {
+    if (!isChangePasswordRoute) {
+      return <Navigate to="/account" replace />;
+    }
+    return (
+      <div className="core-display-flex core-size--min-height-vh-100 core-layout--align-center core-layout--justify-center core-surface--light core-space--padding-4" data-testid="forced-password-change-screen">
+        <div style={{ maxWidth: '480px', width: '100%' }}>
+          <Suspense fallback={<LoadingSpinner message="Loading account settings..." size="md" />}>
+            <AccountSettings />
+          </Suspense>
+        </div>
+      </div>
+    );
   }
 
   const role = data?.user?.role;
@@ -334,6 +349,10 @@ const AppShellWithRoutes: FC = () => {
                 <AccountSettings />
               </RoleGuard>
             }
+          />
+          <Route
+            path="/change-password"
+            element={<Navigate to="/account" replace />}
           />
           <Route
             path="/admin/teachers"

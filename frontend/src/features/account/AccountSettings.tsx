@@ -2,8 +2,11 @@ import { useState, type FormEvent } from 'react';
 import { Alert } from '../../components/common/Alert';
 import { Button } from '../../components/common/Button';
 import { changePassword } from '../../api/me';
+import { useAuth } from '../../auth';
 
 export const AccountSettings = () => {
+  const { data, refetch } = useAuth();
+  const isForcedChange = Boolean(data?.user?.must_change_password);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -27,6 +30,7 @@ export const AccountSettings = () => {
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      await refetch();
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Could not change password.');
     } finally {
@@ -41,6 +45,11 @@ export const AccountSettings = () => {
       </div>
       <div className="core-card__body">
         <p className="core-text--muted">Change the password you use to sign in.</p>
+        {isForcedChange && (
+          <Alert variant="warning" className="core-space--margin-bottom-3">
+            You must change your temporary password before you can access the application.
+          </Alert>
+        )}
         {error && <Alert variant="danger">{error}</Alert>}
         {success && <Alert variant="success">{success}</Alert>}
         <form className="directory-form" onSubmit={(event) => void submit(event)}>

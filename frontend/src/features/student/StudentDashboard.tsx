@@ -2,7 +2,7 @@ import { AppIcon } from '../../components/common/AppIcon';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { studentApi } from '../../api/student';
-import type { StudentDashboardData, StudentDashboardQuiz, StudentDashboardInProgressAttempt } from '../../types/student';
+import type { StudentDashboardData } from '../../types/student';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 import { Alert } from '../../components/common/Alert';
 import { formatClosingInfo, formatStudentDate, getOpeningRelativeHint } from '../../utils/studentDate';
@@ -313,8 +313,8 @@ export const StudentDashboard: React.FC = () => {
         </div>
       ) : (
         <div className="stu-card core-text--center core-space--padding-y-4 core-space--margin-bottom-4" data-testid="up-next-empty">
-          <AppIcon name="circleCheck" className="core-text--success" style={{ fontSize: '2rem' }} aria-hidden="true" />
-          <h3 className="core-type--weight-bold core-space--margin-top-2 core-space--margin-bottom-1" style={{ fontSize: '1rem' }}>
+          <AppIcon name="circleCheck" className="core-text--success stu-card__icon-md" aria-hidden="true" />
+          <h3 className="core-type--weight-bold core-space--margin-top-2 core-space--margin-bottom-1 stu-card__title--sm">
             All caught up!
           </h3>
           <p className="core-text--muted core-type--small core-space--margin-bottom-0">
@@ -336,7 +336,7 @@ export const StudentDashboard: React.FC = () => {
 
       {comingUpList.length === 0 ? (
         <div className="stu-card core-text--center core-space--padding-y-4 core-space--margin-bottom-4" data-testid="coming-up-empty">
-          <AppIcon name="calendarCheck" className="core-text--muted" style={{ fontSize: '2rem' }} aria-hidden="true" />
+          <AppIcon name="calendarCheck" className="core-text--muted stu-card__icon-md" aria-hidden="true" />
           <p className="core-text--muted core-type--small core-space--margin-top-2 core-space--margin-bottom-0">
             No further upcoming quizzes scheduled.
           </p>
@@ -347,7 +347,7 @@ export const StudentDashboard: React.FC = () => {
             <div key={item.id || idx} className="stu-quiz-card" data-testid={`coming-up-item-${idx}`}>
               <div className="stu-quiz-card__header">
                 <div>
-                  <h3 className="stu-quiz-card__title" style={{ fontSize: '1.05rem' }}>{item.title}</h3>
+                  <h3 className="stu-quiz-card__title stu-card__title--md">{item.title}</h3>
                   <span className="stu-badge stu-badge--sky">{item.subjectName}</span>
                 </div>
                 {item.status === 'in_progress' ? (
@@ -374,7 +374,7 @@ export const StudentDashboard: React.FC = () => {
               </div>
 
               <div className="stu-quiz-card__footer">
-                <Link to={item.link} className="stu-btn-outline" style={{ width: '100%' }}>
+                <Link to={item.link} className="stu-btn-outline stu-btn-full">
                   {item.status === 'in_progress' ? 'Resume' : 'View details'} →
                 </Link>
               </div>
@@ -413,10 +413,10 @@ export const StudentDashboard: React.FC = () => {
               {latestResult.results_available ? (
                 <div className="core-display-flex core-layout--align-center core-layout--gap-2">
                   <span
-                    className={`stu-badge ${latestResult.is_passed ? 'stu-badge--success' : 'stu-badge--danger'}`}
+                    className={`stu-badge ${latestResult.is_passed ? 'stu-badge--success' : 'stu-badge--neutral'}`}
                     data-testid="latest-result-status-badge"
                   >
-                    {latestResult.is_passed ? 'Passed' : 'Failed'}
+                    {latestResult.is_passed ? 'Passed' : 'Not yet passed'}
                   </span>
                   <span className="core-type--base core-type--weight-bold" data-testid="latest-result-score">
                     {latestResult.percentage}% ({latestResult.score}/{latestResult.total_marks})
@@ -440,7 +440,7 @@ export const StudentDashboard: React.FC = () => {
         </div>
       ) : (
         <div className="stu-card core-text--center core-space--padding-y-4" data-testid="latest-result-empty">
-          <AppIcon name="history" className="core-text--muted" style={{ fontSize: '2rem' }} aria-hidden="true" />
+          <AppIcon name="history" className="core-text--muted stu-card__icon-md" aria-hidden="true" />
           <p className="core-text--muted core-type--small core-space--margin-top-2 core-space--margin-bottom-0">
             No assessment results yet.
           </p>

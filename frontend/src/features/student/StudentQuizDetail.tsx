@@ -155,7 +155,7 @@ export const StudentQuizDetail: React.FC = () => {
 
       {/* Screen Title & Title with Subject Chip and Teacher */}
       <div className="stu-welcome core-space--margin-bottom-4">
-        <div className="core-type--small core-text--muted core-type--uppercase core-type--weight-bold core-space--margin-bottom-1" style={{ letterSpacing: '0.05em' }}>
+        <div className="core-type--small core-text--muted core-type--uppercase core-type--weight-bold core-space--margin-bottom-1 stu-eyebrow-text">
           Before you start
         </div>
         <div className="stu-welcome__heading-row">
@@ -180,14 +180,14 @@ export const StudentQuizDetail: React.FC = () => {
       {/* 2. Three Fact Tiles */}
       <div className="stu-stats-grid core-space--margin-bottom-4" data-testid="fact-tiles">
         <div className="stu-stat-box" data-testid="fact-tile-time">
-          <div className="stu-stat-box__val" style={{ color: 'var(--stu-navy)' }}>
+          <div className="stu-stat-box__val stu-stat-box__val--navy">
             {quiz.duration_minutes > 0 ? `${quiz.duration_minutes} min` : 'Untimed'}
           </div>
           <div className="stu-stat-box__label">Time limit</div>
         </div>
 
         <div className="stu-stat-box" data-testid="fact-tile-structure">
-          <div className="stu-stat-box__val" style={{ color: 'var(--stu-sky)' }}>
+          <div className="stu-stat-box__val stu-stat-box__val--sky">
             {quiz.sections && quiz.sections.length > 0
               ? `${quiz.sections.length} ${quiz.sections.length === 1 ? 'section' : 'sections'}`
               : `${quiz.total_questions} questions`}
@@ -198,7 +198,7 @@ export const StudentQuizDetail: React.FC = () => {
         </div>
 
         <div className="stu-stat-box" data-testid="fact-tile-attempts">
-          <div className="stu-stat-box__val" style={{ color: 'var(--stu-success)' }}>
+          <div className="stu-stat-box__val stu-stat-box__val--success">
             {quiz.remaining_attempts} left
           </div>
           <div className="stu-stat-box__label">Attempts left</div>
@@ -207,7 +207,7 @@ export const StudentQuizDetail: React.FC = () => {
 
       {/* 3. 'How it works' Card */}
       <div className="stu-card core-space--margin-bottom-4" data-testid="how-it-works-card">
-        <h2 className="core-type--weight-bold core-space--margin-bottom-3" style={{ fontSize: '1.05rem', color: 'var(--stu-navy)' }}>
+        <h2 className="core-type--weight-bold core-space--margin-bottom-3 stu-card__title--md stu-text-navy">
           How it works
         </h2>
         {quiz.sections && quiz.sections.length > 0 ? (
@@ -215,8 +215,7 @@ export const StudentQuizDetail: React.FC = () => {
             {quiz.sections.map((section, idx) => (
               <div
                 key={section.id || idx}
-                className="core-space--padding-3 core-radius"
-                style={{ backgroundColor: 'var(--stu-surface-alt)', border: '1px solid var(--stu-border-light)' }}
+                className="core-space--padding-3 core-radius stu-panel-alt"
                 data-testid={`section-summary-${section.id || idx}`}
               >
                 <div className="core-display-flex core-layout--justify-between core-layout--align-center core-space--margin-bottom-1">
@@ -243,11 +242,10 @@ export const StudentQuizDetail: React.FC = () => {
           </div>
         ) : (
           <div
-            className="core-space--padding-3 core-radius"
-            style={{ backgroundColor: 'var(--stu-surface-alt)', border: '1px solid var(--stu-border-light)' }}
+            className="core-space--padding-3 core-radius stu-panel-alt"
           >
             <div className="core-display-flex core-layout--justify-between core-layout--align-center core-space--margin-bottom-1">
-              <h3 className="core-type--weight-bold core-space--margin-bottom-0" style={{ fontSize: '0.95rem' }}>
+              <h3 className="core-type--weight-bold core-space--margin-bottom-0 stu-card__title--sm">
                 All Questions
               </h3>
               {quiz.duration_minutes > 0 && (
@@ -267,10 +265,10 @@ export const StudentQuizDetail: React.FC = () => {
 
       {/* 4. Short Rules List */}
       <div className="stu-card core-space--margin-bottom-4" data-testid="short-rules-card">
-        <h2 className="core-type--weight-bold core-space--margin-bottom-2" style={{ fontSize: '1.05rem', color: 'var(--stu-navy)' }}>
+        <h2 className="core-type--weight-bold core-space--margin-bottom-2 stu-card__title--md stu-text-navy">
           Assessment Rules
         </h2>
-        <ul className="stu-rules-list" style={{ color: 'var(--stu-text-main, #333)' }}>
+        <ul className="stu-rules-list">
           <li>The timer starts when you press Start.</li>
           <li>Timed sections lock when you move on or time ends.</li>
           <li>Answers save automatically as you work.</li>
@@ -305,15 +303,14 @@ export const StudentQuizDetail: React.FC = () => {
 
       {/* 6. Teacher's Instructions */}
       <div className="stu-card core-space--margin-bottom-4" data-testid="teacher-instructions-card">
-        <h2 className="core-type--weight-bold core-space--margin-bottom-2" style={{ fontSize: '1.05rem', color: 'var(--stu-navy)' }}>
+        <h2 className="core-type--weight-bold core-space--margin-bottom-2 stu-card__title--md stu-text-navy">
           Teacher's Instructions
         </h2>
         {quiz.instructions ? (
           <div
-            className="core-space--padding-3 core-radius core-space--margin-bottom-2"
-            style={{ backgroundColor: 'var(--stu-surface-alt)', border: '1px solid var(--stu-border-light)' }}
+            className="core-space--padding-3 core-radius core-space--margin-bottom-2 stu-panel-alt"
           >
-            <p className="core-space--margin-bottom-0" style={{ whiteSpace: 'pre-line', fontSize: '0.9rem', lineHeight: '1.5' }}>
+            <p className="core-space--margin-bottom-0 core-space--pre-line stu-text-secondary">
               {quiz.instructions}
             </p>
           </div>
@@ -334,8 +331,7 @@ export const StudentQuizDetail: React.FC = () => {
         <div className="stu-card core-space--margin-bottom-4" data-testid="password-card">
           <label
             htmlFor="quiz-password"
-            className="core-field__label core-type--small core-type--weight-bold"
-            style={{ color: 'var(--stu-navy)' }}
+            className="core-field__label core-type--small core-type--weight-bold stu-text-navy"
           >
             Quiz Access Password:
           </label>
@@ -345,18 +341,12 @@ export const StudentQuizDetail: React.FC = () => {
                 id="quiz-password"
                 data-testid="quiz-password-input"
                 type={showPassword ? 'text' : 'password'}
-                className="core-field__input"
+                className={`core-field__input stu-password-input ${passwordError ? 'stu-password-input--error' : ''}`}
                 placeholder="Enter password"
                 value={password}
                 onChange={(e) => {
                   setPassword(e.target.value);
                   if (passwordError) setPasswordError(null);
-                }}
-                style={{
-                  borderColor: passwordError ? 'var(--stu-danger)' : 'var(--stu-border)',
-                  borderRadius: 'var(--stu-radius-sm)',
-                  paddingRight: '40px',
-                  width: '100%',
                 }}
               />
               <button
@@ -386,8 +376,7 @@ export const StudentQuizDetail: React.FC = () => {
       {!quiz.in_progress_attempt_id && quiz.can_attempt && (
         <div className="stu-card core-space--margin-bottom-4" data-testid="instructions-agreement-card">
           <label
-            className="core-display-flex core-layout--align-center core-layout--gap-2"
-            style={{ cursor: 'pointer', userSelect: 'none' }}
+            className="core-display-flex core-layout--align-center core-layout--gap-2 stu-cursor-pointer stu-user-select-none"
           >
             <input
               type="checkbox"
@@ -395,11 +384,11 @@ export const StudentQuizDetail: React.FC = () => {
               data-testid="instructions-checkbox"
               checked={instructionsRead}
               onChange={(e) => setInstructionsRead(e.target.checked)}
-              style={{ width: '18px', height: '18px', cursor: 'pointer' }}
+              className="stu-checkbox-control"
             />
             <span className="core-type--base core-type--weight-medium">
               I have read the instructions
-              {isTimed && <span style={{ color: 'var(--stu-danger)' }}> *</span>}
+              {isTimed && <span className="core-text--danger"> *</span>}
             </span>
           </label>
           {isTimed && !instructionsRead && (
@@ -436,8 +425,8 @@ export const StudentQuizDetail: React.FC = () => {
 
                 <div className="stu-result-card__score-box">
                   {att.results_available && att.is_submitted ? (
-                    <span className={`stu-badge ${att.is_passed ? 'stu-badge--success' : 'stu-badge--danger'}`}>
-                      {att.percentage}% ({att.is_passed ? 'Passed' : 'Failed'})
+                    <span className={`stu-badge ${att.is_passed ? 'stu-badge--success' : 'stu-badge--neutral'}`}>
+                      {att.percentage}% ({att.is_passed ? 'Passed' : 'Not yet passed'})
                     </span>
                   ) : att.is_submitted ? (
                     <span className="stu-badge stu-badge--warning">Results pending</span>
@@ -445,16 +434,14 @@ export const StudentQuizDetail: React.FC = () => {
                   {att.is_submitted && att.results_available ? (
                     <Link
                       to={`/student/attempts/${att.id}/result`}
-                      className="stu-section-head__link"
-                      style={{ fontSize: '0.75rem' }}
+                      className="stu-section-head__link stu-action-link-small"
                     >
                       Review →
                     </Link>
                   ) : !att.is_submitted ? (
                     <Link
                       to={`/student/take/${att.id}`}
-                      className="stu-section-head__link core-text--warning"
-                      style={{ fontSize: '0.75rem' }}
+                      className="stu-section-head__link core-text--warning stu-action-link-small"
                     >
                       Resume →
                     </Link>
@@ -471,7 +458,7 @@ export const StudentQuizDetail: React.FC = () => {
         {quiz.in_progress_attempt_id ? (
           <Button
             variant="primary"
-            style={{ backgroundColor: 'var(--stu-navy)', borderColor: 'var(--stu-navy)' }}
+            className="stu-btn-navy"
             onClick={handleStartOrResume}
             loading={starting}
             data-testid="resume-quiz-button"
@@ -483,7 +470,7 @@ export const StudentQuizDetail: React.FC = () => {
         ) : quiz.can_attempt ? (
           <Button
             variant="primary"
-            style={{ backgroundColor: 'var(--stu-navy)', borderColor: 'var(--stu-navy)' }}
+            className="stu-btn-navy"
             onClick={onStartButtonClick}
             loading={starting}
             disabled={isStartDisabled}
@@ -514,7 +501,7 @@ export const StudentQuizDetail: React.FC = () => {
             </Button>
             <Button
               variant="primary"
-              style={{ backgroundColor: 'var(--stu-navy)', borderColor: 'var(--stu-navy)' }}
+              className="stu-btn-navy"
               onClick={() => {
                 setShowTimedConfirm(false);
                 handleStartOrResume();

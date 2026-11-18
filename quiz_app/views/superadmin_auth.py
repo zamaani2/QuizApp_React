@@ -47,14 +47,15 @@ def superadmin_login_view(request):
     # Redirect if already authenticated
     if request.user.is_authenticated:
         if request.user.role == "superadmin":
+            target_url = "/app/account" if getattr(request.user, "must_change_password", False) else "/app/superadmin/dashboard"
             if _wants_json_login_response(request):
                 return JsonResponse(
                     {
                         "success": True,
-                        "redirect_url": "/app/superadmin/dashboard",
+                        "redirect_url": target_url,
                     }
                 )
-            return redirect("/app/superadmin/dashboard")
+            return redirect(target_url)
         else:
             # If logged in as non-superadmin, logout first
             logout(request)
@@ -205,13 +206,18 @@ def superadmin_login_view(request):
                 if url_has_allowed_host_and_scheme(next_url, allowed_hosts=request.get_host()):
                     redirect_url = next_url
 
+            target_url = "/app/account" if getattr(user, "must_change_password", False) else (redirect_url or "/app/superadmin/dashboard")
+
             if _wants_json_login_response(request):
                 return JsonResponse(
                     {
                         "success": True,
-                        "redirect_url": redirect_url or "/app/superadmin/dashboard",
+                        "redirect_url": target_url,
                     }
                 )
+
+            if getattr(user, "must_change_password", False):
+                return redirect("/app/account")
 
             if redirect_url:
                 return redirect(redirect_url)

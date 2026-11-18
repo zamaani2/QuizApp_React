@@ -23,8 +23,8 @@ export const StudentQuizList: React.FC = () => {
       setLoading(true);
       setError(null);
       const res = await studentApi.getStudentQuizzes();
-      setQuizzes(res.quizzes);
-      setClassName(res.class_name);
+      setQuizzes(Array.isArray(res) ? res : Array.isArray(res?.quizzes) ? res.quizzes : []);
+      setClassName(res?.class_name);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to fetch quizzes.');
     } finally {
@@ -198,11 +198,11 @@ export const StudentQuizList: React.FC = () => {
         </div>
       ) : filteredQuizzes.length === 0 ? (
         <div className="stu-card core-text--center core-space--padding-y-5" data-testid="quiz-list-empty">
-          <AppIcon name="clipboardCheck" className="core-text--muted" style={{ fontSize: '2.5rem' }} aria-hidden="true" />
-          <h2 className="stu-card__title core-space--margin-top-3 core-space--margin-bottom-1" style={{ fontSize: '1.1rem' }}>
+          <AppIcon name="clipboardCheck" className="core-text--muted stu-card__icon-lg" aria-hidden="true" />
+          <h2 className="stu-card__title core-space--margin-top-3 core-space--margin-bottom-1 stu-card__title--md">
             No quizzes found
           </h2>
-          <p className="core-text--muted core-space--margin-bottom-0" style={{ fontSize: '0.875rem' }}>
+          <p className="core-text--muted core-space--margin-bottom-0 stu-text-secondary">
             {searchTerm
               ? 'No quizzes match your search filter.'
               : activeTab === 'todo'
@@ -267,8 +267,7 @@ export const StudentQuizList: React.FC = () => {
                 <div className="stu-quiz-card__footer">
                   <Link
                     to={btnConfig.link}
-                    className={btnConfig.className}
-                    style={{ width: '100%', minHeight: '44px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                    className={`${btnConfig.className} stu-btn-full`}
                     data-testid={`quiz-action-btn-${quiz.id}`}
                   >
                     {btnConfig.label} →

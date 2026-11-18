@@ -101,7 +101,7 @@ export interface StudentQuiz {
   attempt_message: string;
   best_score: number | null;
   best_percentage: number | null;
-  results_available: boolean;
+  results_available?: boolean;
   in_progress_attempt_id: number | null;
   available_from: string | null;
   available_until: string | null;
@@ -159,6 +159,7 @@ export interface StudentQuizDetail {
   remaining_seconds?: number | null;
   sections?: StudentQuizDetailSectionSummary[];
   results_policy?: 'immediate' | 'after_release';
+  show_results_immediately?: boolean;
   best_score: number | null;
   best_percentage: number | null;
   results_available: boolean;

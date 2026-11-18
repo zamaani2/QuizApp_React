@@ -6,8 +6,11 @@ Covers:
 - GET /app/ and /app/* React shell catch-all (auth redirection, CSRF cookie presence, root mount container)
 """
 import datetime
-from django.test import TestCase, Client
+from django.contrib.auth.models import AnonymousUser
+from django.test import TestCase, Client, RequestFactory
 from django.urls import reverse
+
+from .urls import react_owned_page
 
 from .models import (
     User,
@@ -201,3 +204,34 @@ class ReactAppShellViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         content = response.content.decode("utf-8")
         self.assertIn('<div id="root"></div>', content)
+
+    def test_legacy_react_owned_pages_unauthenticated_redirect_with_next_param(self):
+        """
+        Unauthenticated GET to legacy URLs wrapped with react_owned_page
+        must redirect (302) to the login URL with a 'next' query param
+        and never return 500 (confirming urlencode is properly imported).
+        """
+        legacy_urls = [
+            reverse("quiz_app:quiz_list"),
+            reverse("quiz_app:student_list"),
+        ]
+        for url in legacy_urls:
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertNotEqual(response.status_code, 500)
+                self.assertEqual(response.status_code, 302)
+                self.assertTrue(response.has_header("Location"))
+                self.assertIn("next=", response.url)
+                self.assertIn(url, response.url)
+
+        # Directly verify react_owned_page wrapper invokes urlencode without NameError / 500
+        factory = RequestFactory()
+        for path in legacy_urls:
+            with self.subTest(direct_path=path):
+                req = factory.get(path)
+                req.user = AnonymousUser()
+                wrapped = react_owned_page(lambda r: None, "/app/target")
+                resp = wrapped(req)
+                self.assertEqual(resp.status_code, 302)
+                self.assertNotEqual(resp.status_code, 500)
+                self.assertEqual(resp.url, f"/?next={path.replace('/', '%2F')}")

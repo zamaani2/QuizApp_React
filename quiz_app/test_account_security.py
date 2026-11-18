@@ -12,7 +12,16 @@ from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 
 from .rate_limiting import AUTH_RATE_LIMITS
-from .models import SchoolInformation, Student, Teacher, User
+from .account_security import UNAMBIGUOUS_PASSWORD_ALPHABET
+from .models import (
+    AcademicYear,
+    Class,
+    SchoolInformation,
+    Student,
+    StudentClass,
+    Teacher,
+    User,
+)
 
 
 @override_settings(
@@ -553,3 +562,268 @@ class AccountSetupAndPasswordResetTests(TestCase):
         self.assertNotIn(
             "private-password-reset-token", "\n".join(captured_logs.output)
         )
+
+    def test_password_change_clears_must_change_password_flag(self):
+        user = User.objects.create_user(
+            username="forced-change-user",
+            email="forced-change@example.test",
+            password="Initial-Password-123!",
+            full_name="Forced Change User",
+            role="teacher",
+            school=self.school,
+            must_change_password=True,
+        )
+        self.assertTrue(user.must_change_password)
+        self.client.force_login(user)
+
+        response = self.client.post(
+            "/api/v1/me/password/",
+            data=json.dumps({
+                "current_password": "Initial-Password-123!",
+                "new_password": "Strong-New-Password-999!",
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        user.refresh_from_db()
+        self.assertFalse(user.must_change_password)
+        self.assertTrue(user.check_password("Strong-New-Password-999!"))
+
+    def test_me_api_returns_must_change_password_flag(self):
+        user = User.objects.create_user(
+            username="me-flag-user",
+            email="me-flag@example.test",
+            password="Initial-Password-123!",
+            full_name="Me Flag User",
+            role="admin",
+            school=self.school,
+            must_change_password=True,
+        )
+        self.client.force_login(user)
+        response = self.client.get("/api/v1/me/")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["user"]["must_change_password"])
+
+        user.must_change_password = False
+        user.save(update_fields=["must_change_password"])
+        response2 = self.client.get("/api/v1/me/")
+        self.assertFalse(response2.json()["user"]["must_change_password"])
+
+    def test_bulk_password_reset_truthful_counts_with_placeholder_emails(self):
+        student_with_email = Student.objects.create(
+            admission_number="RESETST01",
+            full_name="Student With Email",
+            date_of_birth=date(2010, 1, 1),
+            gender="F",
+            parent_contact="5550101",
+            admission_date=date(2026, 1, 1),
+            email="real-student@example.test",
+            school=self.school,
+        )
+        user_with_email = User.objects.get(student_profile=student_with_email)
+
+        student_no_email = Student.objects.create(
+            admission_number="RESETST02",
+            full_name="Student No Email",
+            date_of_birth=date(2010, 1, 1),
+            gender="M",
+            parent_contact="5550102",
+            admission_date=date(2026, 1, 1),
+            email=None,
+            school=self.school,
+        )
+        user_no_email = User.objects.get(student_profile=student_no_email)
+
+        mail.outbox.clear()
+        self.client.force_login(self.school_admin)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(
+                "/api/v1/users/bulk-password-reset/",
+                data=json.dumps({
+                    "user_ids": [user_with_email.pk, user_no_email.pk],
+                    "school_id": self.school.pk,
+                }),
+                content_type="application/json",
+            )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        data = response.json()
+        self.assertEqual(data["sent"], 1)
+        self.assertEqual(data["skipped_no_email"], 1)
+        self.assertEqual(data["failed"], 0)
+        self.assertIn("1 skipped (no email)", data["message"])
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["real-student@example.test"])
+
+    def test_generate_temporary_passwords_creates_unambiguous_credentials_and_csv(self):
+        import csv
+        import io
+
+        year = AcademicYear.objects.create(
+            name="2026/2027",
+            start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+            is_current=True,
+            school=self.school,
+        )
+        target_class = Class.objects.create(
+            class_id="CL-TEST1",
+            name="1Science",
+            academic_year=year,
+            school=self.school,
+        )
+        student = Student.objects.create(
+            admission_number="TEMPST01",
+            full_name="Temp Student",
+            date_of_birth=date(2010, 1, 1),
+            gender="F",
+            parent_contact="5550101",
+            admission_date=date(2026, 1, 1),
+            email=None,
+            school=self.school,
+        )
+        StudentClass.objects.create(
+            student=student,
+            assigned_class=target_class,
+            school=self.school,
+            is_active=True,
+        )
+        student_user = User.objects.get(student_profile=student)
+
+        teacher = Teacher.objects.create(
+            full_name="Temp Teacher",
+            contact_number="5550103",
+            email="temp-teacher@example.test",
+            school=self.school,
+        )
+        teacher_user = User.objects.get(teacher_profile=teacher)
+
+        self.client.force_login(self.school_admin)
+        response = self.client.post(
+            "/api/v1/users/temporary-passwords/",
+            data=json.dumps({
+                "user_ids": [student_user.pk, teacher_user.pk],
+                "school_id": self.school.pk,
+            }),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response["Content-Type"].startswith("text/csv"))
+        self.assertIn("attachment; filename=", response["Content-Disposition"])
+
+        content = b"".join(response.streaming_content).decode("utf-8")
+        lines = [line.strip() for line in content.strip().splitlines() if line.strip()]
+        self.assertEqual(len(lines), 3)  # header + 2 users
+        self.assertEqual(lines[0], "username,full_name,role,class,temporary_password")
+
+        reader = csv.DictReader(io.StringIO(content))
+        rows = list(reader)
+        self.assertEqual(len(rows), 2)
+
+        student_row = next(r for r in rows if r["username"] == student_user.username)
+        self.assertEqual(student_row["role"], "student")
+        self.assertEqual(student_row["class"], "1Science")
+        student_temp_pw = student_row["temporary_password"]
+        self.assertEqual(len(student_temp_pw), 10)
+        self.assertTrue(all(c in UNAMBIGUOUS_PASSWORD_ALPHABET for c in student_temp_pw))
+
+        teacher_row = next(r for r in rows if r["username"] == teacher_user.username)
+        self.assertEqual(teacher_row["role"], "teacher")
+        self.assertEqual(teacher_row["class"], "")
+        teacher_temp_pw = teacher_row["temporary_password"]
+        self.assertEqual(len(teacher_temp_pw), 10)
+        self.assertTrue(all(c in UNAMBIGUOUS_PASSWORD_ALPHABET for c in teacher_temp_pw))
+
+        student_user.refresh_from_db()
+        teacher_user.refresh_from_db()
+        self.assertTrue(student_user.must_change_password)
+        self.assertTrue(teacher_user.must_change_password)
+        self.assertNotEqual(student_user.password, student_temp_pw)
+        self.assertTrue(student_user.check_password(student_temp_pw))
+        self.assertTrue(teacher_user.check_password(teacher_temp_pw))
+
+    def test_generate_temporary_passwords_caps_at_500_users(self):
+        self.client.force_login(self.school_admin)
+        response = self.client.post(
+            "/api/v1/users/temporary-passwords/",
+            data=json.dumps({
+                "user_ids": list(range(1, 502)),
+                "school_id": self.school.pk,
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 400)
+        data = response.json()
+        self.assertEqual(data["code"], "VALIDATION_ERROR")
+        self.assertIn("user_ids", data["fields"])
+
+    def test_generate_temporary_passwords_permissions_and_scoping(self):
+        other_school = SchoolInformation.objects.create(
+            name="Other School",
+            short_name="Other",
+            slug="other-school",
+            phone_number="5550200",
+        )
+        other_user = User.objects.create_user(
+            username="other-school-user",
+            email="other@example.test",
+            password="Password-123!",
+            role="teacher",
+            school=other_school,
+        )
+
+        # Anonymous: 401
+        self.client.logout()
+        res_anon = self.client.post(
+            "/api/v1/users/temporary-passwords/",
+            data=json.dumps({"user_ids": [other_user.pk]}),
+            content_type="application/json",
+        )
+        self.assertEqual(res_anon.status_code, 401)
+
+        # Student: 403
+        student = User.objects.create_user(
+            username="perm-student",
+            email="perm-student@example.test",
+            password="Password-123!",
+            role="student",
+            school=self.school,
+        )
+        self.client.force_login(student)
+        res_student = self.client.post(
+            "/api/v1/users/temporary-passwords/",
+            data=json.dumps({"user_ids": [other_user.pk]}),
+            content_type="application/json",
+        )
+        self.assertEqual(res_student.status_code, 403)
+
+        # Admin targeting user in another school: 404
+        self.client.force_login(self.school_admin)
+        res_cross = self.client.post(
+            "/api/v1/users/temporary-passwords/",
+            data=json.dumps({"user_ids": [other_user.pk]}),
+            content_type="application/json",
+        )
+        self.assertEqual(res_cross.status_code, 404)
+
+        # Admin targeting self: 404
+        res_self = self.client.post(
+            "/api/v1/users/temporary-passwords/",
+            data=json.dumps({"user_ids": [self.school_admin.pk]}),
+            content_type="application/json",
+        )
+        self.assertEqual(res_self.status_code, 404)
+
+        # Superadmin can target users with school_id: 200
+        self.client.force_login(self.superadmin)
+        res_super = self.client.post(
+            "/api/v1/users/temporary-passwords/",
+            data=json.dumps({
+                "user_ids": [other_user.pk],
+                "school_id": other_school.pk,
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(res_super.status_code, 200)

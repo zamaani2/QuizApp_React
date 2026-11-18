@@ -6,7 +6,12 @@ from django.db import IntegrityError, transaction
 from django.http import Http404, JsonResponse
 from django.views.decorators.http import require_http_methods
 
-from .account_security import generate_account_setup_password, schedule_password_setup_email
+from .account_security import (
+    generate_account_setup_password,
+    generate_temporary_password,
+    is_placeholder_or_missing_email,
+    schedule_password_setup_email,
+)
 from .models import Student, Teacher
 from .services.directory_management import (
     import_students,
@@ -489,13 +494,134 @@ def user_bulk_password_reset_api_view(request):
         school = get_write_school(request, data.get("school_id"))
         if school is None:
             return _error("VALIDATION_ERROR", "Select a valid target school.", 400, {"school_id": ["This field is required."]})
-        users = list(User.objects.filter(pk__in=ids, school=school).exclude(pk=request.user.pk))
+        users = list(
+            User.objects.filter(pk__in=ids, school=school)
+            .exclude(pk=request.user.pk)
+            .select_related("student_profile", "teacher_profile")
+        )
         if request.user.role == "admin":
             users = [user for user in users if user.role != "superadmin"]
         if len(users) != len(ids):
             return _error("NOT_FOUND", "One or more selected users are unavailable.", 404)
+
+        sent = 0
+        skipped_no_email = 0
+        failed = 0
+
         for user in users:
-            schedule_password_setup_email(user)
-        return JsonResponse({"message": f"Password setup links sent for {len(users)} user(s)."})
+            if is_placeholder_or_missing_email(user):
+                skipped_no_email += 1
+                continue
+            try:
+                if schedule_password_setup_email(user):
+                    sent += 1
+                else:
+                    failed += 1
+            except Exception:
+                failed += 1
+
+        if sent == len(users):
+            message = f"Password setup links sent for {sent} user(s)."
+        elif sent == 0 and skipped_no_email == len(users):
+            message = f"No emails sent; {skipped_no_email} user(s) have placeholder or no email addresses."
+        elif sent == 0:
+            message = f"No password setup links sent: {skipped_no_email} skipped (no email), {failed} failed."
+        else:
+            message = f"Password setup links sent for {sent} user(s); {skipped_no_email} skipped (no email), {failed} failed."
+
+        return JsonResponse({
+            "sent": sent,
+            "skipped_no_email": skipped_no_email,
+            "failed": failed,
+            "message": message,
+        })
+    except ValidationError as error:
+        return _validation_error(error)
+
+
+@require_http_methods(["POST"])
+def user_temporary_passwords_api_view(request):
+    denied = _manager(request)
+    if denied:
+        return denied
+    try:
+        data = _data(request)
+        ids = data.get("user_ids")
+        if not isinstance(ids, list) or not ids or any(not str(value).isdigit() for value in ids):
+            return _error(
+                "VALIDATION_ERROR",
+                "Select one or more users.",
+                400,
+                {"user_ids": ["Provide a non-empty list of ids."]},
+            )
+        if len(ids) > 500:
+            return _error(
+                "VALIDATION_ERROR",
+                "Cannot process more than 500 users per request.",
+                400,
+                {"user_ids": ["Maximum 500 users allowed per request."]},
+            )
+        if len(set(map(int, ids))) != len(ids):
+            return _error(
+                "VALIDATION_ERROR",
+                "User ids must be unique.",
+                400,
+                {"user_ids": ["Ids must be unique."]},
+            )
+        school = get_write_school(request, data.get("school_id"))
+        if school is None:
+            return _error(
+                "VALIDATION_ERROR",
+                "Select a valid target school.",
+                400,
+                {"school_id": ["This field is required."]},
+            )
+
+        users = list(
+            User.objects.filter(pk__in=ids, school=school)
+            .exclude(pk=request.user.pk)
+            .select_related("student_profile", "teacher_profile")
+            .prefetch_related("student_profile__studentclass_set__assigned_class")
+            .order_by("pk")
+        )
+        if request.user.role == "admin":
+            users = [user for user in users if user.role != "superadmin"]
+        if len(users) != len(ids):
+            return _error(
+                "NOT_FOUND",
+                "One or more selected users are unavailable.",
+                404,
+            )
+
+        rows = []
+        with transaction.atomic():
+            for user in users:
+                temp_password = generate_temporary_password(10)
+                user.set_password(temp_password)
+                user.must_change_password = True
+                user.save(update_fields=["password", "must_change_password"])
+
+                class_name = ""
+                if user.student_profile:
+                    current_cls = user.student_profile.get_current_class()
+                    if current_cls:
+                        class_name = getattr(current_cls, "name", str(current_cls))
+
+                rows.append([
+                    user.username,
+                    user.full_name or user.get_full_name() or user.username,
+                    user.role,
+                    class_name,
+                    temp_password,
+                ])
+
+        headers = ["username", "full_name", "role", "class", "temporary_password"]
+        return build_tabular_export(
+            headers,
+            rows,
+            "csv",
+            f"{school.slug}_temporary_passwords",
+            "Temporary Passwords",
+        )
     except ValidationError as error:
         return _validation_error(error)

@@ -3418,18 +3418,20 @@ class SchoolScopedManagementEndpointTests(TestCase):
             school=self.school_a,
             attempt_number=2,
         )
+        attempt.capture_configuration()
         QuizAttempt.objects.filter(pk=attempt.pk).update(
             started_at=timezone.now() - timedelta(minutes=2)
         )
 
         response = self.client.post(
-            reverse("quiz_app:student_quiz_save", args=[attempt.pk]),
-            {"question_id": self.question_a.pk, "text_answer": "Late response"},
+            reverse("quiz_app:api_student_quiz_save", args=[attempt.pk]),
+            json.dumps({"question_id": self.question_a.pk, "text_answer": "Late response", "client_sequence": 1}),
+            content_type="application/json",
         )
 
         attempt.refresh_from_db()
         self.assertEqual(response.status_code, 400)
-        self.assertTrue(response.json()["submitted"])
+        self.assertEqual(response.json()["code"], "TIME_EXPIRED")
         self.assertTrue(attempt.is_submitted)
         self.assertFalse(attempt.responses.exists())
 
@@ -3546,18 +3548,22 @@ class SchoolScopedManagementEndpointTests(TestCase):
             school=self.school_a,
             attempt_number=7,
         )
+        attempt.capture_configuration()
         payload = {
             "question_id": self.question_a.pk,
             "text_answer": "Retry-safe answer",
+            "client_sequence": 1,
         }
 
         first_response = self.client.post(
-            reverse("quiz_app:student_quiz_save", args=[attempt.pk]),
-            payload,
+            reverse("quiz_app:api_student_quiz_save", args=[attempt.pk]),
+            json.dumps(payload),
+            content_type="application/json",
         )
         retry_response = self.client.post(
-            reverse("quiz_app:student_quiz_save", args=[attempt.pk]),
-            payload,
+            reverse("quiz_app:api_student_quiz_save", args=[attempt.pk]),
+            json.dumps(payload),
+            content_type="application/json",
         )
 
         self.assertEqual(first_response.status_code, 200)
@@ -4502,20 +4508,23 @@ class SchoolScopedManagementEndpointTests(TestCase):
             school=self.school_a,
             attempt_number=6,
         )
+        attempt.capture_configuration()
 
         first_response = self.client.post(
-            reverse("quiz_app:student_quiz_submit", args=[attempt.pk])
+            reverse("quiz_app:api_student_quiz_submit", args=[attempt.pk]),
+            content_type="application/json",
         )
         attempt.refresh_from_db()
         submitted_at = attempt.submitted_at
         score = attempt.score
         second_response = self.client.post(
-            reverse("quiz_app:student_quiz_submit", args=[attempt.pk])
+            reverse("quiz_app:api_student_quiz_submit", args=[attempt.pk]),
+            content_type="application/json",
         )
         attempt.refresh_from_db()
 
-        self.assertEqual(first_response.status_code, 302)
-        self.assertEqual(second_response.status_code, 302)
+        self.assertEqual(first_response.status_code, 200)
+        self.assertEqual(second_response.status_code, 200)
         self.assertTrue(attempt.is_submitted)
         self.assertEqual(attempt.submitted_at, submitted_at)
         self.assertEqual(attempt.score, score)
@@ -4530,16 +4539,18 @@ class SchoolScopedManagementEndpointTests(TestCase):
             school=self.school_a,
             attempt_number=8,
         )
+        attempt.capture_configuration()
         QuizAttempt.objects.filter(pk=attempt.pk).update(
             started_at=timezone.now() - timedelta(minutes=2)
         )
 
         response = self.client.post(
-            reverse("quiz_app:student_quiz_submit", args=[attempt.pk])
+            reverse("quiz_app:api_student_quiz_submit", args=[attempt.pk]),
+            content_type="application/json",
         )
 
         attempt.refresh_from_db()
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 200)
         self.assertTrue(attempt.is_submitted)
         self.assertIsNotNone(attempt.submitted_at)
 

@@ -4,7 +4,7 @@ Status reviewed 2026-11-16 against the current workspace (`HEAD 35ee928` plus st
 
 ## 1. Status snapshot
 
-Phases 0, 1, 2 and 4, the sections engine, UX-0 to UX-8 core fixes, most Phase 3 fixes, and Phase 9b S-0 to S-5 are present in the current workspace. The score-export endpoint and UI are present but the export still omits per-section columns. S-6 accessibility/readability work and its audits are incomplete. Remaining Phase 3 cleanup, the timed-section confirmation issue, and phases 5–8, 10 and 11 are listed below.
+Phases 0, 1, 2 and 4, the sections engine, UX-0 to UX-8 core fixes, most Phase 3 fixes, and Phase 9b S-0 to S-5 are present in the current workspace. The score-export endpoint and UI are present but the export still omits per-section columns. S-6 accessibility/readability work and its audits are incomplete. Remaining Phase 3 cleanup, the timed-section confirmation issue, and phases 5-8, 10 and 11 are listed below.
 
 **Built and removed from this plan**
 
@@ -14,6 +14,7 @@ Phases 0, 1, 2 and 4, the sections engine, UX-0 to UX-8 core fixes, most Phase 3
 - Question engine: a backend registry with multiple choice (single and multi-correct), true/false, short answer, fill-in-blank, matching, ordering and essay; migration `0009`; a frontend registry with a player and review component per type.
 - Quiz workspace (UX-0 to UX-7): readable base styles; Quizzes, Questions and Assignments as separate sidebar pages; three-field quiz creation with presets; a sectioned settings page; a compact questions list; a sectioned question editor with preview; a three-step import with dry run; an assignments table with a side panel. Migrations `0011` (pass percentage) and `0012` (results release).
 - Exam sections engine: sections, question groups, answer N of M, per-section timing and locking, and student section scores (migration `0010`), with API tests.
+- Expired-attempt finalisation is present in the current worktree (management command, Docker finaliser service and lazy finalisation in teacher results/grading/export). The static review did not exercise its runtime behavior.
 - Phase 3 items now present: redirect targets resolve to React list routes; shared production cache and optional trusted-proxy IP handling; teacher pagination/filter/import/archive; ID-based teacher/student updates; account password change; teacher profile; student progress/assignment redirects; timestamp-aware local-draft merge.
 - UX-8 core fixes now present: attempt-safe quiz deletion, accurate checklist progress, section publish validation, pass-mark recalculation, teacher menu/sheet keyboard handling, and removal of the unrouted `ComponentInventoryPreview` reference.
 - Phase 9b S-0 to S-5 work now present: POST sign-out, four-tab navigation, briefing, results progress strip, provisional marking state, exam navigator/review, deadline clock, sequenced save queue, offline handling and resume position.
@@ -42,7 +43,7 @@ Severity: **P0** broken or unusable now; **P1** blocks the stated goal (Django a
 | R7 | `ComponentInventoryPreview` was unrouted dead code. | **Closed:** no reference remains in `App.tsx`. | P2 |
 | R8 | A local answer draft could overwrite newer server answers. | **Closed in code:** per-answer timestamps are compared and the newer answer wins. Runtime behavior still needs tests. | P2 |
 | R9 | Quiz deletion misrepresented what happens when attempts exist. | **Closed:** Delete is disabled when attempts exist and Archive is offered. | P1 |
-| R10 | “Review settings” inflated checklist completion. | **Closed:** it is a separate settings link, outside checklist counts. | P2 |
+| R10 | 'Review settings' inflated checklist completion. | **Closed:** it is a separate settings link, outside checklist counts. | P2 |
 | R11 | Publishing did not validate section/question assignment. | **Closed in code:** empty sections and unsectioned questions produce `SECTION_EMPTY` and `QUESTION_UNSECTIONED`. | P1 |
 | R12 | Choose-N deletion error was unclear. | **Superseded:** questions in quizzes with attempts are protected with `QUESTION_HAS_ATTEMPTS`; deletion is no longer allowed to make a historical attempt inconsistent. | P2 |
 | R13 | Student sign-out used GET links despite POST-only logout; notification UI was fake. | **Closed:** student layout uses `SignOutForm`; fake bell/search affordances are removed. | P1 |
@@ -63,7 +64,7 @@ Severity: **P0** broken or unusable now; **P1** blocks the stated goal (Django a
 ### 3.3 Navigation and UX
 
 - **Student S-6 remains open:** styles still include text below 12px (including 10px/0.675rem); the student shell has no skip link. Reduced-motion and some visible-focus styles exist, but no axe, 360px, 200% zoom, or keyboard-only audit has been run.
-- **Student timed-section copy bug:** timed status includes section limits, but the start-confirmation sentence uses only `duration_minutes`; section-only timed quizzes can say “You have 0 minutes.”
+- **Student timed-section copy bug:** timed status includes section limits, but the start-confirmation sentence uses only `duration_minutes`; section-only timed quizzes can say 'You have 0 minutes.'
 - **Date/time zone gap:** student date formatters use browser local time unless a zone is passed; no school time-zone field is supplied. `StudentQuizDetail` also formats dates locally instead of using the shared formatter.
 - Teacher navigation/menu items from UX-8 are present: own Questions icon, New quiz highlighting, Assessments group, Escape/outside-click/arrow keys and More-sheet focus handling. Axe and keyboard-flow audits remain unverified.
 - Admin dashboard label is now “Dashboard”; the superadmin/navigation layout exists, but the axe and duplicate-link audit has not been performed.
@@ -88,8 +89,8 @@ Sizes are relative (S under 3 days, M about a week, L two weeks or more) for one
 | 6 | Rubrics and grading v2 | **Not started.** Rubric models; per-criterion scoring; grading UI. | Essay graded by rubric with audit trail. | M |
 | 7 | AI-assisted marking | **Not started.** Queue; teacher-triggered suggestions stored separately from final marks. | Teacher approves or edits every AI score. | M |
 | 8 | File upload | **Not started.** Private storage; multipart autosave; secure download; limits. | Student uploads, teacher views. | M |
-| 9a (UX-8) | Quiz workspace follow-ups | **Core fixes present.** Run teacher axe, keyboard, mobile and zoom checks; verify redirect tests and docs. | R9–R11 remain closed; axe and keyboard flows pass. | S |
-| 9b | Student experience | **S-0–S-5 substantially present. S-6 incomplete.** Fix timed-section confirmation and timezone formatting; complete readability, skip link, axe, keyboard, 360px and 200% zoom checks. Verify S-1 edge cases with tests. | Student completes an exam on a phone with unreliable connectivity; accessibility audits pass. | M |
+| 9a (UX-8) | Quiz workspace follow-ups | **Core fixes present.** Run teacher axe, keyboard, mobile and zoom checks; verify redirect tests and docs. | R9-R11 remain closed; axe and keyboard flows pass. | S |
+| 9b | Student experience | **S-0 to S-5 substantially present. S-6 incomplete.** Fix timed-section confirmation and timezone formatting; complete readability, skip link, axe, keyboard, 360px and 200% zoom checks. Verify S-1 edge cases with tests. | Student completes an exam on a phone with unreliable connectivity; accessibility audits pass. | M |
 | 9 (export only) | Score export | **Partly implemented.** Authenticated CSV/XLSX UI and endpoint are present; add one score column per section and cover it with tests. Tests have not been run in this review. | Teacher exports totals and section scores to Excel/CSV with the specified filters and safeguards. | S |
 | 10 | Project work | **Not started.** Separate module reusing rubric, grading and files. | Multi-week project with draft, submit, grade. | L |
 | 11 | Hardening | **Not started.** Accessibility audit, Playwright end-to-end tests, performance, observability. | Budgets and audits pass in CI. | M |
@@ -133,24 +134,24 @@ Goal: make the student side easy to use on a phone with a weak connection, and m
 - **Live-data migrations** (sections, rubric tables, results release). Mitigation: additive migrations only, backfill separately.
 - **AI privacy:** student writing is sent to a third party. Mitigation: per-school opt-in, no identifying fields in the prompt, store model and prompt version.
 - **Serverless storage:** uploads vanish without external storage. Decide before Phase 8.
-- **Broken links after the route split (9a):** old bookmarks and Django redirects can land on missing pages. Mitigation: redirect every old route and keep the redirect-target test in CI.
-- **Exports opened in Excel:** a student name that starts with = + - or @ can run as a formula. Mitigation: neutralise those cells (Phase 9, Prompt 2).
+- **Broken links after the route split (9a):** the known student/teacher detail redirects and legacy results-export route now target React pages. Keep redirect-target tests in CI; a full redirect audit was not run in this review.
+- **Exports opened in Excel:** the current exporter neutralises formula-like cell values and emits a CSV BOM. Keep the formula-injection tests; section-score columns still need to be added.
 
 ## 7. Decisions needed from you
 
-1. Queue and cache: Redis, which can serve both the throttling cache needed in Phase 3 and the queue needed before Phase 7, or a database cache plus a Postgres-backed queue.
+1. **Queue only:** production cache is configured to use Redis already. Choose a job queue before Phase 7 (Redis/Celery or a Postgres-backed queue); no AI-marking queue is implemented.
 2. File storage provider (needed before Phase 8).
 3. AI provider, and whether schools can switch AI marking off.
 4. Whether project work lives in this app or becomes its own module.
-5. Confirm the seven Phase 9 assumptions above for the export (items 5 to 7 are still open), or say which to change.
-6. Phase 9b: confirm the four-tab student navigation (Assignments and Progress folded into Quizzes and Results) and the neutral 'Not yet passed' wording.
-7. Teacher mobile bar: keep Grading and Results primary (as built), or move Questions and Assignments into the bar (as planned).
+5. Confirm the seven Phase 9 assumptions above for the export, especially the best/latest/all default behavior and pending essay inclusion; the current code implements these choices, but product confirmation is not recorded here.
+6. **Implemented in code:** four-tab student navigation and 'Not yet passed' wording. Confirm only if the product decision is still unsettled.
+7. **Implemented in code:** Grading and Results remain primary in the teacher mobile bar; Questions and Assignments are under More.
 
 Decided since the first draft: function views stay (no Django Ninja), and WAEC-style grading is out of scope.
 
 # Part 2: Prompt Pack
 
-Run the prompts in the order given under Ordering rules in section 5, not the order they appear on this page, with one phase per branch and pull request. Paste the shared context block first in every session. Each prompt asks the agent to read named files and post a short plan before it writes code, so you can correct course early.
+Use the prompts as acceptance criteria for the remaining items in the status snapshot; do not rerun work already marked present. For new implementation work, use one phase per branch and pull request. Paste the shared context block first in every session. Each prompt asks the agent to read named files and post a short plan before it writes code.
 
 ## Shared context block (paste first, every time)
 
@@ -252,7 +253,7 @@ Tests: oversize, wrong type, spoofed extension, expired attempt, cross-tenant do
 
 ## Phase 9a: Quiz workspace follow-ups (UX-8 only)
 
-UX-0 to UX-7 are built and checked in the repo at commit `6977d76`, so their prompts have been removed. Only UX-8 remains. Paste the shared context block first.
+UX-0 to UX-8 core fixes are present in the current workspace. Only audit/verification work remains for Phase 9a. UX-0 to UX-7 prompts were removed; the UX-8 prompt below is retained as historical acceptance criteria. Do not rerun it wholesale. Paste the shared context block first when implementing a remaining fix.
 
 ### UX-8: Follow-up fixes, accessibility and cleanup
 

@@ -119,6 +119,9 @@ class User(AbstractUser):
     # For super admin users who manage multiple schools
     is_superadmin = models.BooleanField(default=False)
 
+    # Forced password change on first login / temporary password
+    must_change_password = models.BooleanField(default=False)
+
     # Last login tracking
     last_login_ip = models.GenericIPAddressField(null=True, blank=True)
     last_active = models.DateTimeField(null=True, blank=True)

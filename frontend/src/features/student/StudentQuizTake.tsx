@@ -221,7 +221,7 @@ export const StudentQuizTake: React.FC = () => {
   const currentSection = sections.find((section) => section.id === currentSectionId);
   const visibleQuestions = currentSection?.questions ?? (data?.section_timing_enabled ? [] : data?.questions ?? []);
   const currentQuestion = visibleQuestions[currentIndex];
-  const activeGroup = currentSection?.groups.find(
+  const activeGroup = currentSection?.groups?.find(
     (group) => group.questions.some((question) => question.id === currentQuestion?.id)
   );
 
@@ -266,7 +266,8 @@ export const StudentQuizTake: React.FC = () => {
         // ignore
       }
 
-      const initialResponses = { ...res.existing_responses };
+      const existingResponses = res.existing_responses ?? {};
+      const initialResponses = { ...existingResponses };
       const timestamps: Record<string, number> = {};
       const serverSequences = Object.values(res.existing_response_sequences ?? {});
       let sequence = Math.max(
@@ -279,7 +280,7 @@ export const StudentQuizTake: React.FC = () => {
         const parsed = value ? Date.parse(value) : Number.NaN;
         return Number.isFinite(parsed) ? parsed : 0;
       };
-      for (const questionId of Object.keys(res.existing_responses)) {
+      for (const questionId of Object.keys(existingResponses)) {
         timestamps[questionId] = serverResponseTimestamp(questionId);
       }
 
@@ -301,7 +302,7 @@ export const StudentQuizTake: React.FC = () => {
       );
       for (const [questionId, answer] of Object.entries(localResponses)) {
         const localTime = localAnswerTimestamp(questionId);
-        const serverTime = res.existing_responses[questionId]
+        const serverTime = existingResponses[questionId]
           ? serverResponseTimestamp(questionId) || Number.POSITIVE_INFINITY
           : 0;
         if (localTime > serverTime) {
@@ -312,7 +313,7 @@ export const StudentQuizTake: React.FC = () => {
 
       const restorePending = (entry: PendingStudentSave) => {
         const questionKey = String(entry.question_id);
-        const serverTime = res.existing_responses[questionKey]
+        const serverTime = existingResponses[questionKey]
           ? serverResponseTimestamp(questionKey) || Number.POSITIVE_INFINITY
           : 0;
         if (entry.timestamp <= serverTime) return;
@@ -328,7 +329,7 @@ export const StudentQuizTake: React.FC = () => {
       for (const [questionId, answer] of Object.entries(localResponses)) {
         const id = Number(questionId);
         if (pendingQuestionIds.has(id) || initialResponses[questionId] !== answer) continue;
-        const serverTime = res.existing_responses[questionId]
+        const serverTime = existingResponses[questionId]
           ? serverResponseTimestamp(questionId) || Number.POSITIVE_INFINITY
           : 0;
         const localTime = localAnswerTimestamp(questionId);
@@ -951,6 +952,11 @@ export const StudentQuizTake: React.FC = () => {
 
   return (
     <div className="stu-exam-shell" data-testid="student-quiz-take">
+      {/* Skip to Main Content Link for Keyboard Accessibility */}
+      <a href="#quiz-question-container" className="stu-skip-link">
+        Skip to question
+      </a>
+
       {/* Visually hidden polite timer announcement */}
       <div
         className="stu-visually-hidden"
@@ -985,7 +991,7 @@ export const StudentQuizTake: React.FC = () => {
                     aria-label={`Section time remaining: ${formatTime(sectionSecondsRemaining)}`}
                   >
                     <AppIcon name="clock" aria-hidden="true" />
-                    <span>{currentSection.title}  {formatTime(sectionSecondsRemaining)}</span>
+                    <span>{currentSection?.title || 'Section'}  {formatTime(sectionSecondsRemaining)}</span>
                   </div>
                   {secondsRemaining !== null && (
                     <span
@@ -1036,9 +1042,10 @@ export const StudentQuizTake: React.FC = () => {
 
             {/* Autosave status indicator from S-1 */}
             <div
-              className="core-type--small core-type--weight-semibold"
-              style={{ fontSize: '0.75rem', whiteSpace: 'nowrap' }}
+              className="core-type--small core-type--weight-semibold stu-exam-sync-status"
+              role="status"
               aria-live="polite"
+              aria-atomic="true"
               data-testid="student-sync-status"
             >
               {!isOnline && (
@@ -1072,6 +1079,7 @@ export const StudentQuizTake: React.FC = () => {
           <div
             className="stu-exam-progress-bar"
             role="progressbar"
+            aria-label="Quiz completion progress"
             aria-valuenow={progressPercent}
             aria-valuemin={0}
             aria-valuemax={100}
@@ -1228,10 +1236,9 @@ export const StudentQuizTake: React.FC = () => {
           {/* Back Button */}
           <button
             type="button"
-            className="stu-btn-outline"
+            className="stu-btn-outline stu-exam-nav-btn"
             disabled={currentIndex === 0}
             onClick={() => navigateQuestion(Math.max(0, currentIndex - 1))}
-            style={{ minWidth: '95px', minHeight: '44px' }}
           >
             Back
           </button>
@@ -1239,8 +1246,7 @@ export const StudentQuizTake: React.FC = () => {
           {/* Navigator button ('5 / 20 - 4 flagged') */}
           <button
             type="button"
-            className="stu-btn-outline"
-            style={{ fontSize: '0.82rem', padding: '0.45rem 0.85rem', minHeight: '44px' }}
+            className="stu-btn-outline stu-exam-navigator-btn"
             onClick={() => {
               setNavigatorSectionId(currentSection?.id ?? null);
               setShowPaletteDrawer(true);
@@ -1258,27 +1264,24 @@ export const StudentQuizTake: React.FC = () => {
           {currentIndex < visibleQuestions.length - 1 ? (
             <button
               type="button"
-              className="stu-btn-primary"
+              className="stu-btn-primary stu-exam-nav-btn"
               onClick={() => navigateQuestion(Math.min(visibleQuestions.length - 1, currentIndex + 1))}
-              style={{ minWidth: '95px', minHeight: '44px' }}
             >
               Next
             </button>
           ) : nextSection ? (
             <button
               type="button"
-              className="stu-btn-primary"
+              className="stu-btn-primary stu-exam-next-section-btn"
               onClick={() => requestSectionNavigation(nextSection.id)}
-              style={{ minWidth: '130px', minHeight: '44px' }}
             >
               Next section →
             </button>
           ) : (
             <button
               type="button"
-              className="stu-btn-primary"
+              className="stu-btn-primary stu-exam-review-submit-btn"
               onClick={() => setShowReviewModal(true)}
-              style={{ minWidth: '140px', minHeight: '44px', backgroundColor: 'var(--stu-navy)' }}
             >
               Review and submit
             </button>
@@ -1297,7 +1300,6 @@ export const StudentQuizTake: React.FC = () => {
             <button
               type="button"
               className="stu-btn-primary"
-              style={{ minHeight: '44px' }}
               onClick={() => setShowPaletteDrawer(false)}
             >
               Back to Assessment
@@ -1460,17 +1462,16 @@ export const StudentQuizTake: React.FC = () => {
               size="md"
               onClick={() => setShowReviewModal(false)}
               disabled={submitting}
-              style={{ minHeight: '44px' }}
+              className="stu-min-h-44"
             >
               Keep working
             </Button>
             <Button
               variant="success"
               size="md"
-              className="core-type--weight-bold"
+              className="core-type--weight-bold stu-min-h-44"
               onClick={() => void handleSubmit(false)}
               loading={submitting}
-              style={{ minHeight: '44px' }}
             >
               Submit exam
             </Button>

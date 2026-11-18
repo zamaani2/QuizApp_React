@@ -274,4 +274,64 @@ describe('App Component (Phase 3 Routing & Integration)', () => {
       '/app/student/dashboard'
     );
   });
+
+  it('redirects to the change-password screen and blocks other routes when must_change_password is true', async () => {
+    window.history.pushState({}, '', '/app/admin/dashboard');
+
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (typeof url === 'string' && url.includes('/api/v1/me/')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            user: {
+              id: 10,
+              username: 'must-change-user',
+              email: 'temp@school.edu',
+              first_name: 'Temp',
+              last_name: 'Student',
+              full_name: 'Temp Student',
+              role: 'student',
+              is_superadmin: false,
+              must_change_password: true,
+            },
+            school: {
+              id: 5,
+              name: 'Springfield Academy',
+              code: 'SPA-01',
+              logo_url: null,
+              is_active: true,
+            },
+            profile: {
+              type: 'student',
+              id: 10,
+              teacher_id: null,
+              student_id: 'TEMP01',
+              department: null,
+              current_class: null,
+            },
+            ui_preferences: { theme: 'academic' },
+          }),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({}),
+      });
+    });
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('forced-password-change-screen')).toBeInTheDocument();
+    });
+    expect(await screen.findByTestId('account-settings')).toBeInTheDocument();
+    expect(
+      screen.getByText(/You must change your temporary password before you can access the application/i)
+    ).toBeInTheDocument();
+
+    expect(screen.queryByTestId('admin-dashboard')).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: /sidebar navigation/i })).not.toBeInTheDocument();
+  });
 });

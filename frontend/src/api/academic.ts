@@ -202,7 +202,7 @@ export const academicApi = {
     });
   },
 
-  assignClassSubject: async (classId: number, subjectId: number): Promise<{ success: boolean; message: string; assigned_subject: any }> => {
+  assignClassSubject: async (classId: number, subjectId: number): Promise<{ success: boolean; message: string; assigned_subject: unknown }> => {
     return apiClient(`/api/v1/classes/${classId}/subjects/add/`, {
       method: 'POST',
       body: { subject_id: subjectId },

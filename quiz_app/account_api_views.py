@@ -68,6 +68,7 @@ def change_password_api_view(request):
         )
 
     request.user.set_password(new_password)
-    request.user.save(update_fields=["password"])
+    request.user.must_change_password = False
+    request.user.save(update_fields=["password", "must_change_password"])
     update_session_auth_hash(request, request.user)
     return JsonResponse({"success": True, "message": "Password changed successfully."})

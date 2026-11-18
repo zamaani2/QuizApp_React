@@ -92,8 +92,8 @@ export const StudentQuizResult: React.FC = () => {
         </div>
 
         <div className="stu-card core-text--center core-space--padding-y-5 core-space--margin-bottom-4">
-          <AppIcon name="clock" className="core-text--warning" style={{ fontSize: '3rem' }} aria-hidden="true" />
-          <h2 className="core-type--weight-bold core-space--margin-top-3 core-space--margin-bottom-2" style={{ fontSize: '1.25rem', color: 'var(--stu-navy)' }}>
+          <AppIcon name="clock" className="core-text--warning stu-card__icon-lg" aria-hidden="true" />
+          <h2 className="core-type--weight-bold core-space--margin-top-3 core-space--margin-bottom-2 stu-card__title--md stu-text-navy">
             Your teacher will release results after marking
           </h2>
           <p className="core-text--muted core-space--margin-bottom-3">
@@ -268,18 +268,10 @@ export const StudentQuizResult: React.FC = () => {
               fill="transparent"
             />
           </svg>
-          <div
-            style={{
-              position: 'absolute',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
+          <div className="stu-score-ring-content">
             {isProvisional ? (
               <>
-                <span className="core-type--weight-bold" style={{ fontSize: '1.4rem', color: 'var(--stu-navy)' }} data-testid="score-percentage">
+                <span className="stu-score-value" data-testid="score-percentage">
                   --
                 </span>
                 <span className="core-type--small core-text--muted" data-testid="score-marks">
@@ -288,7 +280,7 @@ export const StudentQuizResult: React.FC = () => {
               </>
             ) : (
               <>
-                <span className="core-type--weight-bold" style={{ fontSize: '1.4rem', color: 'var(--stu-navy)' }} data-testid="score-percentage">
+                <span className="stu-score-value" data-testid="score-percentage">
                   {formatResultNumber(result.percentage)}%
                 </span>
                 <span className="core-type--small core-text--muted" data-testid="score-marks">
@@ -302,8 +294,7 @@ export const StudentQuizResult: React.FC = () => {
         {/* Headline, submitted date/time, time taken, unanswered count */}
         <div className="stu-result-headline-info">
           <h2
-            className="stu-result-headline-title"
-            style={{ color: result.is_passed ? 'var(--stu-success, #16a34a)' : 'var(--stu-navy)' }}
+            className={`stu-result-headline-title ${result.is_passed ? 'stu-result-headline-title--passed' : 'stu-result-headline-title--not-passed'}`}
             data-testid="result-headline"
           >
             {headline}
@@ -374,7 +365,7 @@ export const StudentQuizResult: React.FC = () => {
       {/* Section Scores Card */}
       {result.section_scores && result.section_scores.length > 0 && (
         <div className="stu-card core-space--margin-bottom-4" data-testid="section-scores-card">
-          <h2 className="core-type--weight-bold core-space--margin-bottom-3" style={{ fontSize: '1.05rem', color: 'var(--stu-navy)' }}>
+          <h2 className="core-type--weight-bold core-space--margin-bottom-3 stu-card__title--md stu-text-navy">
             Section scores
           </h2>
           <div className="core-display-flex core-layout--column core-layout--gap-2">
@@ -405,8 +396,7 @@ export const StudentQuizResult: React.FC = () => {
 
         {/* 'Show incorrect only' filter */}
         <label
-          className="core-display-flex core-layout--align-center core-layout--gap-2"
-          style={{ cursor: 'pointer', userSelect: 'none' }}
+          className="core-display-flex core-layout--align-center core-layout--gap-2 stu-cursor-pointer stu-user-select-none"
           data-testid="show-incorrect-only-toggle"
         >
           <input
@@ -414,7 +404,7 @@ export const StudentQuizResult: React.FC = () => {
             checked={showIncorrectOnly}
             onChange={(e) => setShowIncorrectOnly(e.target.checked)}
             data-testid="show-incorrect-only-checkbox"
-            style={{ width: '18px', height: '18px', cursor: 'pointer' }}
+            className="stu-checkbox-control"
           />
           <span className="core-type--small core-type--weight-semibold">Show incorrect only</span>
         </label>
@@ -422,7 +412,7 @@ export const StudentQuizResult: React.FC = () => {
 
       {!result.allow_review ? (
         <div className="stu-card core-text--center core-space--padding-y-4">
-          <AppIcon name="info" className="core-text--muted" style={{ fontSize: '1.75rem' }} aria-hidden="true" />
+          <AppIcon name="info" className="core-text--muted stu-card__icon-md" aria-hidden="true" />
           <p className="core-text--muted core-type--small core-space--margin-bottom-0 core-space--margin-top-2">
             Detailed question review is disabled by your instructor for this quiz.
           </p>
@@ -442,7 +432,7 @@ export const StudentQuizResult: React.FC = () => {
             return (
               <div key={q.id} className="stu-card core-space--margin-bottom-3" data-testid={`question-review-item-${q.id}`}>
                 <div className="core-display-flex core-layout--justify-between core-layout--align-center core-space--margin-bottom-2 core-layout--wrap core-layout--gap-2">
-                  <h3 className="core-type--weight-bold core-space--margin-bottom-0" style={{ fontSize: '1rem', color: 'var(--stu-navy)' }}>
+                  <h3 className="core-type--weight-bold core-space--margin-bottom-0 stu-card__title--sm stu-text-navy">
                     Question {idx + 1}
                   </h3>
                   {/* Status with both icon AND word */}
@@ -479,14 +469,10 @@ export const StudentQuizResult: React.FC = () => {
                 {/* Explanation Callout */}
                 {result.show_correct_answers && q.explanation && (
                   <div
-                    className="core-space--margin-top-3 core-space--padding-2 core-radius core-type--small core-text--dark"
-                    style={{
-                      backgroundColor: 'var(--stu-surface-alt)',
-                      border: '1px solid var(--stu-border)',
-                    }}
+                    className="core-space--margin-top-3 core-space--padding-2 core-radius core-type--small core-text--dark stu-panel-alt"
                     data-testid={`explanation-${q.id}`}
                   >
-                    <strong style={{ color: 'var(--stu-navy)' }}>
+                    <strong className="stu-text-navy">
                       <AppIcon name="lightbulb" className="core-space--margin-end-1" aria-hidden="true" /> Explanation:
                     </strong>{' '}
                     {q.explanation}

@@ -1,16 +1,19 @@
-import { apiClient } from './client';
-import type {
-  SuperadminSchool,
-  SuperadminAdmin,
-  StudentListItem,
-  TeacherListItem,
-  StudentAdminInput,
-  TeacherAdminInput,
-  AdminDashboardOverview,
-  PaginatedResponse,
-  SuperadminDashboardResponse,
-  SuperadminSchoolDetailResponse,
-  SuperadminAdminDetailResponse,
+import { apiClient, type DownloadedFile } from './client';
+import { getCsrfToken } from './csrf';
+import {
+  ApiError,
+  type ApiErrorPayload,
+  type SuperadminSchool,
+  type SuperadminAdmin,
+  type StudentListItem,
+  type TeacherListItem,
+  type StudentAdminInput,
+  type TeacherAdminInput,
+  type AdminDashboardOverview,
+  type PaginatedResponse,
+  type SuperadminDashboardResponse,
+  type SuperadminSchoolDetailResponse,
+  type SuperadminAdminDetailResponse,
 } from '../types';
 
 export type UserRole = 'admin' | 'superadmin' | 'teacher' | 'student';
@@ -30,6 +33,7 @@ export interface UserAdminRecord {
   role: UserRole;
   is_active: boolean;
   last_login: string | null;
+  must_change_password?: boolean;
   school: {
     id: number;
     name: string;
@@ -160,11 +164,60 @@ export async function deleteUser(id: number) {
   });
 }
 
-export async function bulkResetUserPasswords(userIds: number[], schoolId?: number) {
-  return apiClient<{ message: string }>('/api/v1/users/bulk-password-reset/', {
+export interface BulkResetResponse {
+  message: string;
+  sent?: number;
+  skipped_no_email?: number;
+  failed?: number;
+}
+
+export async function bulkResetUserPasswords(
+  userIds: number[],
+  schoolId?: number
+): Promise<BulkResetResponse> {
+  return apiClient<BulkResetResponse>('/api/v1/users/bulk-password-reset/', {
     method: 'POST',
     body: { user_ids: userIds, school_id: schoolId ?? null },
   });
+}
+
+export async function generateTemporaryPasswords(
+  userIds: number[],
+  schoolId?: number
+): Promise<DownloadedFile> {
+  const csrfToken = getCsrfToken();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Accept: 'text/csv, application/json',
+  };
+  if (csrfToken) {
+    headers['X-CSRFToken'] = csrfToken;
+  }
+  const response = await fetch('/api/v1/users/temporary-passwords/', {
+    method: 'POST',
+    headers,
+    credentials: 'same-origin',
+    body: JSON.stringify({
+      user_ids: userIds,
+      ...(schoolId ? { school_id: schoolId } : {}),
+    }),
+  });
+  if (!response.ok) {
+    let payload: ApiErrorPayload;
+    try {
+      payload = (await response.json()) as ApiErrorPayload;
+    } catch {
+      payload = {
+        code: response.status === 401 ? 'UNAUTHORIZED' : response.status === 403 ? 'FORBIDDEN' : 'HTTP_ERROR',
+        message: response.statusText || `Request failed with status ${response.status}`,
+      };
+    }
+    throw new ApiError(response.status, payload);
+  }
+  const disposition = response.headers.get('Content-Disposition') || '';
+  const filenameMatch = disposition.match(/filename\*?=(?:UTF-8''|")?([^";]+)/i);
+  const filename = filenameMatch?.[1]?.replace(/["']/g, '').trim() || 'temporary_passwords.csv';
+  return { blob: await response.blob(), filename };
 }
 
 export async function fetchStudents(

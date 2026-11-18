@@ -5,6 +5,7 @@ This module defines all URL patterns for the quiz application,
 including authentication, dashboards, and other features.
 """
 from functools import wraps
+from urllib.parse import urlencode
 
 from django.urls import path
 from django.shortcuts import redirect
@@ -84,6 +85,7 @@ from .directory_api_views import (
     user_delete_api_view,
     user_detail_api_view,
     user_bulk_password_reset_api_view,
+    user_temporary_passwords_api_view,
     student_write_api_view,
     teacher_write_api_view,
 )
@@ -530,6 +532,7 @@ urlpatterns = [
     path("api/v1/users/<int:user_id>/", user_detail_api_view, name="api_user_detail"),
     path("api/v1/users/<int:user_id>/delete/", user_delete_api_view, name="api_user_delete"),
     path("api/v1/users/bulk-password-reset/", user_bulk_password_reset_api_view, name="api_user_bulk_password_reset"),
+    path("api/v1/users/temporary-passwords/", user_temporary_passwords_api_view, name="api_user_temporary_passwords"),
     path("api/v1/students/", students_collection_api_view, name="api_students"),
     path("api/v1/students/<int:student_id>/", student_write_api_view, name="api_student_detail"),
     path("api/v1/students/<int:student_id>/archive/", student_archive_api_view, name="api_student_archive"),

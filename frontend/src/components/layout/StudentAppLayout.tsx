@@ -96,6 +96,11 @@ export const StudentAppLayout: FC<StudentAppLayoutProps> = ({ children }) => {
 
   return (
     <div className="stu-app-shell" data-testid="student-app-layout">
+      {/* Skip to Main Content Link for Keyboard Accessibility */}
+      <a href="#student-main-content" className="stu-skip-link">
+        Skip to main content
+      </a>
+
       {/* Desktop Collapsible Left Sidebar (1024px and above) */}
       <aside
         className={`stu-sidebar ${isCollapsed ? 'stu-sidebar--collapsed' : 'stu-sidebar--expanded'}`}

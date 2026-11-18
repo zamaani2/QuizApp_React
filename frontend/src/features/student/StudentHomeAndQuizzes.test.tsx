@@ -1,11 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
-import React from 'react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { StudentDashboard } from './StudentDashboard';
 import { StudentQuizList } from './StudentQuizList';
 import type { StudentDashboardData, StudentQuiz } from '../../types/student';
-import App from '../../App';
 
 describe('S-4: Home, Navigation and Quiz List', () => {
   beforeEach(() => {

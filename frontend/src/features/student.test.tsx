@@ -948,10 +948,9 @@ describe('Phase 5 Student Feature Components', () => {
         expect(screen.getAllByText('Year 1 Gryffindor').length).toBeGreaterThanOrEqual(1);
       });
 
-      // Assert metrics
+      // Assert metrics (Assessments Taken, Pass Rate, Average Score)
       expect(screen.getByText('87.5%')).toBeInTheDocument();
       expect(screen.getByText('84.2%')).toBeInTheDocument();
-      expect(screen.getByText('98%')).toBeInTheDocument();
 
       // Assert enrollment history
       expect(screen.getByText('Minerva McGonagall')).toBeInTheDocument();

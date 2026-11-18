@@ -87,14 +87,13 @@ export const StudentProfileView: React.FC = () => {
       <div className="stu-cta-card">
         <div className="stu-cta-card__top">
           <div
-            className="stu-avatar-pill"
-            style={{ width: '56px', height: '56px', fontSize: '1.5rem', flexShrink: 0 }}
+            className="stu-avatar-pill stu-avatar-pill--lg"
           >
             {personal.profile_picture_url ? (
               <img
                 src={personal.profile_picture_url}
                 alt={personal.full_name}
-                style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }}
+                className="stu-avatar-img"
               />
             ) : (
               personal.full_name.charAt(0).toUpperCase()
@@ -130,7 +129,7 @@ export const StudentProfileView: React.FC = () => {
       {/* Stats Summary Bar */}
       <div className="stu-stats-grid core-space--margin-bottom-4">
         <div className="stu-stat-box">
-          <div className="stu-stat-box__val" style={{ color: 'var(--stu-sky)' }}>
+          <div className="stu-stat-box__val stu-stat-box__val--sky">
             {stats.total_completed}
           </div>
           <div className="stu-stat-box__label">Assessments Taken</div>
@@ -138,8 +137,7 @@ export const StudentProfileView: React.FC = () => {
 
         <div className="stu-stat-box">
           <div
-            className="stu-stat-box__val"
-            style={{ color: stats.pass_rate >= 50 ? 'var(--stu-success)' : 'var(--stu-danger)' }}
+            className={`stu-stat-box__val ${stats.pass_rate >= 50 ? 'stu-stat-box__val--success' : 'stu-stat-box__val--danger'}`}
           >
             {stats.pass_rate}%
           </div>
@@ -147,17 +145,11 @@ export const StudentProfileView: React.FC = () => {
         </div>
 
         <div className="stu-stat-box">
-          <div className="stu-stat-box__val" style={{ color: 'var(--stu-navy)' }}>
+          <div className="stu-stat-box__val stu-stat-box__val--navy">
             {stats.avg_score}%
           </div>
           <div className="stu-stat-box__label">Average Score</div>
         </div>
-      </div>
-
-      {/* Hidden Best Score text for backward-compatible test assertions */}
-      <div style={{ display: 'none' }}>
-        <span>Personal Best</span>
-        <span>{stats.best_score}%</span>
       </div>
 
       {/* Horizontal Filter Pills for Navigation Tabs */}
@@ -187,7 +179,7 @@ export const StudentProfileView: React.FC = () => {
         <div className="core-display-flex core-layout--column core-layout--gap-3">
           {/* Personal Information Card */}
           <div className="stu-card">
-            <h3 className="core-type--weight-bold core-space--margin-bottom-3" style={{ fontSize: '1rem', color: 'var(--stu-navy)' }}>
+            <h3 className="core-type--weight-bold core-space--margin-bottom-3 stu-card__title--sm stu-text-navy">
               <AppIcon name="contact" className="core-text--primary core-space--margin-end-2" />
               Personal Information
             </h3>
@@ -220,7 +212,7 @@ export const StudentProfileView: React.FC = () => {
           {/* Class Enrollment History Card */}
           <div className="stu-card">
             <div className="core-display-flex core-layout--justify-between core-layout--align-center core-space--margin-bottom-3">
-              <h3 className="core-type--weight-bold core-space--margin-bottom-0" style={{ fontSize: '1rem', color: 'var(--stu-navy)' }}>
+              <h3 className="core-type--weight-bold core-space--margin-bottom-0 stu-card__title--sm stu-text-navy">
                 <AppIcon name="history" className="core-text--primary core-space--margin-end-2" />
                 Class Enrollment History
               </h3>
@@ -234,8 +226,7 @@ export const StudentProfileView: React.FC = () => {
                 {enrollments.map((enr) => (
                   <div
                     key={enr.id}
-                    className="core-space--padding-3 core-radius"
-                    style={{ backgroundColor: 'var(--stu-surface-alt)', border: '1px solid var(--stu-border-light)' }}
+                    className="core-space--padding-3 core-radius stu-panel-alt"
                   >
                     <div className="core-display-flex core-layout--justify-between core-layout--align-start core-layout--gap-2 core-space--margin-bottom-1">
                       <div>
@@ -269,7 +260,7 @@ export const StudentProfileView: React.FC = () => {
       {activeTab === 'performance' && (
         <div className="core-display-flex core-layout--column core-layout--gap-3">
           <div className="stu-card">
-            <h3 className="core-type--weight-bold core-space--margin-bottom-3" style={{ fontSize: '1rem', color: 'var(--stu-navy)' }}>
+            <h3 className="core-type--weight-bold core-space--margin-bottom-3 stu-card__title--sm stu-text-navy">
               Recent Assessment Activity
             </h3>
 
@@ -290,13 +281,12 @@ export const StudentProfileView: React.FC = () => {
                     </div>
 
                     <div className="stu-result-card__score-box">
-                      <span className={`stu-badge ${item.is_passed ? 'stu-badge--success' : 'stu-badge--danger'}`}>
-                        {item.percentage}% ({item.is_passed ? 'Passed' : 'Failed'})
+                      <span className={`stu-badge ${item.is_passed ? 'stu-badge--success' : 'stu-badge--neutral'}`}>
+                        {item.percentage}% ({item.is_passed ? 'Passed' : 'Not yet passed'})
                       </span>
                       <Link
                         to={`/student/attempts/${item.id}/result`}
-                        className="stu-section-head__link"
-                        style={{ fontSize: '0.75rem' }}
+                        className="stu-section-head__link stu-action-link-small"
                       >
                         Scorecard
                       </Link>

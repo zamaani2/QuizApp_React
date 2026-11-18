@@ -186,11 +186,12 @@ def login_view(request):
     """
     # Redirect if already authenticated
     if request.user.is_authenticated:
+        target_url = "/app/account" if getattr(request.user, "must_change_password", False) else _react_dashboard_url(request.user)
         if _wants_json_login_response(request):
             return JsonResponse(
-                {"success": True, "redirect_url": _react_dashboard_url(request.user)}
+                {"success": True, "redirect_url": target_url}
             )
-        return redirect(_react_dashboard_url(request.user))
+        return redirect(target_url)
 
     if request.method == "POST":
         identifier = request.POST.get("username", "").strip()
@@ -311,13 +312,18 @@ def login_view(request):
                 if url_has_allowed_host_and_scheme(next_url, allowed_hosts=request.get_host()):
                     redirect_url = next_url
 
+            target_url = "/app/account" if getattr(user, "must_change_password", False) else (redirect_url or _react_dashboard_url(user))
+
             if _wants_json_login_response(request):
                 return JsonResponse(
                     {
                         "success": True,
-                        "redirect_url": redirect_url or _react_dashboard_url(user),
+                        "redirect_url": target_url,
                     }
                 )
+
+            if getattr(user, "must_change_password", False):
+                return redirect("/app/account")
 
             if redirect_url:
                 return redirect(redirect_url)

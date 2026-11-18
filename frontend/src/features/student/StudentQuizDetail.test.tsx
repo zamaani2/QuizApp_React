@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import React from 'react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { StudentQuizDetail } from './StudentQuizDetail';
 import type { StudentQuizDetail as IStudentQuizDetail } from '../../types/student';

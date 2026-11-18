@@ -23,21 +23,22 @@
   /* Typography & Ink */
   --qa-text-main: #0f2942;
   --qa-text-body: #334155;
-  --qa-text-muted: #64748b;
+  --qa-text-muted: #475569;
+  --qa-text-secondary: #475569;
   --qa-font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --qa-font-mono: 'Cascadia Code', Consolas, 'SF Mono', Menlo, monospace;
 
   /* Status Colors */
-  --qa-success: #10b981;
+  --qa-success: #166534;
   --qa-success-bg: #ecfdf5;
-  --qa-success-border: #a7f3d0;
-  --qa-warning: #f59e0b;
-  --qa-warning-bg: #fffbeb;
+  --qa-success-border: #86efac;
+  --qa-warning: #78350f;
+  --qa-warning-bg: #fef3c7;
   --qa-warning-border: #fde68a;
-  --qa-danger: #ef4444;
+  --qa-danger: #991b1b;
   --qa-danger-bg: #fef2f2;
   --qa-danger-border: #fecaca;
-  --qa-info: #0284c7;
+  --qa-info: #0369a1;
   --qa-info-bg: #f0f9ff;
   --qa-info-border: #bae6fd;
 

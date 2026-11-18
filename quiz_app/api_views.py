@@ -158,6 +158,7 @@ def me_api_view(request):
                 "full_name": full_name,
                 "role": role,
                 "is_superadmin": is_superadmin,
+                "must_change_password": bool(getattr(user, "must_change_password", False)),
             },
             "school": school_data,
             "profile": profile_data,
@@ -1078,6 +1079,7 @@ def users_api_view(request):
             "role": u.role,
             "is_active": getattr(u, "is_active", True),
             "last_login": u.last_login.isoformat() if u.last_login else None,
+            "must_change_password": bool(getattr(u, "must_change_password", False)),
             "school": {
                 "id": u.school.pk,
                 "name": u.school.name,
@@ -3714,7 +3716,9 @@ def student_quiz_result_api_view(request, attempt_id):
 
         for q in review_questions:
             resp = responses_by_q.get(q.pk)
-            marks_obtained = getattr(resp, "score", 0) or 0
+            marks_obtained = getattr(resp, "marks_awarded", 0) or 0
+            if isinstance(marks_obtained, float) and marks_obtained.is_integer():
+                marks_obtained = int(marks_obtained)
             is_correct = getattr(resp, "is_correct", False) if resp else False
             question_snapshot = attempt.configuration_snapshot.get(
                 "questions", {}

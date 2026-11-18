@@ -95,6 +95,10 @@
       "_me.js"
     ]
   },
+  "_studentDate.js": {
+    "file": "assets/studentDate.js",
+    "name": "studentDate"
+  },
   "_teacher.js": {
     "file": "assets/teacher.js",
     "name": "teacher",
@@ -165,7 +169,6 @@
       "src/features/QuizResultPrint.tsx",
       "src/features/student/StudentQuizTake.tsx",
       "src/features/student/StudentProfileView.tsx",
-      "src/features/student/StudentProgressView.tsx",
       "src/features/account/AccountSettings.tsx",
       "src/features/teacher/TeacherProfileView.tsx"
     ],
@@ -416,7 +419,8 @@
     "imports": [
       "_me.js",
       "index.html",
-      "_student.js"
+      "_student.js",
+      "_studentDate.js"
     ]
   },
   "src/features/student/StudentDashboard.tsx": {
@@ -427,24 +431,14 @@
     "imports": [
       "_me.js",
       "index.html",
-      "_student.js"
+      "_student.js",
+      "_studentDate.js"
     ]
   },
   "src/features/student/StudentProfileView.tsx": {
     "file": "assets/StudentProfileView.js",
     "name": "StudentProfileView",
     "src": "src/features/student/StudentProfileView.tsx",
-    "isDynamicEntry": true,
-    "imports": [
-      "_me.js",
-      "index.html",
-      "_student.js"
-    ]
-  },
-  "src/features/student/StudentProgressView.tsx": {
-    "file": "assets/StudentProgressView.js",
-    "name": "StudentProgressView",
-    "src": "src/features/student/StudentProgressView.tsx",
     "isDynamicEntry": true,
     "imports": [
       "_me.js",
@@ -460,7 +454,8 @@
     "imports": [
       "_me.js",
       "index.html",
-      "_student.js"
+      "_student.js",
+      "_Modal.js"
     ]
   },
   "src/features/student/StudentQuizList.tsx": {
@@ -471,7 +466,8 @@
     "imports": [
       "_me.js",
       "index.html",
-      "_student.js"
+      "_student.js",
+      "_studentDate.js"
     ]
   },
   "src/features/student/StudentQuizResult.tsx": {
@@ -483,7 +479,8 @@
       "_me.js",
       "index.html",
       "_student.js",
-      "_index2.js"
+      "_index2.js",
+      "_studentDate.js"
     ]
   },
   "src/features/student/StudentQuizTake.tsx": {

@@ -11,11 +11,13 @@ import {
   deleteUser,
   fetchSuperadminSchools,
   fetchUsers,
+  generateTemporaryPasswords,
   type UserRole,
   type UserAdminInput,
   type UserAdminRecord,
   updateUser,
 } from '../../api/admin';
+import { saveDownloadedFile } from '../../api/client';
 import { useAuth } from '../../auth';
 import '../admin/AdminDirectory.css';
 
@@ -54,6 +56,8 @@ export const UserList: React.FC = () => {
   const [selectedUserIds, setSelectedUserIds] = useState<number[]>([]);
   const [bulkResetOpen, setBulkResetOpen] = useState(false);
   const [bulkResetLoading, setBulkResetLoading] = useState(false);
+  const [tempPasswordOpen, setTempPasswordOpen] = useState(false);
+  const [tempPasswordLoading, setTempPasswordLoading] = useState(false);
   const [selectedSchoolId, setSelectedSchoolId] = useState<number | ''>('');
 
   const loadUsers = useCallback(async () => {
@@ -156,7 +160,10 @@ export const UserList: React.FC = () => {
         selectedUserIds,
         isSuperadmin ? selectedSchoolId || undefined : currentUser?.school?.id
       );
-      setSuccessMessage(response.message || 'Password reset links queued.');
+      const countsDetail = response.sent !== undefined
+        ? ` (${response.sent} sent, ${response.skipped_no_email ?? 0} skipped without email, ${response.failed ?? 0} failed)`
+        : '';
+      setSuccessMessage(`${response.message || 'Password reset links processed.'}${countsDetail}`);
       setSelectedUserIds([]);
       setBulkResetOpen(false);
       setSelectedSchoolId('');
@@ -165,6 +172,27 @@ export const UserList: React.FC = () => {
       setError(err instanceof Error ? err.message : 'Could not send reset links.');
     } finally {
       setBulkResetLoading(false);
+    }
+  };
+
+  const handleGenerateTemporaryPasswords = async () => {
+    if (selectedUserIds.length === 0) return;
+    setTempPasswordLoading(true);
+    try {
+      const file = await generateTemporaryPasswords(
+        selectedUserIds,
+        isSuperadmin ? selectedSchoolId || undefined : currentUser?.school?.id
+      );
+      saveDownloadedFile(file);
+      setSuccessMessage(`Temporary passwords generated for ${selectedUserIds.length} user(s). CSV downloaded.`);
+      setSelectedUserIds([]);
+      setTempPasswordOpen(false);
+      setSelectedSchoolId('');
+      await loadUsers();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not generate temporary passwords.');
+    } finally {
+      setTempPasswordLoading(false);
     }
   };
 
@@ -258,9 +286,14 @@ export const UserList: React.FC = () => {
             <AppIcon name="rotateClockwise" aria-hidden="true" /> Refresh
           </button>
           {selectedUserIds.length > 0 && (
-            <Button variant="warning" size="sm" onClick={() => setBulkResetOpen(true)}>
-              Reset selected ({selectedUserIds.length})
-            </Button>
+            <>
+              <Button variant="secondary" size="sm" onClick={() => setTempPasswordOpen(true)}>
+                <AppIcon name="key" aria-hidden="true" /> Generate temporary passwords ({selectedUserIds.length})
+              </Button>
+              <Button variant="warning" size="sm" onClick={() => setBulkResetOpen(true)}>
+                Reset selected ({selectedUserIds.length})
+              </Button>
+            </>
           )}
           <Button variant="primary" size="sm" onClick={() => void openCreateModal()}>
             <AppIcon name="userRoundPlus" aria-hidden="true" /> Add User
@@ -334,6 +367,31 @@ export const UserList: React.FC = () => {
         confirmLabel="Delete"
         confirmVariant="danger"
         loading={deleteLoading}
+      />
+
+      <ConfirmDialog
+        isOpen={tempPasswordOpen}
+        onClose={() => setTempPasswordOpen(false)}
+        onConfirm={handleGenerateTemporaryPasswords}
+        title="Generate temporary passwords"
+        message={
+          <div>
+            <label className="core-field">
+              <span className="core-field__label">School</span>
+              {isSuperadmin && <select className="core-select" value={selectedSchoolId} onChange={(event) => setSelectedSchoolId(Number(event.target.value) || '')}>
+                <option value="">Select target school</option>
+                {schools.map((school) => <option key={school.id} value={school.id}>{school.name}</option>)}
+              </select>}
+            </label>
+            <div className="core-space--margin-top-2">
+              Generate random 10-character temporary passwords for {selectedUserIds.length} selected user(s) and download a CSV file?
+              Users will be required to change their password on their next login. Plaintext passwords are not saved on the server.
+            </div>
+          </div>
+        }
+        confirmLabel="Generate and download CSV"
+        confirmVariant="primary"
+        loading={tempPasswordLoading}
       />
 
       <ConfirmDialog

@@ -150,6 +150,7 @@ describe('Quiz result print reports', () => {
     expect(screen.getByRole('heading', { name: 'Result summary' })).toBeInTheDocument();
     expect(screen.getByText('Cell biology')).toBeInTheDocument();
     expect(screen.getByText('6 / 8')).toBeInTheDocument();
+    expect(screen.getByText('1 / 2 marks')).toBeInTheDocument();
     expect(screen.getByText('A student answer')).toBeInTheDocument();
     expect(screen.queryByText('Private answer key')).not.toBeInTheDocument();
     expect(screen.queryByText('Private explanation')).not.toBeInTheDocument();

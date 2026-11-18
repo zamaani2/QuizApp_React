@@ -1,10 +1,10 @@
-import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { StudentAttemptsList } from './StudentAttemptsList';
 import { StudentQuizResult } from './StudentQuizResult';
 import { studentApi } from '../../api/student';
+import type { StudentAttemptsData, StudentQuizResultData } from '../../types/student';
 
 vi.mock('../../api/student', () => ({
   studentApi: {
@@ -84,7 +84,7 @@ describe('S-5: Results and Progress Test Suite', () => {
     };
 
     it('renders page titled Results with progress strip and accessible mini bars', async () => {
-      vi.mocked(studentApi.getStudentAttempts).mockResolvedValue(mockAttemptsPayload as any);
+      vi.mocked(studentApi.getStudentAttempts).mockResolvedValue(mockAttemptsPayload as unknown as StudentAttemptsData);
 
       render(
         <MemoryRouter>
@@ -111,7 +111,7 @@ describe('S-5: Results and Progress Test Suite', () => {
     });
 
     it('enforces encouraging wording: uses Not yet passed and never Failed or Needs improvement', async () => {
-      vi.mocked(studentApi.getStudentAttempts).mockResolvedValue(mockAttemptsPayload as any);
+      vi.mocked(studentApi.getStudentAttempts).mockResolvedValue(mockAttemptsPayload as unknown as StudentAttemptsData);
 
       render(
         <MemoryRouter>
@@ -133,7 +133,7 @@ describe('S-5: Results and Progress Test Suite', () => {
     });
 
     it('handles segmented filters (All, Passed, Not yet passed, In progress)', async () => {
-      vi.mocked(studentApi.getStudentAttempts).mockResolvedValue(mockAttemptsPayload as any);
+      vi.mocked(studentApi.getStudentAttempts).mockResolvedValue(mockAttemptsPayload as unknown as StudentAttemptsData);
 
       render(
         <MemoryRouter>
@@ -205,7 +205,7 @@ describe('S-5: Results and Progress Test Suite', () => {
         ],
       };
 
-      vi.mocked(studentApi.getStudentAttempts).mockResolvedValue(payloadWithUnreleased as any);
+      vi.mocked(studentApi.getStudentAttempts).mockResolvedValue(payloadWithUnreleased as unknown as StudentAttemptsData);
 
       render(
         <MemoryRouter>
@@ -308,7 +308,7 @@ describe('S-5: Results and Progress Test Suite', () => {
     };
 
     it('renders score ring (72% and 36 / 50), headline, submitted time, time taken, and unanswered count', async () => {
-      vi.mocked(studentApi.getStudentQuizResult).mockResolvedValue(passedResultData as any);
+      vi.mocked(studentApi.getStudentQuizResult).mockResolvedValue(passedResultData as unknown as StudentQuizResultData);
 
       render(
         <MemoryRouter initialEntries={['/student/attempts/201/result']}>
@@ -329,7 +329,7 @@ describe('S-5: Results and Progress Test Suite', () => {
     });
 
     it('renders section scores in the same card style', async () => {
-      vi.mocked(studentApi.getStudentQuizResult).mockResolvedValue(passedResultData as any);
+      vi.mocked(studentApi.getStudentQuizResult).mockResolvedValue(passedResultData as unknown as StudentQuizResultData);
 
       render(
         <MemoryRouter initialEntries={['/student/attempts/201/result']}>
@@ -350,7 +350,7 @@ describe('S-5: Results and Progress Test Suite', () => {
     });
 
     it('renders question status with BOTH icon and word (never colour alone) and filters incorrect only', async () => {
-      vi.mocked(studentApi.getStudentQuizResult).mockResolvedValue(passedResultData as any);
+      vi.mocked(studentApi.getStudentQuizResult).mockResolvedValue(passedResultData as unknown as StudentQuizResultData);
 
       render(
         <MemoryRouter initialEntries={['/student/attempts/201/result']}>
@@ -370,6 +370,10 @@ describe('S-5: Results and Progress Test Suite', () => {
       expect(screen.getByTestId('status-word-not-answered')).toHaveTextContent('Not answered');
       expect(screen.getByTestId('status-word-awaiting-marking')).toHaveTextContent('Awaiting marking');
 
+      // Verify marks_obtained / marks rendering
+      expect(screen.getByTestId('question-review-item-1')).toHaveTextContent('10 / 10 pts');
+      expect(screen.getByTestId('question-review-item-2')).toHaveTextContent('0 / 10 pts');
+
       // Show incorrect only filter toggle
       const checkbox = screen.getByTestId('show-incorrect-only-checkbox');
       expect(checkbox).not.toBeChecked();
@@ -387,7 +391,7 @@ describe('S-5: Results and Progress Test Suite', () => {
     });
 
     it('handles actions: review my answers, try again retake rules, and print result', async () => {
-      vi.mocked(studentApi.getStudentQuizResult).mockResolvedValue(passedResultData as any);
+      vi.mocked(studentApi.getStudentQuizResult).mockResolvedValue(passedResultData as unknown as StudentQuizResultData);
 
       render(
         <MemoryRouter initialEntries={['/student/attempts/201/result']}>
@@ -418,7 +422,7 @@ describe('S-5: Results and Progress Test Suite', () => {
         remaining_attempts: 0,
       };
 
-      vi.mocked(studentApi.getStudentQuizResult).mockResolvedValue(noRetakeData as any);
+      vi.mocked(studentApi.getStudentQuizResult).mockResolvedValue(noRetakeData as unknown as StudentQuizResultData);
 
       render(
         <MemoryRouter initialEntries={['/student/attempts/201/result']}>
@@ -444,7 +448,7 @@ describe('S-5: Results and Progress Test Suite', () => {
         passing_marks: 25,
       };
 
-      vi.mocked(studentApi.getStudentQuizResult).mockResolvedValue(unpassedResultData as any);
+      vi.mocked(studentApi.getStudentQuizResult).mockResolvedValue(unpassedResultData as unknown as StudentQuizResultData);
 
       render(
         <MemoryRouter initialEntries={['/student/attempts/201/result']}>
@@ -471,7 +475,7 @@ describe('S-5: Results and Progress Test Suite', () => {
         submitted_at: '2026-11-05T09:45:00Z',
       };
 
-      vi.mocked(studentApi.getStudentQuizResult).mockResolvedValue(heldResultData as any);
+      vi.mocked(studentApi.getStudentQuizResult).mockResolvedValue(heldResultData as unknown as StudentQuizResultData);
 
       render(
         <MemoryRouter initialEntries={['/student/attempts/201/result']}>

@@ -26,6 +26,40 @@ class PasswordResetEmailDeliveryError(Exception):
     pass
 
 
+# Unambiguous alphabet: excludes characters easily confused (0, O, o, 1, I, l)
+UNAMBIGUOUS_PASSWORD_ALPHABET = (
+    "23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz"
+)
+
+
+def generate_temporary_password(length=10):
+    """Generate a readable temporary password from an unambiguous alphabet."""
+    return "".join(secrets.choice(UNAMBIGUOUS_PASSWORD_ALPHABET) for _ in range(length))
+
+
+def is_placeholder_or_missing_email(user):
+    """Check if the user lacks a genuine email address (missing or generated placeholder)."""
+    if not user.email:
+        return True
+    student_profile = getattr(user, "student_profile", None)
+    if (
+        user.student_profile_id
+        and (not student_profile or not getattr(student_profile, "email", None))
+        and user.email == f"{getattr(student_profile, 'admission_number', user.username)}@example.com"
+    ):
+        return True
+    teacher_profile = getattr(user, "teacher_profile", None)
+    if (
+        user.teacher_profile_id
+        and (not teacher_profile or not getattr(teacher_profile, "email", None))
+        and user.email == f"{getattr(teacher_profile, 'staff_id', user.username)}@example.com"
+    ):
+        return True
+    if user.role == "student" and user.email == f"{user.username}@example.com":
+        return True
+    return False
+
+
 def generate_account_setup_password():
     """Return a high-entropy initial password that is never delivered."""
     return secrets.token_urlsafe(48)
@@ -34,17 +68,7 @@ def generate_account_setup_password():
 def can_receive_password_setup_email(user):
     if not user.email or not user.is_active or not user.has_usable_password():
         return False
-    if (
-        user.student_profile_id
-        and not user.student_profile.email
-        and user.email == f"{user.student_profile.admission_number}@example.com"
-    ):
-        return False
-    if (
-        user.teacher_profile_id
-        and not user.teacher_profile.email
-        and user.email == f"{user.teacher_profile.staff_id}@example.com"
-    ):
+    if is_placeholder_or_missing_email(user):
         return False
     return True
 

@@ -9,6 +9,7 @@ export interface User {
   full_name: string;
   role: UserRole;
   is_superadmin: boolean;
+  must_change_password?: boolean;
 }
 
 export interface School {

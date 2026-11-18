@@ -123,7 +123,7 @@ export const StudentAttemptsList: React.FC = () => {
 
         {completedWithScore.length > 0 && (
           <div className="stu-mini-bars-wrapper" data-testid="mini-bars-section">
-            <div className="core-type--small core-text--muted core-type--weight-bold" style={{ fontSize: '0.75rem' }}>
+            <div className="core-type--small core-text--muted core-type--weight-bold stu-eyebrow-text">
               Recent scores
             </div>
             <div className="stu-mini-bars-row" aria-label="Recent score trends">
@@ -170,11 +170,11 @@ export const StudentAttemptsList: React.FC = () => {
       {/* 4. Results List */}
       {filteredAttempts.length === 0 ? (
         <div className="stu-card core-text--center core-space--padding-y-5" data-testid="results-empty">
-          <AppIcon name="award" className="core-text--muted" style={{ fontSize: '2.5rem' }} aria-hidden="true" />
-          <h2 className="stu-card__title core-space--margin-top-3 core-space--margin-bottom-1" style={{ fontSize: '1.1rem' }}>
+          <AppIcon name="award" className="core-text--muted stu-card__icon-lg" aria-hidden="true" />
+          <h2 className="stu-card__title core-space--margin-top-3 core-space--margin-bottom-1 stu-card__title--md">
             No results found
           </h2>
-          <p className="core-text--muted core-space--margin-bottom-3" style={{ fontSize: '0.875rem' }}>
+          <p className="core-text--muted core-space--margin-bottom-3 stu-text-secondary">
             {statusFilter === 'all'
               ? 'You have not attempted any assessments yet.'
               : `No assessments found matching the "${FILTER_TABS.find((t) => t.value === statusFilter)?.label}" filter.`}
@@ -248,8 +248,7 @@ export const StudentAttemptsList: React.FC = () => {
                 {att.is_submitted && att.results_available ? (
                   <Link
                     to={`/student/attempts/${att.id}/result`}
-                    className="stu-btn-primary"
-                    style={{ width: '100%', minHeight: '44px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                    className="stu-btn-primary stu-btn-full"
                     data-testid={`view-result-btn-${att.id}`}
                   >
                     Review result →
@@ -257,8 +256,7 @@ export const StudentAttemptsList: React.FC = () => {
                 ) : !att.is_submitted ? (
                   <Link
                     to={`/student/take/${att.id}`}
-                    className="stu-btn-warning"
-                    style={{ width: '100%', minHeight: '44px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                    className="stu-btn-warning stu-btn-full"
                     data-testid={`resume-attempt-btn-${att.id}`}
                   >
                     Resume quiz →
@@ -266,8 +264,7 @@ export const StudentAttemptsList: React.FC = () => {
                 ) : (
                   <Link
                     to={`/student/attempts/${att.id}/result`}
-                    className="stu-btn-outline"
-                    style={{ width: '100%', minHeight: '44px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                    className="stu-btn-outline stu-btn-full"
                     data-testid={`view-pending-btn-${att.id}`}
                   >
                     View details →
