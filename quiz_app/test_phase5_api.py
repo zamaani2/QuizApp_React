@@ -851,3 +851,95 @@ class Phase5StudentApiTests(TestCase):
         self.assertEqual(res_api_submit.status_code, 200)
         attempt.refresh_from_db()
         self.assertTrue(attempt.is_submitted)
+
+    def test_unsubmitted_attempt_with_max_attempts_one_shows_in_progress(self):
+        """
+        P0-8: A quiz with max_attempts=1 and an unsubmitted attempt must report
+        status "in_progress", provide in_progress_attempt_id, and compute
+        attempts_count from submitted attempts only (0).
+        After submission, status must change to "completed" and attempts_count to 1.
+        """
+        quiz_single = Quiz.objects.create(
+            title="Single Attempt Test Exam",
+            description="Testing in_progress status with max_attempts=1",
+            instructions="Only one attempt allowed.",
+            subject=self.subject_a,
+            teacher=self.teacher_a,
+            school=self.school_a,
+            academic_year=self.academic_year_a,
+            term=self.term_a,
+            status="published",
+            time_limit=20,
+            total_marks=10,
+            passing_marks=5,
+            max_attempts=1,
+            allow_review=True,
+            show_correct_answers=True,
+            show_results_immediately=True,
+        )
+        quiz_single.classes.add(self.class_a)
+
+        Question.objects.create(
+            quiz=quiz_single,
+            school=self.school_a,
+            question_text="Sample Question",
+            question_type="short_answer",
+            marks=10,
+            order=1,
+        )
+
+        self.client.login(username=self.user_student_a.username, password=self.password)
+
+        # 1. Start the quiz to produce an unsubmitted attempt
+        start_url = reverse("quiz_app:api_student_quiz_start", kwargs={"quiz_id": quiz_single.id})
+        start_res = self.client.post(start_url, data=json.dumps({}), content_type="application/json")
+        self.assertEqual(start_res.status_code, 200)
+        attempt_id = start_res.json()["attempt_id"]
+        attempt = QuizAttempt.objects.get(id=attempt_id)
+        self.assertFalse(attempt.is_submitted)
+
+        # 2. Check student_quizzes_api_view: must be "in_progress", not "completed"
+        quizzes_url = reverse("quiz_app:api_student_quizzes")
+        quizzes_res = self.client.get(quizzes_url)
+        self.assertEqual(quizzes_res.status_code, 200)
+        quizzes_data = quizzes_res.json()["quizzes"]
+        quiz_item = next((q for q in quizzes_data if q["id"] == quiz_single.id), None)
+        self.assertIsNotNone(quiz_item)
+        self.assertEqual(quiz_item["status"], "in_progress")
+        self.assertEqual(quiz_item["in_progress_attempt_id"], attempt.id)
+        self.assertEqual(quiz_item["attempts_count"], 0)
+        self.assertEqual(quiz_item["max_attempts"], 1)
+
+        # 2b. Check student_quiz_detail_api_view: in_progress_attempt_id set, remaining_attempts = 1
+        detail_url = reverse("quiz_app:api_student_quiz_detail", kwargs={"quiz_id": quiz_single.id})
+        detail_res = self.client.get(detail_url)
+        self.assertEqual(detail_res.status_code, 200)
+        detail_data = detail_res.json()
+        self.assertEqual(detail_data["in_progress_attempt_id"], attempt.id)
+        self.assertEqual(detail_data["attempts_count"], 0)
+        self.assertEqual(detail_data["remaining_attempts"], 1)
+
+        # 3. Submit the attempt
+        submit_url = reverse("quiz_app:api_student_quiz_submit", kwargs={"attempt_id": attempt.id})
+        submit_res = self.client.post(submit_url, data=json.dumps({}), content_type="application/json")
+        self.assertEqual(submit_res.status_code, 200)
+        attempt.refresh_from_db()
+        self.assertTrue(attempt.is_submitted)
+
+        # 4. Check student_quizzes_api_view after submit: must now be "completed"
+        quizzes_res_after = self.client.get(quizzes_url)
+        self.assertEqual(quizzes_res_after.status_code, 200)
+        quizzes_data_after = quizzes_res_after.json()["quizzes"]
+        quiz_item_after = next((q for q in quizzes_data_after if q["id"] == quiz_single.id), None)
+        self.assertIsNotNone(quiz_item_after)
+        self.assertEqual(quiz_item_after["status"], "completed")
+        self.assertIsNone(quiz_item_after["in_progress_attempt_id"])
+        self.assertEqual(quiz_item_after["attempts_count"], 1)
+
+        # 4b. Check student_quiz_detail_api_view after submit: remaining_attempts = 0
+        detail_res_after = self.client.get(detail_url)
+        self.assertEqual(detail_res_after.status_code, 200)
+        detail_data_after = detail_res_after.json()
+        self.assertIsNone(detail_data_after["in_progress_attempt_id"])
+        self.assertEqual(detail_data_after["attempts_count"], 1)
+        self.assertEqual(detail_data_after["remaining_attempts"], 0)

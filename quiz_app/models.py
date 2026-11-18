@@ -21,6 +21,7 @@ from django.utils import timezone
 from django.db.models import Sum, Count, Avg
 import json
 from decimal import Decimal, ROUND_HALF_UP
+from .utils.grading import passing_marks_for
 
 
 def generate_unique_id(entity_type=None, length=5):
@@ -2011,10 +2012,8 @@ class Quiz(models.Model):
                         questions.order_by().values_list("marks", flat=True).first() or 0
                     )
                 total += section_marks
-        pct = self.pass_percentage
-        if pct is None:
-            pct = 50.0
-        passing_marks = round((pct / 100.0) * total) if total > 0 else 0
+        pct = self.pass_percentage if self.pass_percentage is not None else 50.0
+        passing_marks = passing_marks_for(total, pct)
         if self.total_marks != total or self.passing_marks != passing_marks:
             self.total_marks = total
             self.passing_marks = passing_marks

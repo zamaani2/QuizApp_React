@@ -7,7 +7,6 @@ from functools import wraps
 from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.shortcuts import get_object_or_404
-from django.contrib.auth.views import redirect_to_login
 
 
 def is_authorized_superadmin(user):
@@ -89,6 +88,7 @@ def require_school(view_func):
     """
     @wraps(view_func)
     def wrapper(request, *args, **kwargs):
+        from django.contrib.auth.views import redirect_to_login
         user = request.user
         if not getattr(user, "is_authenticated", False):
             return redirect_to_login(request.get_full_path())

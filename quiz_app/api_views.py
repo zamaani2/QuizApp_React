@@ -1908,7 +1908,11 @@ def teacher_results_api_view(request):
     results = []
     for a in attempts[:250]:
         curr_cls = a.student.get_current_class() if hasattr(a.student, "get_current_class") else None
-        is_passed = a.score >= a.quiz.passing_marks if a.quiz.passing_marks else True
+        is_passed = (
+            a.is_passed()
+            if callable(getattr(a, "is_passed", None))
+            else (a.score >= a.quiz.passing_marks if a.quiz.passing_marks else True)
+        )
         results.append({
             "id": a.pk,
             "quiz_id": a.quiz.pk,
@@ -2188,7 +2192,7 @@ def student_dashboard_api_view(request):
 
     avail_list = []
     for q in available_quizzes_qs[:10]:
-        q_attempts_count = all_attempts.filter(quiz=q).count()
+        q_attempts_count = all_attempts.filter(quiz=q, is_submitted=True).count()
         sections_summary = [
             {
                 "id": s.pk,
@@ -2380,11 +2384,11 @@ def student_quizzes_api_view(request):
             QuizAttempt.objects.filter(quiz=quiz, student=student, school=school),
             school,
         )
-        attempts_count = attempts.count()
+        completed = list(attempts.filter(is_submitted=True))
+        attempts_count = len(completed)
         can_attempt, attempt_message = quiz.can_student_attempt(student)
         in_prog = attempts.filter(is_submitted=False, is_completed=False).first()
 
-        completed = list(attempts.filter(is_submitted=True))
         visible_completed = [
             attempt for attempt in completed
             if _student_attempt_results_available(attempt)
@@ -2398,10 +2402,10 @@ def student_quizzes_api_view(request):
             default=None,
         )
 
-        if attempts_count >= quiz.max_attempts:
-            item_status = "completed"
-        elif in_prog:
+        if in_prog:
             item_status = "in_progress"
+        elif attempts_count >= quiz.max_attempts:
+            item_status = "completed"
         elif not can_attempt:
             if quiz.available_until and quiz.available_until < now:
                 item_status = "expired"
@@ -2493,8 +2497,8 @@ def student_quiz_detail_api_view(request, quiz_id):
         school,
     )
 
-    attempts_count = attempts.count()
     completed_attempts = list(attempts.filter(is_submitted=True))
+    attempts_count = len(completed_attempts)
     visible_completed = [
         attempt for attempt in completed_attempts
         if _student_attempt_results_available(attempt)
@@ -2556,7 +2560,7 @@ def student_quiz_detail_api_view(request, quiz_id):
         "total_questions": quiz.questions.count(),
         "total_marks": quiz.total_marks,
         "passing_marks": quiz.passing_marks,
-        "pass_percentage": round((quiz.passing_marks / quiz.total_marks * 100), 1) if quiz.total_marks else 0,
+        "pass_percentage": quiz.pass_percentage if getattr(quiz, "pass_percentage", None) is not None else (round((quiz.passing_marks / quiz.total_marks * 100), 1) if quiz.total_marks else 0),
         "max_attempts": quiz.max_attempts,
         "attempts_count": attempts_count,
         "remaining_attempts": remaining_attempts,
@@ -3806,7 +3810,7 @@ def student_quiz_result_api_view(request, attempt_id):
         "school_info": _serialize_result_school_info(school),
         "passing_marks": quiz.passing_marks,
         "max_attempts": attempt.quiz.max_attempts,
-        "remaining_attempts": max(0, attempt.quiz.max_attempts - QuizAttempt.objects.filter(student=student, quiz=attempt.quiz, school=school).count()),
+        "remaining_attempts": max(0, attempt.quiz.max_attempts - QuizAttempt.objects.filter(student=student, quiz=attempt.quiz, school=school, is_submitted=True).count()),
         "can_attempt": attempt.quiz.can_student_attempt(student)[0],
         "is_passed": attempt.is_passed() if callable(getattr(attempt, "is_passed", None)) else False,
         "has_pending_marking": bool(pending_marking_question_ids),

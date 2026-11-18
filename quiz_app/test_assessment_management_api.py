@@ -612,7 +612,7 @@ class AssessmentManagementApiTests(TestCase):
         )
         self.assertEqual(edited.status_code, 200, edited.content)
         self.quiz.refresh_from_db()
-        self.assertEqual((self.quiz.total_marks, self.quiz.passing_marks), (12, 4))
+        self.assertEqual((self.quiz.total_marks, self.quiz.passing_marks), (12, 5))
 
         removed = self.client.delete(
             reverse(

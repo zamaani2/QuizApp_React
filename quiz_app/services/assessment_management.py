@@ -31,6 +31,7 @@ from ..models import (
     Term,
 )
 from ..question_types import requires_manual_grading
+from ..utils.grading import passing_marks_for
 
 MAX_IMPORT_FILE_SIZE = 5 * 1024 * 1024
 MAX_IMPORT_ROWS = 5000
@@ -251,7 +252,7 @@ def save_quiz(user, school, data, quiz=None):
             if not (0.0 <= pct <= 100.0):
                 raise ValidationError({"pass_percentage": ["Pass percentage must be between 0 and 100."]})
             quiz.pass_percentage = pct
-            quiz.passing_marks = round((pct / 100.0) * quiz.total_marks) if quiz.total_marks else 0
+            quiz.passing_marks = passing_marks_for(quiz.total_marks, pct)
         except (ValueError, TypeError):
             raise ValidationError({"pass_percentage": ["Enter a valid pass percentage."]})
     elif "passing_marks" in data:

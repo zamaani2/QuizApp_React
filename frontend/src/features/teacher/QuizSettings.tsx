@@ -21,6 +21,15 @@ function toLocalDateTimeString(iso?: string | null): string {
   return local.toISOString().slice(0, 16);
 }
 
+export function calculatePassingMarks(totalMarks: number, passPercentage: number): number {
+  if (totalMarks <= 0 || passPercentage <= 0) return 0;
+  if (passPercentage >= 100) return totalMarks;
+  return Math.min(
+    totalMarks,
+    Math.max(0, Math.ceil(Math.round(((passPercentage * totalMarks) / 100) * 1e9) / 1e9))
+  );
+}
+
 export const QuizSettings: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const quizId = id ? Number(id) : null;
@@ -358,7 +367,7 @@ export const QuizSettings: React.FC = () => {
   const subjectName =
     options?.subjects.find((s) => String(s.id) === subjectId)?.name || initialQuiz.subject_name || 'Subject';
   const totalMarks = initialQuiz.total_marks ?? 0;
-  const calculatedPassingMarks = Math.round((passPercentage / 100) * totalMarks);
+  const calculatedPassingMarks = calculatePassingMarks(totalMarks, passPercentage);
 
   return (
     <div className="assessment-page core-container core-space--padding-y-4 core-space--padding-bottom-6" data-testid="teacher-quiz-settings">
