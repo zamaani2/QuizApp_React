@@ -1,7 +1,7 @@
 import json
 
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
+from django.db import transaction, IntegrityError
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_http_methods
@@ -86,6 +86,8 @@ def _handle(action):
         return action()
     except AssessmentConflict as error:
         return _error(error.code, error.message, 409, error.fields)
+    except IntegrityError as error:
+        return _error("CONFLICT", "A database conflict occurred.", 409)
     except ValidationError as error:
         return _validation_error(error)
     except Http404:

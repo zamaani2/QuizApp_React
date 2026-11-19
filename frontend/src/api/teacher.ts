@@ -330,7 +330,7 @@ export async function updateQuizResponseGrade(
   responseId: number,
   marksAwarded: number,
   gradingNotes: string
-): Promise<{success: boolean; message: string}> {
+): Promise<{ success: boolean; message: string; marks_awarded?: number; all_graded?: boolean }> {
   return apiClient(`/api/v1/teacher/responses/${responseId}/grade/`, {
     method: 'POST',
     body: { marks_awarded: marksAwarded, grading_notes: gradingNotes },
@@ -340,7 +340,7 @@ export async function updateQuizResponseGrade(
 export async function bulkGradeAttempt(
   attemptId: number,
   grades: Array<{ response_id: number; marks_awarded: number; grading_notes?: string }>
-): Promise<{success: boolean; message: string; graded_count: number}> {
+): Promise<{ success: boolean; message: string; graded_count: number; errors?: string[]; all_graded?: boolean }> {
   return apiClient(`/api/v1/teacher/grading/${attemptId}/bulk/`, {
     method: 'POST',
     body: { grades },

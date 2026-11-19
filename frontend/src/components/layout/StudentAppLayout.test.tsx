@@ -161,4 +161,42 @@ describe('StudentAppLayout Component', () => {
       'Account',
     ]);
   });
+
+  it('clears quiz drafts from localStorage when signing out', () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        store.set(key, value);
+      },
+      removeItem: (key: string) => {
+        store.delete(key);
+      },
+      clear: () => {
+        store.clear();
+      },
+      key: (index: number) => Array.from(store.keys())[index] ?? null,
+      get length() {
+        return store.size;
+      },
+    });
+
+    localStorage.setItem('quiz_draft_501', JSON.stringify({ answers: {} }));
+    localStorage.setItem('quiz_flags_501', JSON.stringify([101]));
+
+    render(
+      <MemoryRouter initialEntries={['/student/dashboard']}>
+        <StudentAppLayout>
+          <div>Dashboard Content</div>
+        </StudentAppLayout>
+      </MemoryRouter>
+    );
+
+    const signOutBtn = screen.getAllByRole('button', { name: 'Sign out' })[0];
+    fireEvent.click(signOutBtn);
+
+    expect(localStorage.getItem('quiz_draft_501')).toBeNull();
+    expect(localStorage.getItem('quiz_flags_501')).toBeNull();
+    vi.unstubAllGlobals();
+  });
 });

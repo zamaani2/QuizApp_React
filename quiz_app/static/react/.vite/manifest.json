@@ -11,7 +11,7 @@
     "file": "assets/ConfirmDialog.js",
     "name": "ConfirmDialog",
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "_Modal.js",
       "index.html"
     ]
@@ -20,7 +20,7 @@
     "file": "assets/DataTable.js",
     "name": "DataTable",
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "index.html"
     ]
   },
@@ -28,7 +28,7 @@
     "file": "assets/Modal.js",
     "name": "Modal",
     "imports": [
-      "_me.js"
+      "_quizDraft.js"
     ]
   },
   "_SideDrawer.css": {
@@ -39,7 +39,7 @@
     "file": "assets/SideDrawer.js",
     "name": "SideDrawer",
     "imports": [
-      "_me.js"
+      "_quizDraft.js"
     ],
     "css": [
       "assets/SideDrawer.css"
@@ -49,21 +49,21 @@
     "file": "assets/academic.js",
     "name": "academic",
     "imports": [
-      "_me.js"
+      "_quizDraft.js"
     ]
   },
   "_admin.js": {
     "file": "assets/admin.js",
     "name": "admin",
     "imports": [
-      "_me.js"
+      "_quizDraft.js"
     ]
   },
   "_allocations.js": {
     "file": "assets/allocations.js",
     "name": "allocations",
     "imports": [
-      "_me.js"
+      "_quizDraft.js"
     ]
   },
   "_index2.css": {
@@ -74,15 +74,15 @@
     "file": "assets/index2.js",
     "name": "index",
     "imports": [
-      "_me.js"
+      "_quizDraft.js"
     ],
     "css": [
       "assets/index2.css"
     ]
   },
-  "_me.js": {
-    "file": "assets/me.js",
-    "name": "me"
+  "_quizDraft.js": {
+    "file": "assets/quizDraft.js",
+    "name": "quizDraft"
   },
   "_schoolManagement.css": {
     "file": "assets/schoolManagement.css",
@@ -92,7 +92,7 @@
     "file": "assets/student.js",
     "name": "student",
     "imports": [
-      "_me.js"
+      "_quizDraft.js"
     ]
   },
   "_studentDate.js": {
@@ -103,7 +103,7 @@
     "file": "assets/teacher.js",
     "name": "teacher",
     "imports": [
-      "_me.js"
+      "_quizDraft.js"
     ]
   },
   "auth-core.html": {
@@ -112,7 +112,7 @@
     "src": "auth-core.html",
     "isEntry": true,
     "imports": [
-      "_me.js"
+      "_quizDraft.js"
     ],
     "css": [
       "assets/auth-core.css"
@@ -124,7 +124,7 @@
     "src": "index.html",
     "isEntry": true,
     "imports": [
-      "_me.js"
+      "_quizDraft.js"
     ],
     "dynamicImports": [
       "src/features/superadmin/SchoolList.tsx",
@@ -182,7 +182,7 @@
     "src": "src/features/QuizResultPrint.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "index.html",
       "_teacher.js",
       "_student.js",
@@ -198,7 +198,7 @@
     "src": "src/features/account/AccountSettings.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "index.html"
     ]
   },
@@ -208,7 +208,7 @@
     "src": "src/features/admin/AcademicYearsManager.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "index.html",
       "_academic.js",
       "_DataTable.js",
@@ -225,7 +225,7 @@
     "src": "src/features/admin/AdminDashboard.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "index.html",
       "_admin.js"
     ],
@@ -239,7 +239,7 @@
     "src": "src/features/admin/ClassDetailView.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "index.html",
       "_academic.js",
       "_DataTable.js"
@@ -251,7 +251,7 @@
     "src": "src/features/admin/ClassesManager.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "index.html",
       "_academic.js",
       "_DataTable.js",
@@ -269,7 +269,7 @@
     "src": "src/features/admin/SchoolSettingsView.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "index.html",
       "_academic.js"
     ]
@@ -280,7 +280,7 @@
     "src": "src/features/admin/StructureManager.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "index.html",
       "_academic.js",
       "_ConfirmDialog.js",
@@ -297,7 +297,7 @@
     "src": "src/features/admin/StudentEnrollmentsManager.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "index.html",
       "_allocations.js",
       "_DataTable.js",
@@ -315,7 +315,7 @@
     "src": "src/features/admin/StudentList.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "index.html",
       "_admin.js",
       "_academic.js",
@@ -333,7 +333,7 @@
     "src": "src/features/admin/SubjectsManager.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "index.html",
       "_academic.js",
       "_DataTable.js",
@@ -350,7 +350,7 @@
     "src": "src/features/admin/TeacherAssignmentsManager.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "index.html",
       "_allocations.js",
       "_DataTable.js",
@@ -365,7 +365,7 @@
     "src": "src/features/admin/TeacherList.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "index.html",
       "_admin.js",
       "_academic.js",
@@ -383,7 +383,7 @@
     "src": "src/features/admin/TermsManager.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "index.html",
       "_academic.js",
       "_DataTable.js",
@@ -400,7 +400,7 @@
     "src": "src/features/admin/UserList.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "index.html",
       "_Modal.js",
       "_ConfirmDialog.js",
@@ -417,7 +417,7 @@
     "src": "src/features/student/StudentAttemptsList.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "index.html",
       "_student.js",
       "_studentDate.js"
@@ -429,7 +429,7 @@
     "src": "src/features/student/StudentDashboard.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "index.html",
       "_student.js",
       "_studentDate.js"
@@ -441,7 +441,7 @@
     "src": "src/features/student/StudentProfileView.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "index.html",
       "_student.js"
     ]
@@ -452,7 +452,7 @@
     "src": "src/features/student/StudentQuizDetail.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "index.html",
       "_student.js",
       "_Modal.js"
@@ -464,7 +464,7 @@
     "src": "src/features/student/StudentQuizList.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "index.html",
       "_student.js",
       "_studentDate.js"
@@ -476,7 +476,7 @@
     "src": "src/features/student/StudentQuizResult.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "index.html",
       "_student.js",
       "_index2.js",
@@ -489,7 +489,7 @@
     "src": "src/features/student/StudentQuizTake.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "index.html",
       "_student.js",
       "_Modal.js",
@@ -502,7 +502,7 @@
     "src": "src/features/superadmin/AdminDetail.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "_admin.js",
       "index.html"
     ]
@@ -513,7 +513,7 @@
     "src": "src/features/superadmin/AdminForm.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "_admin.js",
       "index.html"
     ]
@@ -524,7 +524,7 @@
     "src": "src/features/superadmin/AdminList.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "_admin.js",
       "_DataTable.js",
       "index.html"
@@ -536,7 +536,7 @@
     "src": "src/features/superadmin/SchoolDetail.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "_admin.js",
       "index.html"
     ],
@@ -550,7 +550,7 @@
     "src": "src/features/superadmin/SchoolForm.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "_admin.js",
       "index.html"
     ],
@@ -564,7 +564,7 @@
     "src": "src/features/superadmin/SchoolList.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "_admin.js",
       "_DataTable.js",
       "index.html"
@@ -576,7 +576,7 @@
     "src": "src/features/superadmin/SuperadminDashboard.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "_admin.js",
       "index.html"
     ],
@@ -590,7 +590,7 @@
     "src": "src/features/teacher/GradingAttempt.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "_teacher.js",
       "index.html"
     ]
@@ -601,7 +601,7 @@
     "src": "src/features/teacher/GradingQueue.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "_teacher.js",
       "_DataTable.js",
       "index.html"
@@ -613,7 +613,7 @@
     "src": "src/features/teacher/QuestionEditor.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "_teacher.js",
       "index.html",
       "_index2.js"
@@ -628,7 +628,7 @@
     "src": "src/features/teacher/QuestionImport.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "_teacher.js",
       "index.html"
     ],
@@ -642,7 +642,7 @@
     "src": "src/features/teacher/QuizAssignments.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "_teacher.js",
       "index.html",
       "_ConfirmDialog.js",
@@ -658,7 +658,7 @@
     "src": "src/features/teacher/QuizDetail.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "_teacher.js",
       "index.html",
       "_ConfirmDialog.js",
@@ -671,7 +671,7 @@
     "src": "src/features/teacher/QuizEditor.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "_teacher.js",
       "index.html",
       "_Modal.js"
@@ -683,7 +683,7 @@
     "src": "src/features/teacher/QuizList.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "_teacher.js",
       "index.html",
       "_ConfirmDialog.js",
@@ -696,7 +696,7 @@
     "src": "src/features/teacher/QuizQuestionsPage.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "_teacher.js",
       "_index2.js",
       "index.html",
@@ -713,7 +713,7 @@
     "src": "src/features/teacher/QuizResultDetail.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "_teacher.js",
       "index.html",
       "_index2.js"
@@ -725,7 +725,7 @@
     "src": "src/features/teacher/QuizResultsList.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "_teacher.js",
       "_DataTable.js",
       "index.html"
@@ -737,7 +737,7 @@
     "src": "src/features/teacher/TeacherDashboard.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "index.html",
       "_teacher.js"
     ]
@@ -748,7 +748,7 @@
     "src": "src/features/teacher/TeacherProfileView.tsx",
     "isDynamicEntry": true,
     "imports": [
-      "_me.js",
+      "_quizDraft.js",
       "index.html"
     ]
   }

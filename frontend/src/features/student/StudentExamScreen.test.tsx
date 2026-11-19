@@ -424,6 +424,161 @@ describe('S-2: Exam Screen Specification', () => {
     });
   });
 
+  describe('Session Auth Required, Time Expiry, and Choose-N Review', () => {
+    it('shows a persistent banner on 401 session expiry with a Retry button', async () => {
+      global.fetch = vi.fn().mockImplementation((url: string) => {
+        if (url.includes('/save/')) {
+          return Promise.resolve({
+            ok: false,
+            status: 401,
+            statusText: 'Unauthorized',
+            json: async () => ({
+              code: 'UNAUTHORIZED',
+              message: 'Authentication credentials were not provided.',
+            }),
+          });
+        }
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => buildTakeData(),
+        });
+      });
+
+      render(
+        <MemoryRouter initialEntries={['/student/take/501']}>
+          <Routes>
+            <Route path="/student/take/:attemptId" element={<StudentQuizTake />} />
+          </Routes>
+        </MemoryRouter>
+      );
+
+      await screen.findByText('West African Geography Examination');
+
+      const accraRadio = screen.getByRole('radio', { name: 'Accra' });
+      await act(async () => {
+        fireEvent.click(accraRadio);
+      });
+
+      const banner = await screen.findByTestId('auth-required-banner');
+      expect(banner).toBeInTheDocument();
+      expect(banner).toHaveTextContent(
+        'Your session expired. Open a new tab, sign in, then return here; your answers are saved on this device.'
+      );
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    });
+
+    it('clears quiz draft from localStorage when save encounters TIME_EXPIRED', async () => {
+      localStorage.setItem('quiz_draft_501', JSON.stringify({ saved_at: Date.now() }));
+      localStorage.setItem('quiz_flags_501', JSON.stringify([101]));
+
+      global.fetch = vi.fn().mockImplementation((url: string) => {
+        if (url.includes('/save/')) {
+          return Promise.resolve({
+            ok: false,
+            status: 400,
+            json: async () => ({
+              code: 'TIME_EXPIRED',
+              message: 'Time limit expired.',
+            }),
+          });
+        }
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => buildTakeData(),
+        });
+      });
+
+      render(
+        <MemoryRouter initialEntries={['/student/take/501']}>
+          <Routes>
+            <Route path="/student/take/:attemptId" element={<StudentQuizTake />} />
+            <Route path="/student/attempts/:attemptId/result" element={<div>Result Screen</div>} />
+          </Routes>
+        </MemoryRouter>
+      );
+
+      await screen.findByText('West African Geography Examination');
+
+      const accraRadio = screen.getByRole('radio', { name: 'Accra' });
+      await act(async () => {
+        fireEvent.click(accraRadio);
+      });
+
+      await screen.findByText('Result Screen');
+      expect(localStorage.getItem('quiz_draft_501')).toBeNull();
+      expect(localStorage.getItem('quiz_flags_501')).toBeNull();
+    });
+
+    it('counts required answers (sum of choose_n) correctly in the submit modal and avoids false warnings', async () => {
+      const q1 = { ...sampleQuestions[0], id: 201, section_id: 1 };
+      const q2 = { ...sampleQuestions[1], id: 202, section_id: 1 };
+      const q3 = { ...sampleQuestions[0], id: 203, section_id: 1, question_text: 'Q3 in section 1' };
+      const q4 = { ...sampleQuestions[0], id: 204, section_id: 2, question_text: 'Q4 in section 2' };
+      const q5 = { ...sampleQuestions[1], id: 205, section_id: 2, question_text: 'Q5 in section 2' };
+
+      const chooseNData = buildTakeData({
+        total_questions: 5,
+        questions: [q1, q2, q3, q4, q5],
+        existing_responses: {
+          '201': { selected_choice_id: 1, selected_choice_ids: [1], text_answer: '', answer_data: {} },
+          '202': { selected_choice_id: 2, selected_choice_ids: [2], text_answer: '', answer_data: {} },
+          '204': { selected_choice_id: 1, selected_choice_ids: [1], text_answer: '', answer_data: {} },
+          '205': { selected_choice_id: 2, selected_choice_ids: [2], text_answer: '', answer_data: {} },
+        },
+        sections: [
+          {
+            id: 1,
+            title: 'Section A: Choose 2',
+            instructions: '',
+            order: 1,
+            time_limit_minutes: null,
+            choose_n: 2,
+            questions: [q1, q2, q3],
+            groups: [],
+          },
+          {
+            id: 2,
+            title: 'Section B: All required',
+            instructions: '',
+            order: 2,
+            time_limit_minutes: null,
+            choose_n: null,
+            questions: [q4, q5],
+            groups: [],
+          },
+        ],
+      });
+
+      await renderExam(chooseNData);
+
+      // Section 1 has 3 questions: navigate to Q3
+      fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+
+      // Move to Section 2
+      fireEvent.click(screen.getByRole('button', { name: 'Next section →' }));
+
+      // Section 2 has 2 questions: navigate to Q5
+      fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+
+      // Review and submit modal
+      const reviewSubmitBtn = screen.getByRole('button', { name: 'Review and submit' });
+      fireEvent.click(reviewSubmitBtn);
+
+      const summary = screen.getByTestId('review-summary');
+      expect(summary).toBeInTheDocument();
+      // Total required: 2 (from section 1 choose_n) + 2 (from section 2) = 4
+      expect(summary).toHaveTextContent('4Total');
+      expect(summary).toHaveTextContent('4Answered');
+      expect(summary).toHaveTextContent('0Not Answered');
+
+      // No warning for unanswered questions
+      expect(screen.queryByText(/unanswered question/i)).not.toBeInTheDocument();
+    });
+  });
+
   describe('Accessibility & Reduced Motion', () => {
     it('announces visually hidden polite messages at 10, 5, and 1 minute milestones', async () => {
       vi.useFakeTimers();

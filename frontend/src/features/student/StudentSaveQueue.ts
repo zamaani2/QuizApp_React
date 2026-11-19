@@ -13,6 +13,7 @@ export class StudentSaveQueue {
   private readonly inFlight = new Map<number, Promise<void>>();
   private readonly retryTimers = new Map<number, ReturnType<typeof setTimeout>>();
   private readonly retryCounts = new Map<number, number>();
+  private readonly authRequired = new Set<number>();
   private destroyed = false;
 
   constructor(
@@ -23,7 +24,9 @@ export class StudentSaveQueue {
       result: SaveResponseResult
     ) => void,
     private readonly onRejected: (entry: PendingStudentSave, error: ApiError) => void,
-    private readonly isOnline: () => boolean
+    private readonly isOnline: () => boolean,
+    private readonly onAuthRequired?: (error: ApiError, entry: PendingStudentSave) => void,
+    private readonly onTerminal?: (error: ApiError, entry: PendingStudentSave) => void
   ) {}
 
   snapshot(): PendingStudentSave[] {
@@ -43,6 +46,7 @@ export class StudentSaveQueue {
 
   enqueue(entry: PendingStudentSave): void {
     if (this.destroyed) return;
+    this.authRequired.delete(entry.question_id);
     this.pending.set(entry.question_id, entry);
     this.emit();
     this.start(entry.question_id);
@@ -57,6 +61,7 @@ export class StudentSaveQueue {
 
   retryPending(): void {
     if (this.destroyed || !this.isOnline()) return;
+    this.authRequired.clear();
     for (const questionId of this.pending.keys()) {
       this.clearRetryTimer(questionId);
       this.start(questionId);
@@ -67,6 +72,7 @@ export class StudentSaveQueue {
     this.destroyed = true;
     for (const timer of this.retryTimers.values()) clearTimeout(timer);
     this.retryTimers.clear();
+    this.authRequired.clear();
   }
 
   private start(questionId: number): void {
@@ -75,12 +81,17 @@ export class StudentSaveQueue {
       || !this.isOnline()
       || this.inFlight.has(questionId)
       || !this.pending.has(questionId)
+      || this.authRequired.has(questionId)
     ) return;
 
     const worker = this.drain(questionId).finally(() => {
       this.inFlight.delete(questionId);
       this.emit();
-      if (this.pending.has(questionId) && !this.retryTimers.has(questionId)) {
+      if (
+        this.pending.has(questionId)
+        && !this.retryTimers.has(questionId)
+        && !this.authRequired.has(questionId)
+      ) {
         this.start(questionId);
       }
     });
@@ -97,6 +108,7 @@ export class StudentSaveQueue {
         const result = await this.send(entry);
         if (this.destroyed) return;
         this.retryCounts.delete(questionId);
+        this.authRequired.delete(questionId);
         this.onSaved(entry, result);
         if (this.pending.get(questionId) === entry) {
           this.pending.delete(questionId);
@@ -104,19 +116,72 @@ export class StudentSaveQueue {
       } catch (error) {
         if (this.destroyed) return;
         const latest = this.pending.get(questionId);
+
+        // Terminal condition: quiz already submitted
         if (
-          error instanceof ApiError
-          && NON_RETRYABLE_CODES.has(error.code)
-          && latest === entry
+          error instanceof ApiError &&
+          (error.code === 'QUIZ_ALREADY_SUBMITTED' ||
+            error.code === 'ALREADY_SUBMITTED' ||
+            /quiz already submitted/i.test(error.message))
         ) {
           this.pending.delete(questionId);
           this.retryCounts.delete(questionId);
+          this.clearRetryTimer(questionId);
+          this.authRequired.delete(questionId);
+          this.onTerminal?.(error, entry);
+          return;
+        }
+
+        // Auth required condition: 401 or 403
+        if (
+          error instanceof ApiError &&
+          (error.status === 401 ||
+            error.status === 403 ||
+            error.code === 'UNAUTHORIZED' ||
+            error.code === 'FORBIDDEN')
+        ) {
+          this.clearRetryTimer(questionId);
+          this.authRequired.add(questionId);
+          this.onAuthRequired?.(error, entry);
+          return;
+        }
+
+        // Existing non-retryable rule codes
+        if (
+          error instanceof ApiError &&
+          NON_RETRYABLE_CODES.has(error.code) &&
+          latest === entry
+        ) {
+          this.pending.delete(questionId);
+          this.retryCounts.delete(questionId);
+          this.clearRetryTimer(questionId);
           this.onRejected(entry, error);
           continue;
         }
 
         if (latest !== entry) continue;
-        this.scheduleRetry(questionId);
+
+        const isRetryable =
+          !(error instanceof ApiError) ||
+          error.code === 'TIMEOUT' ||
+          error.status === 0 ||
+          (error.status >= 500 && error.status <= 599);
+
+        if (isRetryable) {
+          this.scheduleRetry(questionId);
+          return;
+        }
+
+        // Other non-retryable errors
+        this.pending.delete(questionId);
+        this.retryCounts.delete(questionId);
+        this.clearRetryTimer(questionId);
+        this.onRejected(
+          entry,
+          error instanceof ApiError
+            ? error
+            : new ApiError(400, { message: String(error) })
+        );
         return;
       }
       this.emit();

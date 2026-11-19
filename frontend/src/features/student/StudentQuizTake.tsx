@@ -14,6 +14,7 @@ import { Modal } from '../../components/common/Modal';
 import { getQuestionType, isQuestionAnswered } from '../../question-types';
 import { ApiError } from '../../types';
 import { StudentSaveQueue } from './StudentSaveQueue';
+import { removeQuizDraft } from '../../utils/quizDraft';
 import './student.css';
 
 interface StoredStudentDraft {
@@ -57,6 +58,9 @@ export const StudentQuizTake: React.FC = () => {
   const [saveStatus, setSaveStatus] = useState<'saving' | 'saved' | 'offline' | 'error'>('saved');
   const [saveErrorMessage, setSaveErrorMessage] = useState<string | null>(null);
   const [pendingAnswerCount, setPendingAnswerCount] = useState(0);
+  const [authRequired, setAuthRequired] = useState(false);
+  const authRequiredRef = useRef(false);
+  authRequiredRef.current = authRequired;
   const [isOnline, setIsOnline] = useState(
     () => typeof navigator === 'undefined' || navigator.onLine
   );
@@ -99,6 +103,7 @@ export const StudentQuizTake: React.FC = () => {
 
   // Refs keep timer and save callbacks independent of render timing.
   const isSubmittingRef = useRef<boolean>(false);
+  const isSubmittedRef = useRef<boolean>(false);
   const sectionSubmittingRef = useRef<boolean>(false);
   const responseRef = useRef<Record<string, StudentQuestionResponse>>({});
   const syncedResponsesRef = useRef<Record<string, StudentQuestionResponse>>({});
@@ -129,7 +134,7 @@ export const StudentQuizTake: React.FC = () => {
   });
 
   const persistLocalDraft = useCallback((pending = saveQueueRef.current?.snapshot() ?? []) => {
-    if (!attemptId) return;
+    if (!attemptId || isSubmittedRef.current) return;
     try {
       localStorage.setItem(
         `quiz_draft_${attemptId}`,
@@ -234,6 +239,8 @@ export const StudentQuizTake: React.FC = () => {
       const res = await studentApi.getStudentQuizTake(Number(attemptId));
       const responseReceivedAt = Date.now();
       if (res.is_submitted) {
+        isSubmittedRef.current = true;
+        removeQuizDraft(attemptId);
         navigate(`/student/attempts/${attemptId}/result`, { replace: true });
         return;
       }
@@ -404,6 +411,8 @@ export const StudentQuizTake: React.FC = () => {
           });
           applyServerTiming(result, requestStartedAt, Date.now(), entry.section_id);
           if (result.submitted) {
+            isSubmittedRef.current = true;
+            removeQuizDraft(attemptId);
             setTimeExpiredModal(true);
             navigate(`/student/attempts/${attemptId}/result`, { replace: true });
           }
@@ -411,6 +420,8 @@ export const StudentQuizTake: React.FC = () => {
         } catch (err) {
           clockRefreshRef.current();
           if (err instanceof ApiError && err.code === 'TIME_EXPIRED') {
+            isSubmittedRef.current = true;
+            removeQuizDraft(attemptId);
             setTimeExpiredModal(true);
             navigate(`/student/attempts/${attemptId}/result`, { replace: true });
             return { success: true, submitted: true };
@@ -427,11 +438,13 @@ export const StudentQuizTake: React.FC = () => {
         if (!onlineRef.current) setSaveStatus('offline');
         else if (savingCount > 0 || unanswered.size > 0) setSaveStatus('saving');
         else setSaveStatus(
-          queueFailureRef.current || localStorageErrorRef.current ? 'error' : 'saved'
+          queueFailureRef.current || localStorageErrorRef.current || authRequiredRef.current ? 'error' : 'saved'
         );
         persistDraftRef.current(pending);
       },
       (entry, result) => {
+        authRequiredRef.current = false;
+        setAuthRequired(false);
         if (result.stale && result.stored_response) {
           const newer = saveQueueRef.current?.snapshot().some(
             (pending) => pending.question_id === entry.question_id
@@ -473,7 +486,20 @@ export const StudentQuizTake: React.FC = () => {
         setSaveErrorMessage(rejectionMessage);
         persistDraftRef.current();
       },
-      () => onlineRef.current
+      () => onlineRef.current,
+      () => {
+        authRequiredRef.current = true;
+        setAuthRequired(true);
+        setSaveStatus('error');
+        setSaveErrorMessage(
+          'Your session expired. Open a new tab, sign in, then return here; your answers are saved on this device.'
+        );
+      },
+      () => {
+        isSubmittedRef.current = true;
+        removeQuizDraft(attemptId);
+        navigate(`/student/attempts/${attemptId}/result`, { replace: true });
+      }
     );
     saveQueueRef.current = queue;
     return () => {
@@ -572,6 +598,17 @@ export const StudentQuizTake: React.FC = () => {
     return saveQueueRef.current?.flush() ?? true;
   }, [flushDebouncedAnswers]);
 
+  const handleAuthRetry = useCallback(async () => {
+    authRequiredRef.current = false;
+    setAuthRequired(false);
+    setSaveErrorMessage(null);
+    saveQueueRef.current?.retryPending();
+    const flushed = await flushPendingAnswers();
+    if (!flushed && !onlineRef.current) {
+      setSaveErrorMessage('You are offline. Keep this page open to sync answers once connected.');
+    }
+  }, [flushPendingAnswers]);
+
   const retryPendingAnswers = useCallback(async () => {
     if (!onlineRef.current) {
       const answerNoun = pendingAnswerCount === 1 ? 'answer is' : 'answers are';
@@ -618,13 +655,8 @@ export const StudentQuizTake: React.FC = () => {
       if (!result.success) throw new Error(result.message || 'Submission failed. Please try again.');
       if (autoSubmitRetryTimerRef.current) window.clearTimeout(autoSubmitRetryTimerRef.current);
       if (timeUpSubmitTimerRef.current) window.clearTimeout(timeUpSubmitTimerRef.current);
-      try {
-        localStorage.removeItem(`quiz_draft_${attemptId}`);
-        localStorage.removeItem(`quiz_flags_${attemptId}`);
-      } catch {
-        queueFailureRef.current = true;
-        setSaveErrorMessage('The quiz was submitted, but the local answer copy could not be cleared.');
-      }
+      isSubmittedRef.current = true;
+      removeQuizDraft(attemptId);
       navigate(`/student/attempts/${attemptId}/result`, { replace: true });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Submission failed.';
@@ -948,7 +980,29 @@ export const StudentQuizTake: React.FC = () => {
     : -1;
   const nextSection = currentSectionIndex >= 0 ? sections[currentSectionIndex + 1] : undefined;
 
-  const progressPercent = data.total_questions > 0 ? (answeredCount / data.total_questions) * 100 : 0;
+  const requiredQuestionsCount = sections.length > 0
+    ? sections.reduce((sum, section) => {
+        const chooseN = section.choose_n;
+        const isChooseN = typeof chooseN === 'number';
+        return sum + (isChooseN ? chooseN : section.questions.length);
+      }, 0)
+    : data.total_questions;
+
+  const effectiveAnsweredCount = sections.length > 0
+    ? sections.reduce((sum, section) => {
+        const chooseN = section.choose_n;
+        const isChooseN = typeof chooseN === 'number';
+        const count = section.questions.filter((question) => {
+          const answer = responses[String(question.id)];
+          return answer ? isQuestionAnswered(question.question_type, answer) : false;
+        }).length;
+        return sum + (isChooseN ? Math.min(count, chooseN) : count);
+      }, 0)
+    : answeredCount;
+
+  const effectiveUnansweredCount = Math.max(0, requiredQuestionsCount - effectiveAnsweredCount);
+
+  const progressPercent = requiredQuestionsCount > 0 ? (effectiveAnsweredCount / requiredQuestionsCount) * 100 : 0;
 
   return (
     <div className="stu-exam-shell" data-testid="student-quiz-take">
@@ -1094,6 +1148,20 @@ export const StudentQuizTake: React.FC = () => {
 
       {/* Main Examination Area */}
       <main className="stu-exam-body" id="quiz-question-container">
+        {authRequired && (
+          <div data-testid="auth-required-banner">
+            <Alert variant="warning" dismissible={false}>
+              <div className="core-display-flex core-layout--align-center core-layout--justify-between core-layout--gap-2">
+                <span>
+                  Your session expired. Open a new tab, sign in, then return here; your answers are saved on this device.
+                </span>
+                <Button variant="outline-secondary" size="sm" onClick={() => void handleAuthRetry()}>
+                  Retry
+                </Button>
+              </div>
+            </Alert>
+          </div>
+        )}
         {!isOnline && (
           <Alert variant="warning" dismissible={false}>
             <div className="core-display-flex core-layout--align-center core-layout--justify-between core-layout--gap-2">
@@ -1488,15 +1556,15 @@ export const StudentQuizTake: React.FC = () => {
           {/* Summary counts */}
           <div className="stu-exam-review-summary" data-testid="review-summary">
             <div className="stu-exam-review-stat">
-              <span className="stu-exam-review-stat__value">{data.total_questions}</span>
+              <span className="stu-exam-review-stat__value">{requiredQuestionsCount}</span>
               <span className="stu-exam-review-stat__label">Total</span>
             </div>
             <div className="stu-exam-review-stat stu-exam-review-stat--answered">
-              <span className="stu-exam-review-stat__value">{answeredCount}</span>
+              <span className="stu-exam-review-stat__value">{effectiveAnsweredCount}</span>
               <span className="stu-exam-review-stat__label">Answered</span>
             </div>
             <div className="stu-exam-review-stat stu-exam-review-stat--unanswered">
-              <span className="stu-exam-review-stat__value">{data.total_questions - answeredCount}</span>
+              <span className="stu-exam-review-stat__value">{effectiveUnansweredCount}</span>
               <span className="stu-exam-review-stat__label">Not Answered</span>
             </div>
             <div className="stu-exam-review-stat stu-exam-review-stat--flagged">
@@ -1505,10 +1573,10 @@ export const StudentQuizTake: React.FC = () => {
             </div>
           </div>
 
-          {data.total_questions - answeredCount > 0 && (
+          {effectiveUnansweredCount > 0 && (
             <div className="core-alert core-alert--warning core-type--small core-space--margin-bottom-3" role="alert">
               <AppIcon name="triangleAlert" className="core-space--margin-end-1" />
-              You have {data.total_questions - answeredCount} unanswered question{data.total_questions - answeredCount === 1 ? '' : 's'}. Unanswered questions will receive 0 marks.
+              You have {effectiveUnansweredCount} unanswered question{effectiveUnansweredCount === 1 ? '' : 's'}. Unanswered questions will receive 0 marks.
             </div>
           )}
 

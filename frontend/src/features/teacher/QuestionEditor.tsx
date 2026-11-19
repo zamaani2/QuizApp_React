@@ -120,6 +120,12 @@ function readBlankGroups(config: QuestionConfig, legacyAnswer: string): string[]
     .filter((group) => group.length > 0);
 }
 
+function parseBlankDrafts(drafts: string[], count: number): string[][] {
+  return Array.from({ length: count }, (_, index) =>
+    (drafts[index] ?? '').split('|').map((answer) => answer.trim()).filter(Boolean)
+  );
+}
+
 function moveItem<T>(items: T[], index: number, offset: number): T[] {
   const target = index + offset;
   if (target < 0 || target >= items.length) return items;
@@ -163,6 +169,7 @@ function makeSnapshot(value: {
   acceptedAnswers: string[];
   acceptedAnswerDraft: string;
   blankGroups: string[][];
+  blankDrafts: string[];
 }): string {
   return JSON.stringify(value);
 }
@@ -195,6 +202,7 @@ export const QuestionEditor: React.FC = () => {
   const [acceptedAnswers, setAcceptedAnswers] = useState<string[]>([]);
   const [acceptedAnswerDraft, setAcceptedAnswerDraft] = useState('');
   const [blankGroups, setBlankGroups] = useState<string[][]>([]);
+  const [blankDrafts, setBlankDrafts] = useState<string[]>([]);
   const [questionCount, setQuestionCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [initialized, setInitialized] = useState(false);
@@ -212,14 +220,14 @@ export const QuestionEditor: React.FC = () => {
   const snapshot = useMemo(() => makeSnapshot({
     questionType, questionText, marks, negativeMarks, difficulty, isRequired,
     explanation, choices, tfCorrect, config, matchingPairs, orderingItems,
-    orderingIds, acceptedAnswers, acceptedAnswerDraft, blankGroups,
+    orderingIds, acceptedAnswers, acceptedAnswerDraft, blankGroups, blankDrafts,
   }), [
     questionType, questionText, marks, negativeMarks, difficulty, isRequired,
     explanation, choices, tfCorrect, config, matchingPairs, orderingItems,
-    orderingIds, acceptedAnswers, acceptedAnswerDraft, blankGroups,
+    orderingIds, acceptedAnswers, acceptedAnswerDraft, blankGroups, blankDrafts,
   ]);
   const isDirty = initialized && baseline !== null && baseline !== snapshot;
-  const blankCount = Math.max(countTextMarkers(questionText), blankGroups.length);
+  const blankCount = Math.max(countTextMarkers(questionText), blankDrafts.length, blankGroups.length);
 
   useEffect(() => {
     if (initialized && baseline === null) setBaseline(snapshot);
@@ -261,6 +269,10 @@ export const QuestionEditor: React.FC = () => {
         : [];
       const currentAcceptedAnswers = configuredAnswers.length ? configuredAnswers : splitLegacyAnswers(legacyAnswer);
       const currentBlankGroups = readBlankGroups(currentConfig, legacyAnswer);
+      const initialBlankDrafts = Array.from(
+        { length: Math.max(countTextMarkers(currentQuestion?.question_text ?? ''), currentBlankGroups.length) },
+        (_, index) => (currentBlankGroups[index] || []).join(' | ')
+      );
       const trueFalseChoice = currentQuestion?.choices.find((choice) => choice.is_correct);
 
       setQuiz(data);
@@ -280,6 +292,7 @@ export const QuestionEditor: React.FC = () => {
       setAcceptedAnswers(currentAcceptedAnswers);
       setAcceptedAnswerDraft('');
       setBlankGroups(currentBlankGroups);
+      setBlankDrafts(initialBlankDrafts);
       setTfCorrect(trueFalseChoice?.choice_text.toLowerCase() === 'false' ? 'false' : 'true');
       setQuestionCount(data.questions.length);
       setFieldErrors({});
@@ -349,6 +362,7 @@ export const QuestionEditor: React.FC = () => {
     setAcceptedAnswers([]);
     setAcceptedAnswerDraft('');
     setBlankGroups([]);
+    setBlankDrafts([]);
     setPreviewResponse({ selected_choice_id: null, selected_choice_ids: [], text_answer: '' });
     setFieldErrors({});
   }
@@ -360,6 +374,7 @@ export const QuestionEditor: React.FC = () => {
     const nextText = `${questionText.slice(0, start)}${QUESTION_TEXT_MARKER}${questionText.slice(end)}`;
     setQuestionText(nextText);
     setBlankGroups((current) => [...current, []]);
+    setBlankDrafts((current) => [...current, '']);
     updateFieldError('blanks');
     requestAnimationFrame(() => {
       if (!textarea) return;
@@ -440,7 +455,10 @@ export const QuestionEditor: React.FC = () => {
   function validate(): Record<string, string> {
     const next: Record<string, string> = {};
     if (!questionText.trim()) next.question_text = 'Enter the question text.';
-    if (!Number.isFinite(Number(marks)) || Number(marks) <= 0) next.marks = 'Marks must be greater than zero.';
+    const marksNumber = Number(marks);
+    if (!marks.trim() || !Number.isFinite(marksNumber) || !Number.isInteger(marksNumber) || marksNumber < 1) {
+      next.marks = 'Marks must be a whole number of at least 1.';
+    }
     if (!Number.isFinite(Number(negativeMarks)) || Number(negativeMarks) < 0) next.negative_marks = 'Negative marks cannot be less than zero.';
     if (questionType === 'multiple_choice') {
       const completed = choices.filter((choice) => choice.text.trim());
@@ -460,8 +478,10 @@ export const QuestionEditor: React.FC = () => {
       const answers = [...acceptedAnswers, acceptedAnswerDraft.trim()].filter(Boolean);
       if (!answers.length) next.accepted_answers = 'Add at least one accepted answer.';
     } else if (questionType === 'fill_blank') {
+      const parsedGroups = parseBlankDrafts(blankDrafts, blankCount);
+      setBlankGroups(parsedGroups);
       if (!blankCount) next.blanks = 'Insert a blank in the question text.';
-      else if (blankGroups.slice(0, blankCount).some((group) => !group.some((answer) => answer.trim()))) {
+      else if (parsedGroups.slice(0, blankCount).some((group) => !group.some((answer) => answer.trim()))) {
         next.blanks = 'Enter at least one accepted answer for each blank.';
       }
     }
@@ -480,6 +500,8 @@ export const QuestionEditor: React.FC = () => {
 
   async function handleSave(mode: 'save' | 'add'): Promise<void> {
     if (!quiz || saving) return;
+    const parsedBlankGroups = parseBlankDrafts(blankDrafts, blankCount);
+    setBlankGroups(parsedBlankGroups);
     const nextErrors = validate();
     setFieldErrors(nextErrors);
     if (Object.keys(nextErrors).length) {
@@ -527,8 +549,7 @@ export const QuestionEditor: React.FC = () => {
       payload.correct_answer = answers.join('; ');
       payload.config = { ...config, accepted_answers: answers };
     } else if (questionType === 'fill_blank') {
-      const groups = blankGroups.slice(0, blankCount).map((group) => group.map((answer) => answer.trim()).filter(Boolean));
-      payload.config = { ...config, accepted_answers: [], blanks: groups };
+      payload.config = { ...config, accepted_answers: [], blanks: parsedBlankGroups };
     } else {
       payload.config = { ...config, rubric: String(config.rubric || '') };
     }
@@ -553,13 +574,20 @@ export const QuestionEditor: React.FC = () => {
         setAcceptedAnswers([]);
         setAcceptedAnswerDraft('');
         setBlankGroups([]);
+        setBlankDrafts([]);
         setFieldErrors({});
         setPreviewResponse({ selected_choice_id: null, selected_choice_ids: [], text_answer: '' });
         setBaseline(null);
         setStatusMessage(`Question saved. This quiz now has ${nextCount} ${nextCount === 1 ? 'question' : 'questions'}.`);
         questionTextRef.current?.focus();
       } else {
-        setBaseline(snapshot);
+        setBaseline(makeSnapshot({
+          questionType, questionText, marks, negativeMarks, difficulty, isRequired,
+          explanation, choices, tfCorrect, config, matchingPairs, orderingItems,
+          orderingIds, acceptedAnswers, acceptedAnswerDraft,
+          blankGroups: parsedBlankGroups,
+          blankDrafts,
+        }));
         navigate(`/teacher/questions/${quizId}?highlight=${result.question_id}`);
       }
     } catch (err) {
@@ -826,13 +854,30 @@ export const QuestionEditor: React.FC = () => {
                   {Array.from({ length: blankCount }, (_, index) => (
                     <div className="question-editor-field" key={index}>
                       <label className="core-field__label" htmlFor={`blank-answer-${index}`}>Blank {index + 1}</label>
-                      <input id={`blank-answer-${index}`} className="core-field__input" value={(blankGroups[index] || []).join(' | ')} aria-invalid={Boolean(fieldErrors.blanks)} onChange={(event) => {
-                        const answers = event.target.value.split('|').map((answer) => answer.trim()).filter(Boolean);
-                        setBlankGroups((current) => Array.from({ length: Math.max(current.length, blankCount) }, (_, groupIndex) =>
-                          groupIndex === index ? answers : current[groupIndex] || []
-                        ));
-                        updateFieldError('blanks');
-                      }} placeholder="Answer | alternative" />
+                      <input
+                        id={`blank-answer-${index}`}
+                        className="core-field__input"
+                        value={blankDrafts[index] ?? ''}
+                        aria-invalid={Boolean(fieldErrors.blanks)}
+                        onChange={(event) => {
+                          const val = event.target.value;
+                          setBlankDrafts((current) => {
+                            const next = Array.from({ length: Math.max(current.length, blankCount) }, (_, i) => current[i] ?? '');
+                            next[index] = val;
+                            return next;
+                          });
+                          updateFieldError('blanks');
+                        }}
+                        onBlur={(event) => {
+                          const val = event.target.value;
+                          const nextDrafts = Array.from({ length: Math.max(blankDrafts.length, blankCount) }, (_, i) =>
+                            i === index ? val : (blankDrafts[i] ?? '')
+                          );
+                          setBlankDrafts(nextDrafts);
+                          setBlankGroups(parseBlankDrafts(nextDrafts, blankCount));
+                        }}
+                        placeholder="Answer | alternative"
+                      />
                     </div>
                   ))}
                   {fieldErrors.blanks && <span className="question-editor-error" role="alert">{fieldErrors.blanks}</span>}
@@ -854,7 +899,7 @@ export const QuestionEditor: React.FC = () => {
               <div className="question-editor-scoring-grid">
                 <div className="question-editor-field">
                   <label className="core-field__label" htmlFor="question-marks">Marks *</label>
-                  <input id="question-marks" className="core-field__input" type="number" min="0.1" step="any" value={marks} aria-invalid={Boolean(fieldErrors.marks)} aria-describedby={fieldErrors.marks ? 'question-marks-error' : undefined} data-error-field="marks" onChange={(event) => {
+                  <input id="question-marks" className="core-field__input" type="number" min="1" step="1" value={marks} aria-invalid={Boolean(fieldErrors.marks)} aria-describedby={fieldErrors.marks ? 'question-marks-error' : undefined} data-error-field="marks" onChange={(event) => {
                     setMarks(event.target.value);
                     updateFieldError('marks');
                   }} />

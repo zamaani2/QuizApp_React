@@ -3,6 +3,7 @@ import { apiClient } from '../api/client';
 import { getCsrfToken } from '../api/csrf';
 import { getCurrentUser } from '../api/me';
 import { ApiError, type CurrentUserResponse } from '../types';
+import { clearAllQuizDrafts } from '../utils/quizDraft';
 
 type SessionState = 'loading' | 'anonymous' | 'authenticated' | 'unavailable';
 interface LoginResponse {
@@ -287,9 +288,23 @@ export function AuthCoreApp() {
             <a className="auth-core__submit auth-core__workspace-link" href={workspaceHref}>
               Open your workspace <span aria-hidden="true">&#8594;</span>
             </a>
-            <form method="post" action={logoutAction} className="auth-core__logout">
+            <form
+              method="post"
+              action={logoutAction}
+              className="auth-core__logout"
+              onSubmit={() => {
+                clearAllQuizDrafts();
+              }}
+            >
               <input type="hidden" name="csrfmiddlewaretoken" value={csrfToken} />
-              <button type="submit">Sign out of this session</button>
+              <button
+                type="submit"
+                onClick={() => {
+                  clearAllQuizDrafts();
+                }}
+              >
+                Sign out of this session
+              </button>
             </form>
           </div>
         )}

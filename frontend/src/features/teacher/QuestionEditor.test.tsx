@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QuestionEditor } from './QuestionEditor';
@@ -178,13 +179,45 @@ describe('QuestionEditor', () => {
     fireEvent.click(screen.getByRole('button', { name: /Fill in the blank/ }));
     fireEvent.change(screen.getByLabelText('Question *'), { target: { value: 'The sky is' } });
     fireEvent.click(screen.getByRole('button', { name: 'Insert blank (____)' }));
-    fireEvent.change(document.getElementById('blank-answer-0') as HTMLInputElement, { target: { value: 'blue | azure' } });
+    const blankInput = document.getElementById('blank-answer-0') as HTMLInputElement;
+    await userEvent.type(blankInput, 'blue | azure');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(postPayload().config).toMatchObject({ blanks: [['blue', 'azure']] }));
     fillView.unmount();
     mountEditor('/teacher/questions/5/41/edit');
     expect(await screen.findByDisplayValue('blue | azure')).toBeInTheDocument();
+  });
+
+  it('allows typing spaces and alternatives in fill-in-the-blank without stripping them, validates blanks, and tracks dirty state', async () => {
+    const user = userEvent.setup();
+    const view = mountEditor();
+    await screen.findByRole('heading', { name: 'Add Question' });
+    await user.click(screen.getByRole('button', { name: /Fill in the blank/ }));
+    await user.type(screen.getByLabelText('Question *'), 'The capital is _____');
+
+    // Validation: blank answer is empty
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Enter at least one accepted answer for each blank.')).toBeInTheDocument();
+
+    const blankInput = document.getElementById('blank-answer-0') as HTMLInputElement;
+    expect(blankInput).toBeInTheDocument();
+
+    // Type with trailing spaces and vertical bars
+    await user.type(blankInput, 'New York | NYC');
+    expect(blankInput).toHaveValue('New York | NYC');
+
+    // Dirty state check
+    await user.click(screen.getByRole('link', { name: 'Cancel' }));
+    expect(window.confirm).toHaveBeenCalledWith('You have unsaved changes. Leave without saving?');
+
+    // Save
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(postPayload().config).toMatchObject({ blanks: [['New York', 'NYC']] }));
+
+    view.unmount();
+    mountEditor('/teacher/questions/5/40/edit');
+    expect(await screen.findByDisplayValue('New York | NYC')).toBeInTheDocument();
   });
 
   it('saves the correct choice mode, true/false answer, and essay rubric', async () => {
@@ -242,5 +275,38 @@ describe('QuestionEditor', () => {
 
     expect(window.confirm).toHaveBeenCalledWith('You have unsaved changes. Leave without saving?');
     expect(screen.getByLabelText('Question *')).toHaveValue('Unsaved prompt');
+  });
+
+  it('requires marks to be a whole number of at least 1 and rejects decimal values in UI validation', async () => {
+    mountEditor();
+    await screen.findByRole('heading', { name: 'Add Question' });
+
+    const marksInput = screen.getByLabelText('Marks *');
+    expect(marksInput).toHaveAttribute('min', '1');
+    expect(marksInput).toHaveAttribute('step', '1');
+
+    fireEvent.change(screen.getByLabelText('Question *'), { target: { value: 'Valid question prompt' } });
+    fireEvent.change(document.getElementById('choice-0') as HTMLInputElement, { target: { value: 'Choice A' } });
+    fireEvent.change(document.getElementById('choice-1') as HTMLInputElement, { target: { value: 'Choice B' } });
+
+    // Test decimal marks like 1.5
+    fireEvent.change(marksInput, { target: { value: '1.5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Marks must be a whole number of at least 1.')).toBeInTheDocument();
+
+    // Test 0.5
+    fireEvent.change(marksInput, { target: { value: '0.5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Marks must be a whole number of at least 1.')).toBeInTheDocument();
+
+    // Test 0
+    fireEvent.change(marksInput, { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Marks must be a whole number of at least 1.')).toBeInTheDocument();
+
+    // Test valid integer 2
+    fireEvent.change(marksInput, { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(postPayload().marks).toBe(2));
   });
 });

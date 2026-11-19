@@ -110,4 +110,38 @@ describe('apiClient', () => {
         message: 'Please correct the highlighted fields.',
       });
   });
+
+  it('converts aborts and timeouts into ApiError with code TIMEOUT and status 0', async () => {
+    const abortError = new DOMException('The operation was aborted.', 'AbortError');
+    global.fetch = vi.fn().mockRejectedValue(abortError);
+
+    await expect(apiClient('/api/v1/hang/')).rejects.toMatchObject({
+      name: 'ApiError',
+      code: 'TIMEOUT',
+      status: 0,
+    });
+  });
+
+  it('respects custom timeout option', async () => {
+    vi.useFakeTimers();
+    let capturedSignal: AbortSignal | undefined;
+    global.fetch = vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
+      capturedSignal = init?.signal as AbortSignal;
+      return new Promise((_resolve, reject) => {
+        capturedSignal?.addEventListener('abort', () => {
+          reject(new DOMException('The operation timed out.', 'TimeoutError'));
+        });
+      });
+    });
+
+    const promise = apiClient('/api/v1/slow/', { timeout: 1000 });
+    vi.advanceTimersByTime(1001);
+
+    await expect(promise).rejects.toMatchObject({
+      name: 'ApiError',
+      code: 'TIMEOUT',
+      status: 0,
+    });
+    vi.useRealTimers();
+  });
 });

@@ -66,6 +66,21 @@ def _int(value, field, default=None, required=False):
         raise ValidationError({field: ["Enter a valid integer."]}) from error
 
 
+def _validate_marks(value):
+    if value in (None, ""):
+        raise ValidationError({"marks": ["Marks must be a whole number of at least 1."]})
+    if isinstance(value, bool):
+        raise ValidationError({"marks": ["Marks must be a whole number of at least 1."]})
+    try:
+        val_str = str(value).strip() if isinstance(value, str) else value
+        num = float(val_str)
+        if not num.is_integer() or num < 1:
+            raise ValueError
+        return int(num)
+    except (TypeError, ValueError):
+        raise ValidationError({"marks": ["Marks must be a whole number of at least 1."]})
+
+
 def _float(value, field, default=0.0):
     if value in (None, ""):
         return default
@@ -231,7 +246,7 @@ def save_quiz(user, school, data, quiz=None):
         raise ValidationError({"status": ["Invalid status."]})
     difficulty = _text(data, "difficulty", quiz.difficulty if quiz else "medium") or "medium"
     if quiz is None:
-        quiz = Quiz(school=school, quiz_id=f"QZ-{school.id:03d}{Quiz.objects.filter(school=school).count() + 1:05d}")
+        quiz = Quiz(school=school)
     quiz.title = title
     quiz.description = _text(data, "description") or None
     quiz.instructions = _text(data, "instructions") or None
@@ -709,7 +724,10 @@ def save_question(quiz, school, data, question=None):
     question_text = _text(data, "question_text")
     if not question_text:
         raise ValidationError({"question_text": ["Question text is required."]})
-    marks = _int(data.get("marks"), "marks", 1) or 1
+    if "marks" in data:
+        marks = _validate_marks(data.get("marks"))
+    else:
+        marks = question.marks if question else 1
     order = data.get("order")
     if not order:
         order = (Question.objects.filter(quiz=quiz).aggregate(max_order=Max("order"))["max_order"] or 0) + 1
@@ -933,11 +951,8 @@ def _validate_question_import_row(row):
     if question_type not in VALID_QUESTION_TYPES:
         errors.append({"field": "question_type", "message": f"Unsupported question type: {question_type}."})
     try:
-        marks_number = float(marks_text or 1)
-        if not marks_number.is_integer() or marks_number < 1:
-            raise ValueError
-        marks = int(marks_number)
-    except (TypeError, ValueError):
+        marks = _validate_marks(marks_text or 1)
+    except ValidationError:
         marks = 1
         errors.append({"field": "marks", "message": "Marks must be a positive whole number."})
     if difficulty not in {"easy", "medium", "hard"}:

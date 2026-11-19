@@ -1,5 +1,6 @@
 import type { MouseEventHandler, ReactNode } from 'react';
 import { getCsrfToken } from '../api/csrf';
+import { clearAllQuizDrafts } from '../utils/quizDraft';
 
 interface SignOutFormProps {
   action?: string;
@@ -19,14 +20,23 @@ export function SignOutForm({
   title,
 }: SignOutFormProps) {
   return (
-    <form method="post" action={action}>
+    <form
+      method="post"
+      action={action}
+      onSubmit={() => {
+        clearAllQuizDrafts();
+      }}
+    >
       <input type="hidden" name="csrfmiddlewaretoken" value={getCsrfToken() ?? ''} />
       <button
         type="submit"
         className={className}
         aria-label={ariaLabel}
         title={title}
-        onClick={onClick}
+        onClick={(e) => {
+          clearAllQuizDrafts();
+          onClick?.(e);
+        }}
       >
         {children}
       </button>

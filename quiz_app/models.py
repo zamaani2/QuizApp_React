@@ -1,5 +1,5 @@
 # Create your models here.
-from django.db import models
+from django.db import models, transaction, IntegrityError
 from django.contrib.auth.models import AbstractUser
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.core.exceptions import ValidationError
@@ -26,7 +26,7 @@ from .utils.grading import passing_marks_for
 
 def generate_unique_id(entity_type=None, length=5):
     """
-    Generate a unique numeric ID based on entity type.
+    Generate a unique numeric ID based on entity type using cryptographically strong secrets.
 
     Parameters:
     entity_type (str): Type of entity ('student', 'teacher', 'class', etc.)
@@ -41,15 +41,15 @@ def generate_unique_id(entity_type=None, length=5):
     current_year = datetime.now().year
     year_short = str(current_year)[-2:]  # Last two digits of year
 
-    # Generate random numeric component
-    random_part = "".join(random.choices(string.digits, k=length))
+    # Generate random numeric component using secrets
+    random_part = "".join(secrets.choice(string.digits) for _ in range(length))
 
     # Format based on entity type
     if entity_type == "student":
         return f"ST-{year_short}{random_part}"
     elif entity_type == "teacher":
         return f"TE-{random_part}"
-    elif entity_type == "class":
+    elif entity_type in ("class", "CLS"):
         return f"CL-{random_part}"
     elif entity_type == "subject":
         return f"SB-{random_part}"
@@ -57,11 +57,54 @@ def generate_unique_id(entity_type=None, length=5):
         return f"AS-{random_part}"
     elif entity_type == "assessment":
         return f"EV-{random_part}"
-    elif entity_type == "class_subject":
+    elif entity_type in ("class_subject", "CS"):
         return f"CS-{random_part}"
     else:
         # Default format for other types
-        return "".join(random.choices(string.digits, k=length))
+        return "".join(secrets.choice(string.digits) for _ in range(length))
+
+
+def save_with_unique_id(
+    instance,
+    field_name,
+    generator_fn,
+    super_save_fn,
+    *args,
+    max_retries=5,
+    on_id_assigned=None,
+    **kwargs,
+):
+    """
+    Save a model instance, generating and assigning a unique ID if not already set.
+    Retries up to max_retries inside an atomic savepoint on IntegrityError, and raises
+    a clear IntegrityError after that if exhausted.
+    """
+    if instance.pk is not None:
+        return super_save_fn(*args, **kwargs)
+
+    if getattr(instance, field_name, None):
+        return super_save_fn(*args, **kwargs)
+
+    last_error = None
+    for attempt in range(max_retries):
+        new_id = generator_fn()
+        setattr(instance, field_name, new_id)
+        if on_id_assigned:
+            on_id_assigned(new_id)
+
+        try:
+            with transaction.atomic():
+                return super_save_fn(*args, **kwargs)
+        except IntegrityError as exc:
+            last_error = exc
+            instance.pk = None
+            instance._state.adding = True
+            continue
+
+    raise IntegrityError(
+        f"Failed to generate unique {field_name} for {instance.__class__.__name__} "
+        f"after {max_retries} attempts: {last_error}"
+    )
 
 
 def generate_secure_password(length=12):
@@ -415,14 +458,18 @@ class Teacher(models.Model):
                 )
 
     def save(self, *args, **kwargs):
-        if not self.staff_id:
-            self.staff_id = generate_unique_id(entity_type="teacher", length=6)
-
         # Ensure teacher gets same school as its department if provided
-        if not self.school and self.department and self.department.school:
+        if not self.school_id and self.department_id and self.department.school_id:
             self.school = self.department.school
 
-        super().save(*args, **kwargs)
+        save_with_unique_id(
+            self,
+            "staff_id",
+            lambda: generate_unique_id(entity_type="teacher", length=6),
+            super().save,
+            *args,
+            **kwargs,
+        )
 
     def get_assigned_classes(self, academic_year=None, term=None):
         query = self.teachersubjectassignment_set.filter(is_active=True)
@@ -514,17 +561,21 @@ class Student(models.Model):
             raise ValidationError(errors)
 
     def save(self, *args, **kwargs):
-        if not self.admission_number:
-            self.admission_number = generate_unique_id(entity_type="student", length=5)
-
         # Ensure student gets same school as its form or learning area if provided
-        if not self.school:
-            if self.form and self.form.school:
+        if not self.school_id:
+            if self.form_id and self.form.school_id:
                 self.school = self.form.school
-            elif self.learning_area and self.learning_area.school:
+            elif self.learning_area_id and self.learning_area.school_id:
                 self.school = self.learning_area.school
 
-        super().save(*args, **kwargs)
+        save_with_unique_id(
+            self,
+            "admission_number",
+            lambda: generate_unique_id(entity_type="student", length=5),
+            super().save,
+            *args,
+            **kwargs,
+        )
 
     def get_current_class(self):
         if "studentclass_set" in getattr(self, "_prefetched_objects_cache", {}):
@@ -708,19 +759,23 @@ class Class(models.Model):
             raise ValidationError(errors)
 
     def save(self, *args, **kwargs):
-        if not self.class_id:
-            self.class_id = generate_unique_id("CLS")
-
         # Ensure class gets same school as its form, learning area, or academic year
-        if not self.school:
-            if self.form and self.form.school:
+        if not self.school_id:
+            if self.form_id and self.form.school_id:
                 self.school = self.form.school
-            elif self.learning_area and self.learning_area.school:
+            elif self.learning_area_id and self.learning_area.school_id:
                 self.school = self.learning_area.school
-            elif self.academic_year and self.academic_year.school:
+            elif self.academic_year_id and self.academic_year.school_id:
                 self.school = self.academic_year.school
 
-        super().save(*args, **kwargs)
+        save_with_unique_id(
+            self,
+            "class_id",
+            lambda: generate_unique_id("CLS"),
+            super().save,
+            *args,
+            **kwargs,
+        )
 
     def get_current_student_count(self):
         if hasattr(self, "current_student_count"):
@@ -957,17 +1012,21 @@ class Subject(models.Model):
             raise ValidationError(errors)
 
     def save(self, *args, **kwargs):
-        if not self.subject_code:
-            self.subject_code = generate_unique_id(entity_type="subject", length=5)
-
         # Ensure subject gets same school as its department or learning area if provided
-        if not self.school:
-            if self.department and self.department.school:
+        if not self.school_id:
+            if self.department_id and self.department.school_id:
                 self.school = self.department.school
-            elif self.learning_area and self.learning_area.school:
+            elif self.learning_area_id and self.learning_area.school_id:
                 self.school = self.learning_area.school
 
-        super().save(*args, **kwargs)
+        save_with_unique_id(
+            self,
+            "subject_code",
+            lambda: generate_unique_id(entity_type="subject", length=5),
+            super().save,
+            *args,
+            **kwargs,
+        )
 
     def __str__(self):
         school_name = self.school.name if self.school else "Unknown"
@@ -1079,18 +1138,15 @@ class TeacherSubjectAssignment(models.Model):
                 )
 
     def save(self, *args, **kwargs):
-        if not self.assignment_id:
-            self.assignment_id = generate_unique_id(entity_type="assignment", length=5)
-
         # Ensure assignment gets school from teacher, subject, class, or academic year
-        if not self.school:
-            if self.teacher and self.teacher.school:
+        if not self.school_id:
+            if self.teacher_id and self.teacher.school_id:
                 self.school = self.teacher.school
-            elif self.subject and self.subject.school:
+            elif self.subject_id and self.subject.school_id:
                 self.school = self.subject.school
-            elif self.class_assigned and self.class_assigned.school:
+            elif self.class_assigned_id and self.class_assigned.school_id:
                 self.school = self.class_assigned.school
-            elif self.academic_year and self.academic_year.school:
+            elif self.academic_year_id and self.academic_year.school_id:
                 self.school = self.academic_year.school
 
         # Track assignment history when a teacher is changed
@@ -1117,7 +1173,14 @@ class TeacherSubjectAssignment(models.Model):
             except TeacherSubjectAssignment.DoesNotExist:
                 pass
 
-        super().save(*args, **kwargs)
+        save_with_unique_id(
+            self,
+            "assignment_id",
+            lambda: generate_unique_id(entity_type="assignment", length=5),
+            super().save,
+            *args,
+            **kwargs,
+        )
 
     @classmethod
     def get_teacher_workload(cls, teacher_id, academic_year=None, school=None):
@@ -1222,17 +1285,21 @@ class ClassSubject(models.Model):
             )
 
     def save(self, *args, **kwargs):
-        if not self.class_subject_id:
-            self.class_subject_id = generate_unique_id("CS")
-
         # Automatically set school from related models if not provided
-        if not self.school:
-            if self.class_name and self.class_name.school:
+        if not self.school_id:
+            if self.class_name_id and self.class_name.school_id:
                 self.school = self.class_name.school
-            elif self.subject and self.subject.school:
+            elif self.subject_id and self.subject.school_id:
                 self.school = self.subject.school
 
-        super().save(*args, **kwargs)
+        save_with_unique_id(
+            self,
+            "class_subject_id",
+            lambda: generate_unique_id("CS"),
+            super().save,
+            *args,
+            **kwargs,
+        )
 
     def __str__(self):
         return f"{self.subject.subject_name} in {self.class_name.name} ({self.academic_year.name})"
@@ -1892,29 +1959,40 @@ class Quiz(models.Model):
         ]
 
     def save(self, *args, **kwargs):
-        if not self.quiz_id:
-            self.quiz_id = generate_unique_id("QZ", length=8)
-
-        if not self.slug:
-            base_slug = slugify(self.title)
-            self.slug = f"{base_slug}-{self.quiz_id}"[:220]
-
         # Set school from subject if not provided
-        if not self.school and self.subject:
+        if not self.school_id and self.subject_id:
             self.school = self.subject.school
 
         # Set academic_year and term from school if not provided
-        if not self.academic_year and self.school:
+        if not self.academic_year_id and self.school_id:
             self.academic_year = self.school.current_academic_year
-        if not self.term and self.school:
+        if not self.term_id and self.school_id:
             self.term = self.school.current_term
 
         # Ensure term belongs to academic_year
-        if self.term and self.academic_year:
-            if self.term.academic_year != self.academic_year:
+        if self.term_id and self.academic_year_id:
+            if self.term.academic_year_id != self.academic_year_id:
                 self.term = None
 
-        super().save(*args, **kwargs)
+        has_custom_slug = bool(self.slug)
+        base_slug = slugify(self.title or "quiz")
+
+        def on_quiz_id_assigned(new_id):
+            if not has_custom_slug:
+                self.slug = f"{base_slug}-{new_id}"[:220]
+
+        if not self.slug and self.quiz_id:
+            self.slug = f"{base_slug}-{self.quiz_id}"[:220]
+
+        save_with_unique_id(
+            self,
+            "quiz_id",
+            lambda: generate_unique_id("QZ", length=8),
+            super().save,
+            *args,
+            on_id_assigned=on_quiz_id_assigned,
+            **kwargs,
+        )
 
     def clean(self):
         errors = {}
@@ -2301,11 +2379,8 @@ class Question(models.Model):
         ]
 
     def save(self, *args, **kwargs):
-        if not self.question_id:
-            self.question_id = generate_unique_id("QU", length=8)
-
         # Set school from quiz
-        if not self.school and self.quiz:
+        if not self.school_id and self.quiz_id:
             self.school = self.quiz.school
 
         # Auto-set order if not provided
@@ -2318,7 +2393,14 @@ class Question(models.Model):
             )
             self.order = max_order + 1
 
-        super().save(*args, **kwargs)
+        save_with_unique_id(
+            self,
+            "question_id",
+            lambda: generate_unique_id("QU", length=8),
+            super().save,
+            *args,
+            **kwargs,
+        )
 
     def clean(self):
         errors = {}
@@ -2651,17 +2733,14 @@ class QuizAttempt(models.Model):
         ]
 
     def save(self, *args, **kwargs):
-        if not self.attempt_id:
-            self.attempt_id = generate_unique_id("AT", length=8)
-
         # Set school from quiz
-        if not self.school and self.quiz:
+        if not self.school_id and self.quiz_id:
             self.school = self.quiz.school
 
         # Set academic_year and term from quiz if not provided
-        if not self.academic_year and self.quiz:
+        if not self.academic_year_id and self.quiz_id:
             self.academic_year = self.quiz.academic_year
-        if not self.term and self.quiz:
+        if not self.term_id and self.quiz_id:
             self.term = self.quiz.term
 
         # Calculate time taken if completed
@@ -2670,16 +2749,23 @@ class QuizAttempt(models.Model):
 
         # Auto-set attempt number if not provided (only if explicitly 1 or not set)
         # Note: This is a fallback. The view should always set attempt_number correctly.
-        if self.attempt_number == 1 and self.quiz and self.student and self.pk is None:
+        if self.attempt_number == 1 and self.quiz_id and self.student_id and self.pk is None:
             from django.db.models import Max
             max_attempt = QuizAttempt.objects.filter(
-                quiz=self.quiz, 
-                student=self.student,
-                school=self.school
+                quiz_id=self.quiz_id, 
+                student_id=self.student_id,
+                school_id=self.school_id
             ).aggregate(max_attempt=Max('attempt_number'))['max_attempt']
             self.attempt_number = (max_attempt + 1) if max_attempt else 1
 
-        super().save(*args, **kwargs)
+        save_with_unique_id(
+            self,
+            "attempt_id",
+            lambda: generate_unique_id("AT", length=8),
+            super().save,
+            *args,
+            **kwargs,
+        )
 
     def clean(self):
         if self.completed_at and self.started_at:
@@ -3187,18 +3273,22 @@ class QuizResponse(models.Model):
         ]
 
     def save(self, *args, **kwargs):
-        if not self.response_id:
-            self.response_id = generate_unique_id("RS", length=8)
-
         # Set school from attempt
-        if not self.school and self.attempt:
+        if not self.school_id and self.attempt_id:
             self.school = self.attempt.school
 
         # Auto-check correctness and calculate marks unless manually graded.
         if not self.is_graded:
             self.check_correctness()
 
-        super().save(*args, **kwargs)
+        save_with_unique_id(
+            self,
+            "response_id",
+            lambda: generate_unique_id("RS", length=8),
+            super().save,
+            *args,
+            **kwargs,
+        )
 
     def __str__(self):
         return f"{self.attempt.student.full_name} - Q{self.question.order}"
@@ -3327,7 +3417,7 @@ class QuizAnalytics(models.Model):
 
     def save(self, *args, **kwargs):
         # Set school from quiz
-        if not self.school and self.quiz:
+        if not self.school_id and self.quiz_id:
             self.school = self.quiz.school
 
         super().save(*args, **kwargs)

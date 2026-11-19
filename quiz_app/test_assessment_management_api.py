@@ -752,6 +752,7 @@ class AssessmentManagementApiTests(TestCase):
         )
         self.assertEqual(response.status_code, 403)
         self.assertEqual(response.json()["code"], "RESULTS_NOT_RELEASED")
+
         history = self.client.get(reverse("quiz_app:api_student_attempts")).json()
         self.assertIsNone(history["attempts"][0]["score"])
         self.assertFalse(history["attempts"][0]["results_available"])
@@ -1002,3 +1003,80 @@ class AssessmentManagementApiTests(TestCase):
         )
         self.assertEqual(response.status_code, 403)
         self.assertEqual(response.json()["code"], "RESULTS_NOT_RELEASED")
+
+    def test_save_question_marks_validation(self):
+        self.client.force_login(self.teacher_user)
+        url = reverse("quiz_app:api_teacher_questions", args=[self.quiz.pk])
+
+        # Accept 2, "2", 2.0
+        for valid_marks, expected in [(2, 2), ("2", 2), (2.0, 2)]:
+            response = self.client.post(
+                url,
+                data=json.dumps({
+                    "question_text": f"Question with marks {valid_marks}",
+                    "question_type": "short_answer",
+                    "marks": valid_marks,
+                    "accepted_answers": ["test"],
+                }),
+                content_type="application/json",
+            )
+            self.assertEqual(response.status_code, 201)
+            q = Question.objects.get(pk=response.json()["question_id"])
+            self.assertEqual(q.marks, expected)
+
+        # Reject 1.5, 0.5, 0, "abc"
+        for invalid_marks in [1.5, 0.5, 0, "abc"]:
+            response = self.client.post(
+                url,
+                data=json.dumps({
+                    "question_text": f"Question with invalid marks {invalid_marks}",
+                    "question_type": "short_answer",
+                    "marks": invalid_marks,
+                    "accepted_answers": ["test"],
+                }),
+                content_type="application/json",
+            )
+            self.assertEqual(response.status_code, 400)
+            data = response.json()
+            self.assertIn("marks", data.get("fields", {}))
+            self.assertEqual(
+                data["fields"]["marks"],
+                ["Marks must be a whole number of at least 1."],
+            )
+
+    def test_save_question_marks_direct_service(self):
+        from quiz_app.services.assessment_management import save_question
+        from django.core.exceptions import ValidationError
+
+        # Accept 2, "2", 2.0
+        for valid_val in [2, "2", 2.0]:
+            q = save_question(
+                self.quiz,
+                self.school_a,
+                {
+                    "question_text": "Valid marks question",
+                    "question_type": "short_answer",
+                    "marks": valid_val,
+                    "accepted_answers": ["test"],
+                },
+            )
+            self.assertEqual(q.marks, 2)
+
+        # Reject 1.5, 0.5, 0, "abc"
+        for invalid_val in [1.5, 0.5, 0, "abc"]:
+            with self.assertRaises(ValidationError) as ctx:
+                save_question(
+                    self.quiz,
+                    self.school_a,
+                    {
+                        "question_text": "Invalid marks question",
+                        "question_type": "short_answer",
+                        "marks": invalid_val,
+                        "accepted_answers": ["test"],
+                    },
+                )
+            self.assertEqual(
+                ctx.exception.message_dict["marks"],
+                ["Marks must be a whole number of at least 1."],
+            )
+
