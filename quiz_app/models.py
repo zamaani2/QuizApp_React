@@ -1554,9 +1554,12 @@ class SchoolInformation(models.Model):
     def get_current_term(cls, school=None):
         """Get the current term for a specific school."""
         if school:
-            if school.current_term:
+            if (
+                school.current_term
+                and school.current_term.school_id == school.pk
+            ):
                 return school.current_term
-        # Fallback to the term marked as current
+            return Term.objects.filter(school=school, is_current=True).first()
         return Term.objects.filter(is_current=True).first()
 
     def __str__(self):
@@ -1569,9 +1572,9 @@ def get_current_academic_year():
     return SchoolInformation.get_current_academic_year()
 
 
-def get_current_term():
-    """Helper function to get the current term."""
-    return SchoolInformation.get_current_term()
+def get_current_term(school=None):
+    """Helper function to get the current term, optionally scoped to a school."""
+    return SchoolInformation.get_current_term(school)
 
 
 @receiver(post_save, sender=Student)
@@ -1600,12 +1603,14 @@ def create_student_user(sender, instance, created, **kwargs):
 
         # Generate secure password
         password = generate_secure_password()
+        user_email = instance.email
+        if not user_email or User.objects.filter(email=user_email).exists():
+            user_email = f"{instance.admission_number}@example.com"
 
         # Create user account with school field set from student
         user = User.objects.create(
             username=username,
-            email=instance.email
-            or f"{instance.admission_number}@example.com",  # Use email if available or generate one
+            email=user_email,
             full_name=instance.full_name,
             role="student",
             password=make_password(password),
@@ -1614,7 +1619,7 @@ def create_student_user(sender, instance, created, **kwargs):
         )
 
         # Send a password setup link only to a supplied email address.
-        if instance.email:
+        if instance.email and user.email == instance.email:
             from .account_security import schedule_password_setup_email
 
             schedule_password_setup_email(user)

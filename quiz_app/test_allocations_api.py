@@ -742,10 +742,176 @@ class AcademicAllocationsApiTests(TestCase):
             }),
             content_type="application/json",
         )
+        self.assertEqual(res.status_code, 409)
+        self.assertEqual(res.json()["code"], "CONFIRM_REASSIGN")
+        self.assertEqual(res.json()["reassigned_from"]["id"], self.teacher.id)
+        tsa.refresh_from_db()
+        self.assertEqual(tsa.teacher_id, self.teacher.id)
+
+        res = self.client.post(
+            reverse("quiz_app:api_teacher_assignments"),
+            data=json.dumps({
+                "teacher_id": self.teacher2.id,
+                "subject_id": self.subject1.id,
+                "class_id": self.class1.id,
+                "academic_year_id": self.academic_year.id,
+                "confirm": True,
+            }),
+            content_type="application/json",
+        )
         self.assertEqual(res.status_code, 201)
+        self.assertIn("Reassigned", res.json()["message"])
+        self.assertEqual(res.json()["reassigned_from"]["id"], self.teacher.id)
         tsa.refresh_from_db()
         self.assertEqual(tsa.teacher_id, self.teacher2.id)
         self.assertEqual(tsa.previous_teacher_id, self.teacher.id)
+
+    def test_teacher_assignment_rejects_cross_school_entities_in_all_mutation_views(self):
+        superadmin = User.objects.create_user(
+            username="teacher_assignment_superadmin",
+            email="assignment-superadmin@example.edu",
+            password="test-password",
+            role="superadmin",
+        )
+        other_teacher = Teacher.objects.create(
+            school=self.other_school,
+            staff_id="OTHER-T",
+            full_name="Other School Teacher",
+            gender="M",
+            is_active=True,
+        )
+        other_year = AcademicYear.objects.create(
+            school=self.other_school,
+            name="Other 2026/2027",
+            start_date=date(2026, 1, 1),
+            end_date=date(2026, 12, 31),
+        )
+        other_subject = Subject.objects.create(
+            school=self.other_school,
+            subject_name="Other Subject",
+            subject_code="OTHER1",
+            is_active=True,
+        )
+        other_class = Class.objects.create(
+            school=self.other_school,
+            name="Other Class",
+            class_id="OTHER-CLS",
+            academic_year=other_year,
+            is_active=True,
+        )
+        self.client.force_login(superadmin)
+
+        single = self.client.post(
+            reverse("quiz_app:api_teacher_assignments"),
+            data=json.dumps({
+                "teacher_id": other_teacher.id,
+                "subject_id": self.subject1.id,
+                "class_id": self.class1.id,
+                "academic_year_id": self.academic_year.id,
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(single.status_code, 400)
+        self.assertIn("same school", single.json()["message"].lower())
+
+        bulk = self.client.post(
+            reverse("quiz_app:api_teacher_assignments_bulk"),
+            data=json.dumps({
+                "teacher_id": self.teacher.id,
+                "academic_year_id": self.academic_year.id,
+                "assignments": [{"subject_id": other_subject.id, "class_id": other_class.id}],
+                "confirm": True,
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(bulk.status_code, 400)
+        self.assertIn("same school", bulk.json()["message"].lower())
+
+        assignment = TeacherSubjectAssignment.objects.create(
+            teacher=self.teacher,
+            subject=self.subject1,
+            class_assigned=self.class1,
+            academic_year=self.academic_year,
+            is_active=True,
+            school=self.school,
+        )
+        detail = self.client.put(
+            reverse("quiz_app:api_teacher_assignment_detail", args=[assignment.id]),
+            data=json.dumps({"teacher_id": other_teacher.id, "confirm": True}),
+            content_type="application/json",
+        )
+        self.assertEqual(detail.status_code, 400)
+        assignment.refresh_from_db()
+        self.assertEqual(assignment.teacher_id, self.teacher.id)
+
+    def test_teacher_assignment_detail_reassign_requires_confirmation(self):
+        self.client.force_login(self.admin_user)
+        assignment = TeacherSubjectAssignment.objects.create(
+            teacher=self.teacher,
+            subject=self.subject1,
+            class_assigned=self.class1,
+            academic_year=self.academic_year,
+            is_active=True,
+            school=self.school,
+        )
+        payload = {"teacher_id": self.teacher2.id}
+
+        without_confirm = self.client.put(
+            reverse("quiz_app:api_teacher_assignment_detail", args=[assignment.id]),
+            data=json.dumps(payload),
+            content_type="application/json",
+        )
+        self.assertEqual(without_confirm.status_code, 409)
+        self.assertEqual(without_confirm.json()["code"], "CONFIRM_REASSIGN")
+        assignment.refresh_from_db()
+        self.assertEqual(assignment.teacher_id, self.teacher.id)
+
+        with_confirm = self.client.put(
+            reverse("quiz_app:api_teacher_assignment_detail", args=[assignment.id]),
+            data=json.dumps({**payload, "confirm": True}),
+            content_type="application/json",
+        )
+        self.assertEqual(with_confirm.status_code, 200)
+        self.assertIn("Reassigned", with_confirm.json()["message"])
+        assignment.refresh_from_db()
+        self.assertEqual(assignment.teacher_id, self.teacher2.id)
+        self.assertEqual(assignment.previous_teacher_id, self.teacher.id)
+
+    def test_teacher_assignment_bulk_reassign_requires_confirmation(self):
+        self.client.force_login(self.admin_user)
+        assignment = TeacherSubjectAssignment.objects.create(
+            teacher=self.teacher,
+            subject=self.subject1,
+            class_assigned=self.class1,
+            academic_year=self.academic_year,
+            is_active=True,
+            school=self.school,
+        )
+        payload = {
+            "teacher_id": self.teacher2.id,
+            "academic_year_id": self.academic_year.id,
+            "assignments": [{"subject_id": self.subject1.id, "class_id": self.class1.id}],
+        }
+
+        without_confirm = self.client.post(
+            reverse("quiz_app:api_teacher_assignments_bulk"),
+            data=json.dumps(payload),
+            content_type="application/json",
+        )
+        self.assertEqual(without_confirm.status_code, 409)
+        self.assertEqual(without_confirm.json()["code"], "CONFIRM_REASSIGN")
+        assignment.refresh_from_db()
+        self.assertEqual(assignment.teacher_id, self.teacher.id)
+
+        with_confirm = self.client.post(
+            reverse("quiz_app:api_teacher_assignments_bulk"),
+            data=json.dumps({**payload, "confirm": True}),
+            content_type="application/json",
+        )
+        self.assertEqual(with_confirm.status_code, 200)
+        assignment.refresh_from_db()
+        self.assertEqual(assignment.teacher_id, self.teacher2.id)
+        self.assertEqual(assignment.previous_teacher_id, self.teacher.id)
 
     def test_teacher_assignment_class_subjects(self):
         """Returns subjects mapped to a specific class."""

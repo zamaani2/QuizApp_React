@@ -307,6 +307,31 @@ class AccountSetupAndPasswordResetTests(TestCase):
         self.assertNotIn("password is", mail.outbox[0].body.lower())
         self.assertNotIn(user.password, mail.outbox[0].body)
 
+    def test_siblings_can_share_a_parent_email(self):
+        shared_email = "siblings-parent@example.test"
+        students = [
+            Student.objects.create(
+                admission_number=admission_number,
+                full_name=name,
+                date_of_birth=date(2010, 1, 1),
+                gender="F",
+                parent_contact="5550101",
+                admission_date=date(2026, 1, 1),
+                email=shared_email,
+                school=self.school,
+            )
+            for admission_number, name in (
+                ("SIBLING01", "Sibling One"),
+                ("SIBLING02", "Sibling Two"),
+            )
+        ]
+
+        first_user = User.objects.get(student_profile=students[0])
+        second_user = User.objects.get(student_profile=students[1])
+        self.assertEqual(first_user.email, shared_email)
+        self.assertEqual(second_user.email, "SIBLING02@example.com")
+        self.assertNotEqual(first_user.email, second_user.email)
+
     def test_teacher_creation_sends_a_password_setup_link(self):
         with self.captureOnCommitCallbacks(execute=True):
             teacher = self.create_teacher("setup-teacher@example.test")

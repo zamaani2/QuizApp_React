@@ -29,6 +29,7 @@ from quiz_app.models import (
     Quiz,
     Question,
     QuizAttempt,
+    QuizResponse,
 )
 from quiz_app.utils.grading import passing_marks_for
 from quiz_app.services.assessment_management import save_quiz
@@ -380,3 +381,131 @@ class TeacherResultsPassedSnapshotTests(TestCase):
         )
         self.assertIsNotNone(attempt_result)
         self.assertTrue(attempt_result["is_passed"])
+
+    def test_results_pagination_300_attempts_and_capped_page_size(self):
+        now = timezone.now()
+        more_attempts = [
+            QuizAttempt(
+                attempt_id=f"RATT{i:05d}",
+                quiz=self.quiz,
+                student=self.student,
+                school=self.school,
+                attempt_number=i + 2,
+                score=15,
+                percentage=60.0,
+                is_submitted=True,
+                is_completed=True,
+                is_graded=True,
+                submitted_at=now - timezone.timedelta(minutes=i + 1),
+                academic_year=self.academic_year,
+                term=self.term,
+            )
+            for i in range(299)
+        ]
+        QuizAttempt.objects.bulk_create(more_attempts)
+
+        self.client.force_login(self.teacher_user)
+        url = reverse("quiz_app:api_teacher_results")
+
+        # 1. Page 1 with page_size=50
+        resp = self.client.get(url, {"quiz": self.quiz.id, "attempt": "all", "page": "1", "page_size": "50"})
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(data["count"], 300)
+        self.assertEqual(data["page"], 1)
+        self.assertEqual(data["page_size"], 50)
+        self.assertEqual(data["total_pages"], 6)
+        self.assertEqual(len(data["results"]), 50)
+        self.assertEqual(data["results"][0]["class_name"], "Class 1A")
+
+        # 2. Page 2 with page_size=100
+        resp = self.client.get(url, {"quiz": self.quiz.id, "attempt": "all", "page": "2", "page_size": "100"})
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(data["count"], 300)
+        self.assertEqual(data["page"], 2)
+        self.assertEqual(data["page_size"], 100)
+        self.assertEqual(data["total_pages"], 3)
+        self.assertEqual(len(data["results"]), 100)
+
+        # 3. page_size is capped at 100
+        resp = self.client.get(url, {"quiz": self.quiz.id, "attempt": "all", "page": "1", "page_size": "500"})
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(data["count"], 300)
+        self.assertEqual(data["page_size"], 100)
+        self.assertEqual(len(data["results"]), 100)
+
+    def test_grading_queue_pagination_300_attempts_and_capped_page_size(self):
+        essay = Question.objects.create(
+            quiz=self.quiz,
+            school=self.school,
+            question_text="Essay question",
+            question_type="essay",
+            marks=10,
+        )
+        now = timezone.now()
+        ungraded_attempts = [
+            QuizAttempt(
+                attempt_id=f"GATT{i:05d}",
+                quiz=self.quiz,
+                student=self.student,
+                school=self.school,
+                attempt_number=i + 1000,
+                score=0,
+                percentage=0,
+                is_submitted=True,
+                is_completed=True,
+                is_graded=False,
+                needs_grading=True,
+                submitted_at=now - timezone.timedelta(minutes=i + 1),
+                academic_year=self.academic_year,
+                term=self.term,
+            )
+            for i in range(300)
+        ]
+        created_attempts = QuizAttempt.objects.bulk_create(ungraded_attempts)
+        QuizResponse.objects.bulk_create([
+            QuizResponse(
+                response_id=f"GRES{i:05d}",
+                attempt=att,
+                question=essay,
+                school=self.school,
+                text_answer="Essay answer",
+                is_graded=False,
+            )
+            for i, att in enumerate(created_attempts)
+        ])
+
+        self.client.force_login(self.teacher_user)
+        url = reverse("quiz_app:api_teacher_grading")
+
+        # 1. Page 1 with page_size=50
+        resp = self.client.get(url, {"page": "1", "page_size": "50"})
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(data["count"], 300)
+        self.assertEqual(data["page"], 1)
+        self.assertEqual(data["page_size"], 50)
+        self.assertEqual(data["total_pages"], 6)
+        self.assertEqual(len(data["results"]), 50)
+        self.assertEqual(data["results"][0]["class_name"], "Class 1A")
+        self.assertEqual(data["results"][0]["ungraded_responses_count"], 1)
+
+        # 2. Page 2 with page_size=100
+        resp = self.client.get(url, {"page": "2", "page_size": "100"})
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(data["count"], 300)
+        self.assertEqual(data["page"], 2)
+        self.assertEqual(data["page_size"], 100)
+        self.assertEqual(data["total_pages"], 3)
+        self.assertEqual(len(data["results"]), 100)
+
+        # 3. page_size is capped at 100
+        resp = self.client.get(url, {"page": "1", "page_size": "500"})
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(data["count"], 300)
+        self.assertEqual(data["page_size"], 100)
+        self.assertEqual(len(data["results"]), 100)

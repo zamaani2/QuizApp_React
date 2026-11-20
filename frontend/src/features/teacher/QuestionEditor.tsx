@@ -755,6 +755,13 @@ export const QuestionEditor: React.FC = () => {
       </div>
       <h1 className="core-type--heading-3 core-space--margin-bottom-2">{parsedQuestionId ? 'Edit Question' : 'Add Question'}</h1>
       <p className="core-text--muted core-space--margin-bottom-4">{parsedQuestionId ? 'Update the question and check how it appears to students.' : 'Build a question and preview the student experience as you go.'}</p>
+      {quiz.status === 'published' && (quiz.total_attempts ?? 0) > 0 && (
+        <div data-testid="live-quiz-edit-warning">
+          <Alert variant="warning" className="core-space--margin-bottom-3">
+            {quiz.total_attempts} students have attempted this quiz. Changes affect new attempts only.
+          </Alert>
+        </div>
+      )}
       {error && <Alert variant="danger" dismissible onDismiss={() => setError(null)}>{error}</Alert>}
       {statusMessage && <div className="question-editor-toast" role="status" aria-live="polite">{statusMessage}</div>}
 

@@ -1,8 +1,10 @@
-import { apiClient } from './client';
+import { apiClient, type RequestOptions } from './client';
 import type { CurrentUserResponse } from '../types';
 
-export async function getCurrentUser(): Promise<CurrentUserResponse> {
-  return apiClient<CurrentUserResponse>('/api/v1/me/');
+export async function getCurrentUser(
+  options: Pick<RequestOptions, 'skipUnauthorizedRedirect'> = {}
+): Promise<CurrentUserResponse> {
+  return apiClient<CurrentUserResponse>('/api/v1/me/', options);
 }
 
 export async function changePassword(currentPassword: string, newPassword: string): Promise<{ success: boolean; message: string }> {

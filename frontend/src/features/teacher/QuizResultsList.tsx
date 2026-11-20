@@ -20,6 +20,9 @@ export const QuizResultsList: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [tableSearch, setTableSearch] = useState('');
+  const [page, setPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(25);
+  const [totalCount, setTotalCount] = useState<number>(0);
   const [exportQuizzes, setExportQuizzes] = useState<QuizListItem[]>([]);
   const [exportOptions, setExportOptions] = useState<QuizFormOptions | null>(null);
   const [exportOptionsLoading, setExportOptionsLoading] = useState(true);
@@ -50,8 +53,13 @@ export const QuizResultsList: React.FC = () => {
         term_id: exportTermId ? Number(exportTermId) : undefined,
         attempt: exportAttempt,
         include_pending: exportIncludePending,
+        page,
+        page_size: pageSize,
       });
-      if (requestId === resultsRequestId.current) setResults(response.results);
+      if (requestId === resultsRequestId.current) {
+        setResults(response.results);
+        setTotalCount(typeof response.count === 'number' ? response.count : response.results.length);
+      }
     } catch (err) {
       if (requestId === resultsRequestId.current) {
         setError(err instanceof Error ? err.message : 'Failed to load quiz results.');
@@ -66,6 +74,8 @@ export const QuizResultsList: React.FC = () => {
     exportTermId,
     exportAttempt,
     exportIncludePending,
+    page,
+    pageSize,
   ]);
 
   useEffect(() => {
@@ -74,6 +84,7 @@ export const QuizResultsList: React.FC = () => {
 
   useEffect(() => {
     setExportQuizId(quizIdParam || '');
+    setPage(1);
   }, [quizIdParam]);
 
   useEffect(() => {
@@ -351,6 +362,7 @@ export const QuizResultsList: React.FC = () => {
                     value={exportQuizId}
                     onChange={(event) => {
                       setExportQuizId(event.target.value);
+                      setPage(1);
                       clearExportNotice();
                     }}
                   >
@@ -368,6 +380,7 @@ export const QuizResultsList: React.FC = () => {
                     value={exportClassId}
                     onChange={(event) => {
                       setExportClassId(event.target.value);
+                      setPage(1);
                       clearExportNotice();
                     }}
                   >
@@ -386,6 +399,7 @@ export const QuizResultsList: React.FC = () => {
                     onChange={(event) => {
                       setExportYearId(event.target.value);
                       setExportTermId('');
+                      setPage(1);
                       clearExportNotice();
                     }}
                   >
@@ -403,6 +417,7 @@ export const QuizResultsList: React.FC = () => {
                     value={exportTermId}
                     onChange={(event) => {
                       setExportTermId(event.target.value);
+                      setPage(1);
                       clearExportNotice();
                     }}
                   >
@@ -420,6 +435,7 @@ export const QuizResultsList: React.FC = () => {
                     value={exportAttempt}
                     onChange={(event) => {
                       setExportAttempt(event.target.value as 'best' | 'latest' | 'all');
+                      setPage(1);
                       clearExportNotice();
                     }}
                   >
@@ -453,6 +469,7 @@ export const QuizResultsList: React.FC = () => {
                     checked={exportIncludePending}
                     onChange={(event) => {
                       setExportIncludePending(event.target.checked);
+                      setPage(1);
                       clearExportNotice();
                     }}
                   />
@@ -509,10 +526,44 @@ export const QuizResultsList: React.FC = () => {
             loading={loading}
             searchable={true}
             onSearchChange={setTableSearch}
+            onPageSizeChange={(nextPageSize) => {
+              setPageSize(nextPageSize);
+              setPage(1);
+            }}
+            defaultPageSize={pageSize}
+            hidePagination={true}
             searchPlaceholder="Search by student name, admission, or quiz title..."
             emptyTitle="No Results Found"
             emptyDescription="There are no student quiz submissions recorded yet."
           />
+          <div className="data-table__pagination-bar core-space--padding-3" data-testid="results-pagination">
+            <span className="data-table__range">
+              Showing {totalCount > 0 ? (page - 1) * pageSize + 1 : 0}–{Math.min(page * pageSize, totalCount)} of {totalCount}
+            </span>
+            <div className="data-table__pagination">
+              <Button
+                variant="outline-secondary"
+                size="sm"
+                disabled={page <= 1 || loading}
+                onClick={() => setPage((current) => Math.max(1, current - 1))}
+                aria-label="Previous page"
+              >
+                Previous
+              </Button>
+              <span className="core-type--small core-text--muted core-space--padding-x-2">
+                Page {page} of {Math.max(1, Math.ceil(totalCount / pageSize))}
+              </span>
+              <Button
+                variant="outline-secondary"
+                size="sm"
+                disabled={page >= Math.ceil(totalCount / pageSize) || loading}
+                onClick={() => setPage((current) => current + 1)}
+                aria-label="Next page"
+              >
+                Next
+              </Button>
+            </div>
+          </div>
         </div>
       </div>
     </div>

@@ -85,6 +85,7 @@ export interface TeacherAssignmentInput {
   subject_id: number;
   class_id: number;
   academic_year_id: number;
+  confirm?: boolean;
 }
 
 export interface BulkTeacherAssignmentInput {
@@ -94,6 +95,7 @@ export interface BulkTeacherAssignmentInput {
     subject_id: number;
     class_id: number;
   }>;
+  confirm?: boolean;
 }
 
 export interface TeacherAssignmentLookups {

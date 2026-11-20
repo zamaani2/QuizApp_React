@@ -1,7 +1,8 @@
 import { AppIcon } from '../components/common/AppIcon';
-import type { FC, ReactNode } from 'react';
+import { useEffect, type FC, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from './AuthContext';
+import { getCurrentPath, redirectToLogin } from './loginRedirect';
 
 interface RoleGuardProps {
   allowedRoles: string[];
@@ -20,6 +21,10 @@ export const RoleGuard: FC<RoleGuardProps> = ({
 
   if (loading) {
     return null;
+  }
+
+  if (!data?.user) {
+    return <UnauthenticatedRedirect />;
   }
 
   const userRole = data?.user?.role || '';
@@ -65,4 +70,12 @@ export const RoleGuard: FC<RoleGuardProps> = ({
   }
 
   return <>{children}</>;
+};
+
+const UnauthenticatedRedirect: FC = () => {
+  useEffect(() => {
+    redirectToLogin(getCurrentPath());
+  }, []);
+
+  return null;
 };

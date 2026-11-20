@@ -522,6 +522,51 @@ describe('Phase 5 Student Feature Components', () => {
       expect(screen.queryByText('Other section.')).not.toBeInTheDocument();
     });
 
+    it('supports flagging and opens a header submit review summary', async () => {
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          attempt_id: 202,
+          quiz_id: 12,
+          quiz_title: 'Review test',
+          started_at: new Date().toISOString(),
+          server_time: new Date().toISOString(),
+          attempt_deadline_at: null,
+          time_remaining_seconds: null,
+          is_submitted: false,
+          total_questions: 1,
+          answered_count: 0,
+          questions: [{
+            id: 70,
+            order: 1,
+            question_type: 'essay',
+            question_text: 'Review this question.',
+            marks: 1,
+            choices: [],
+          }],
+          existing_responses: {},
+        }),
+      });
+
+      render(
+        <MemoryRouter initialEntries={['/student/take/202']}>
+          <Routes>
+            <Route path="/student/take/:attemptId" element={<StudentQuizTake />} />
+          </Routes>
+        </MemoryRouter>
+      );
+
+      expect(await screen.findByText('Review this question.')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('flag-button'));
+      expect(screen.getByTestId('flag-button')).toHaveAttribute('aria-pressed', 'true');
+
+      fireEvent.click(screen.getByTestId('header-submit-button'));
+      expect(await screen.findByTestId('review-summary')).toBeInTheDocument();
+      expect(within(screen.getByTestId('review-summary')).getByText('Flagged')).toBeInTheDocument();
+      expect(within(screen.getByTestId('review-summary')).getAllByText('1').length).toBeGreaterThanOrEqual(1);
+    });
+
     it('recalculates the absolute deadline after returning from a sleeping tab', async () => {
       vi.useFakeTimers();
       const serverNow = new Date('2026-11-07T05:00:00.000Z');

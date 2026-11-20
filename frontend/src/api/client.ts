@@ -5,6 +5,7 @@ export interface RequestOptions extends Omit<RequestInit, 'body'> {
   body?: unknown;
   timeout?: number;
   timeoutMs?: number;
+  skipUnauthorizedRedirect?: boolean;
 }
 
 export interface DownloadedFile {
@@ -13,6 +14,17 @@ export interface DownloadedFile {
 }
 
 const DEFAULT_TIMEOUT_MS = 20_000;
+let onUnauthorized: ((url: string) => void) | undefined;
+
+export function setOnUnauthorized(handler?: (url: string) => void): void {
+  onUnauthorized = handler;
+}
+
+function notifyUnauthorized(url: string, options: RequestOptions): void {
+  if (!options.skipUnauthorizedRedirect) {
+    onUnauthorized?.(url);
+  }
+}
 
 function createTimeoutSignal(ms: number): { signal: AbortSignal; cleanup: () => void } {
   if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
@@ -40,9 +52,9 @@ function resolveSignal(
     return createTimeoutSignal(timeoutMs);
   }
 
-  if (typeof AbortSignal !== 'undefined' && typeof (AbortSignal as any).any === 'function') {
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.any === 'function') {
     const timeoutObj = createTimeoutSignal(timeoutMs);
-    const combinedSignal = (AbortSignal as any).any([options.signal, timeoutObj.signal]);
+    const combinedSignal = AbortSignal.any([options.signal, timeoutObj.signal]);
     return {
       signal: combinedSignal,
       cleanup: timeoutObj.cleanup,
@@ -89,7 +101,16 @@ export async function downloadAuthenticatedFile(
   options: RequestOptions = {}
 ): Promise<DownloadedFile> {
   const { signal, cleanup } = resolveSignal(options, DEFAULT_TIMEOUT_MS);
-  const { body: _body, timeout: _timeout, timeoutMs: _timeoutMs, headers, credentials, ...fetchOptions } = options;
+  const {
+    body: _body,
+    timeout: _timeout,
+    timeoutMs: _timeoutMs,
+    skipUnauthorizedRedirect: _skipUnauthorizedRedirect,
+    headers,
+    credentials,
+    ...fetchOptions
+  } = options;
+  void [_body, _timeout, _timeoutMs, _skipUnauthorizedRedirect];
   try {
     const response = await fetch(url, {
       ...fetchOptions,
@@ -108,6 +129,7 @@ export async function downloadAuthenticatedFile(
           message: response.statusText || `Request failed with status ${response.status}`,
         };
       }
+      if (response.status === 401) notifyUnauthorized(url, options);
       throw new ApiError(response.status, payload);
     }
 
@@ -174,7 +196,25 @@ export async function apiClient<T>(url: string, options: RequestOptions = {}): P
   }
 
   const { signal, cleanup } = resolveSignal(options, DEFAULT_TIMEOUT_MS);
-  const { body: _body, timeout: _timeout, timeoutMs: _timeoutMs, headers: _headers, method: _method, credentials: _credentials, ...fetchOptions } = options;
+  const {
+    body: _body,
+    timeout: _timeout,
+    timeoutMs: _timeoutMs,
+    skipUnauthorizedRedirect: _skipUnauthorizedRedirect,
+    headers: _headers,
+    method: _method,
+    credentials: _credentials,
+    ...fetchOptions
+  } = options;
+  void [
+    _body,
+    _timeout,
+    _timeoutMs,
+    _skipUnauthorizedRedirect,
+    _headers,
+    _method,
+    _credentials,
+  ];
 
   try {
     const response = await fetch(url, {
@@ -196,6 +236,7 @@ export async function apiClient<T>(url: string, options: RequestOptions = {}): P
           message: response.statusText || `Request failed with status ${response.status}`,
         };
       }
+      if (response.status === 401) notifyUnauthorized(url, options);
       throw new ApiError(response.status, payload);
     }
 

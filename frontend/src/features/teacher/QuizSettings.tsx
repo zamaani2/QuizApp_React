@@ -12,6 +12,7 @@ import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 import { Modal } from '../../components/common/Modal';
 
 type ResultsOption = 'answers_and_score' | 'score_only' | 'hidden';
+type ReleasedResultsOption = 'score_only' | 'score_and_answers' | 'score_answers_and_correct_answers';
 
 function toLocalDateTimeString(iso?: string | null): string {
   if (!iso) return '';
@@ -61,6 +62,7 @@ export const QuizSettings: React.FC = () => {
   const [availableUntil, setAvailableUntil] = useState('');
 
   const [resultsOption, setResultsOption] = useState<ResultsOption>('answers_and_score');
+  const [releasedResultsOption, setReleasedResultsOption] = useState<ReleasedResultsOption>('score_answers_and_correct_answers');
 
   const [randomizeQuestions, setRandomizeQuestions] = useState(false);
   const [randomizeAnswers, setRandomizeAnswers] = useState(false);
@@ -118,6 +120,13 @@ export const QuizSettings: React.FC = () => {
     } else {
       setResultsOption('hidden');
     }
+    setReleasedResultsOption(
+      !quiz.allow_review
+        ? 'score_only'
+        : quiz.show_correct_answers
+          ? 'score_answers_and_correct_answers'
+          : 'score_and_answers'
+    );
 
     setRandomizeQuestions(Boolean(quiz.randomize_questions));
     setRandomizeAnswers(Boolean(quiz.randomize_answers));
@@ -184,6 +193,13 @@ export const QuizSettings: React.FC = () => {
     }
     if (resultsOption !== initialResults) return true;
 
+    const initialReleasedResults: ReleasedResultsOption = !initialQuiz.allow_review
+      ? 'score_only'
+      : initialQuiz.show_correct_answers
+        ? 'score_answers_and_correct_answers'
+        : 'score_and_answers';
+    if (releasedResultsOption !== initialReleasedResults) return true;
+
     if (randomizeQuestions !== Boolean(initialQuiz.randomize_questions)) return true;
     if (randomizeAnswers !== Boolean(initialQuiz.randomize_answers)) return true;
 
@@ -209,6 +225,7 @@ export const QuizSettings: React.FC = () => {
     availableFrom,
     availableUntil,
     resultsOption,
+    releasedResultsOption,
     randomizeQuestions,
     randomizeAnswers,
     requirePassword,
@@ -306,8 +323,12 @@ export const QuizSettings: React.FC = () => {
       available_from: availabilityMode === 'schedule' && availableFrom ? new Date(availableFrom).toISOString() : null,
       available_until: availabilityMode === 'schedule' && availableUntil ? new Date(availableUntil).toISOString() : null,
       show_results_immediately: resultsOption === 'answers_and_score' || resultsOption === 'score_only',
-      show_correct_answers: resultsOption === 'answers_and_score',
-      allow_review: resultsOption !== 'score_only',
+      show_correct_answers: resultsOption === 'hidden'
+        ? releasedResultsOption === 'score_answers_and_correct_answers'
+        : resultsOption === 'answers_and_score',
+      allow_review: resultsOption === 'hidden'
+        ? releasedResultsOption !== 'score_only'
+        : resultsOption !== 'score_only',
       randomize_questions: randomizeQuestions,
       randomize_answers: randomizeAnswers,
       require_password: requirePassword,
@@ -395,6 +416,13 @@ export const QuizSettings: React.FC = () => {
         <Alert variant="success" dismissible onDismiss={() => setSuccessMessage(null)}>
           {successMessage}
         </Alert>
+      )}
+      {initialQuiz.status === 'published' && (initialQuiz.total_attempts ?? 0) > 0 && (
+        <div data-testid="live-quiz-edit-warning">
+          <Alert variant="warning" className="core-space--margin-bottom-3">
+            {initialQuiz.total_attempts} students have attempted this quiz. Changes affect new attempts only.
+          </Alert>
+        </div>
       )}
 
       <form onSubmit={handleSave} noValidate>
@@ -764,10 +792,10 @@ export const QuizSettings: React.FC = () => {
                   />
                   <div>
                     <span className="core-field__check-label core-type--weight-semibold">
-                      Score and answers right away
+                      Score, answers, and correct answers right away
                     </span>
                     <div className="core-type--small core-text--muted">
-                      Students view their score, question responses, and correct answer keys immediately after submitting.
+                      Students see their score, question responses, and correct answer keys immediately after submitting.
                     </div>
                   </div>
                 </label>
@@ -790,23 +818,66 @@ export const QuizSettings: React.FC = () => {
                   </div>
                 </label>
 
-                <label className="core-field__check core-display-flex core-layout--align-start core-layout--gap-2">
-                  <input
-                    type="radio"
-                    name="results_option"
-                    className="core-field__check-input"
-                    checked={resultsOption === 'hidden'}
-                    onChange={() => setResultsOption('hidden')}
-                  />
-                  <div>
-                    <span className="core-field__check-label core-type--weight-semibold">
-                      Hide until I release them
-                    </span>
-                    <div className="core-type--small core-text--muted">
-                      Results and reviews are withheld from students until explicitly made available.
+                <div>
+                  <label className="core-field__check core-display-flex core-layout--align-start core-layout--gap-2">
+                    <input
+                      type="radio"
+                      name="results_option"
+                      className="core-field__check-input"
+                      checked={resultsOption === 'hidden'}
+                      onChange={() => setResultsOption('hidden')}
+                    />
+                    <div>
+                      <span className="core-field__check-label core-type--weight-semibold">
+                        Hide until I release them
+                      </span>
+                      <div className="core-type--small core-text--muted">
+                        Scores and answer reviews stay hidden until you release results. Choose what students will see after release:
+                      </div>
                     </div>
-                  </div>
-                </label>
+                  </label>
+                  {resultsOption === 'hidden' && (
+                    <fieldset
+                      className="core-display-flex core-layout--column core-layout--gap-2 core-space--margin-top-2 core-space--margin-left-4"
+                      aria-label="Results shown after release"
+                    >
+                      <legend className="core-type--small core-type--weight-semibold">When released, show:</legend>
+                      <label className="core-field__check core-display-flex core-layout--align-start core-layout--gap-2">
+                        <input
+                          type="radio"
+                          name="released_results_option"
+                          className="core-field__check-input"
+                          aria-label="Score only"
+                          checked={releasedResultsOption === 'score_only'}
+                          onChange={() => setReleasedResultsOption('score_only')}
+                        />
+                        <span className="core-field__check-label">Score only</span>
+                      </label>
+                      <label className="core-field__check core-display-flex core-layout--align-start core-layout--gap-2">
+                        <input
+                          type="radio"
+                          name="released_results_option"
+                          className="core-field__check-input"
+                          aria-label="Score and answers"
+                          checked={releasedResultsOption === 'score_and_answers'}
+                          onChange={() => setReleasedResultsOption('score_and_answers')}
+                        />
+                        <span className="core-field__check-label">Score and answers</span>
+                      </label>
+                      <label className="core-field__check core-display-flex core-layout--align-start core-layout--gap-2">
+                        <input
+                          type="radio"
+                          name="released_results_option"
+                          className="core-field__check-input"
+                          aria-label="Score, answers and correct answers"
+                          checked={releasedResultsOption === 'score_answers_and_correct_answers'}
+                          onChange={() => setReleasedResultsOption('score_answers_and_correct_answers')}
+                        />
+                        <span className="core-field__check-label">Score, answers and correct answers</span>
+                      </label>
+                    </fieldset>
+                  )}
+                </div>
               </div>
             </div>
           )}

@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import {
   Home,
   HelpCircle,
-  Award,
+  CircleCheck,
   User,
   TrendingUp,
   PanelLeftClose,
@@ -44,7 +44,7 @@ export const STUDENT_NAV_ITEMS: StudentNavItem[] = [
     id: 'results',
     label: 'Results',
     to: '/student/attempts',
-    icon: Award,
+    icon: CircleCheck,
     isActive: (p) => p.startsWith('/student/attempts'),
   },
   {

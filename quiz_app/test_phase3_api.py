@@ -9,7 +9,9 @@ Covers:
 - GET /api/v1/dashboard/admin/
 """
 import datetime
+from io import StringIO
 from unittest.mock import patch
+from django.core.management import call_command
 from django.test import TestCase, Client
 from django.urls import reverse
 
@@ -286,6 +288,96 @@ class Phase3ApiTests(TestCase):
         blocked_delete = self.client.delete(detail_url)
         self.assertEqual(blocked_delete.status_code, 400)
         self.assertTrue(SchoolInformation.objects.filter(pk=self.school_a.pk).exists())
+
+    def test_superadmin_current_period_update_syncs_flags_and_preserves_omissions(self):
+        self.client.force_login(self.superadmin)
+        self.school_a.current_academic_year = self.academic_year_a
+        self.school_a.current_term = self.term_a
+        self.school_a.save()
+        AcademicYear.objects.filter(pk=self.academic_year_a.pk).update(
+            is_current=False
+        )
+        Term.objects.filter(pk=self.term_a.pk).update(is_current=False)
+
+        next_year = AcademicYear.objects.create(
+            name="2027-2028",
+            start_date=datetime.date(2027, 1, 1),
+            end_date=datetime.date(2027, 12, 31),
+            school=self.school_a,
+        )
+        next_term = Term.objects.create(
+            academic_year=next_year,
+            term_number=1,
+            start_date=datetime.date(2027, 1, 1),
+            end_date=datetime.date(2027, 4, 30),
+            school=self.school_a,
+        )
+        detail_url = reverse(
+            "quiz_app:api_superadmin_school_detail", args=[self.school_a.pk]
+        )
+        school_fields = {
+            "name": self.school_a.name,
+            "short_name": self.school_a.short_name,
+            "address": self.school_a.address,
+            "phone_number": self.school_a.phone_number,
+        }
+
+        response = self.client.post(
+            detail_url,
+            {
+                **school_fields,
+                "current_academic_year": str(next_year.pk),
+                "current_term": str(next_term.pk),
+            },
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.school_a.refresh_from_db()
+        self.academic_year_a.refresh_from_db()
+        self.term_a.refresh_from_db()
+        next_year.refresh_from_db()
+        next_term.refresh_from_db()
+        self.assertEqual(self.school_a.current_academic_year, next_year)
+        self.assertEqual(self.school_a.current_term, next_term)
+        self.assertFalse(self.academic_year_a.is_current)
+        self.assertFalse(self.term_a.is_current)
+        self.assertTrue(next_year.is_current)
+        self.assertTrue(next_term.is_current)
+
+        response = self.client.post(detail_url, school_fields)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.school_a.refresh_from_db()
+        self.assertEqual(self.school_a.current_academic_year, next_year)
+        self.assertEqual(self.school_a.current_term, next_term)
+
+    def test_check_current_period_reports_and_repairs_flag_mismatches(self):
+        SchoolInformation.objects.filter(pk=self.school_a.pk).update(
+            current_academic_year=self.academic_year_a,
+            current_term=self.term_a,
+        )
+        AcademicYear.objects.filter(school=self.school_a).update(is_current=False)
+        AcademicYear.objects.filter(pk=self.academic_year_b.pk).update(
+            is_current=False
+        )
+        Term.objects.filter(school=self.school_a).update(is_current=False)
+
+        report = StringIO()
+        call_command("check_current_period", stdout=report)
+        self.assertIn(f"School #{self.school_a.pk}", report.getvalue())
+        self.assertIn("found 1 with inconsistent", report.getvalue())
+        self.assertFalse(
+            AcademicYear.objects.get(pk=self.academic_year_a.pk).is_current
+        )
+
+        repair_report = StringIO()
+        call_command("check_current_period", "--fix", stdout=repair_report)
+        self.assertIn("repaired 1 of 1", repair_report.getvalue())
+        self.assertTrue(
+            AcademicYear.objects.get(pk=self.academic_year_a.pk).is_current
+        )
+        self.assertFalse(
+            AcademicYear.objects.get(pk=self.academic_year_b.pk).is_current
+        )
+        self.assertTrue(Term.objects.get(pk=self.term_a.pk).is_current)
 
     def test_superadmin_school_api_is_forbidden_to_school_admin(self):
         self.client.force_login(self.admin_a)

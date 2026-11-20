@@ -160,6 +160,9 @@ describe('StudentAppLayout Component', () => {
       'Progress',
       'Account',
     ]);
+    const results = STUDENT_NAV_ITEMS.find((item) => item.id === 'results');
+    const progress = STUDENT_NAV_ITEMS.find((item) => item.id === 'progress');
+    expect(results?.icon).not.toBe(progress?.icon);
   });
 
   it('clears quiz drafts from localStorage when signing out', () => {

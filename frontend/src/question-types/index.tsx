@@ -324,7 +324,10 @@ const OrderingPlayer: React.FC<QuestionTypePlayerProps> = ({ question, response,
       <button
         type="button"
         className="stu-btn-primary core-space--margin-top-2"
-        onClick={() => onChange({ answer_data: { items: [...items] } })}
+        onClick={() => onChange({
+          text_answer: items.join(';'),
+          answer_data: { items: [...items] },
+        }, true)}
       >
         Confirm this order
       </button>

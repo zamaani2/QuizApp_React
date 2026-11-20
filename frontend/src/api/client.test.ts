@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { apiClient } from './client';
+import { apiClient, downloadAuthenticatedFile, setOnUnauthorized } from './client';
+import { getCurrentUser } from './me';
 import { ApiError } from '../types';
 
 describe('apiClient', () => {
@@ -8,6 +9,7 @@ describe('apiClient', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     document.cookie = '';
+    setOnUnauthorized(undefined);
   });
 
   afterEach(() => {
@@ -74,6 +76,49 @@ describe('apiClient', () => {
       expect(apiErr.code).toBe('UNAUTHORIZED');
       expect(apiErr.message).toBe('Authentication required');
     }
+  });
+
+  it('notifies the unauthorized handler for 401 responses unless explicitly opted out', async () => {
+    const handler = vi.fn();
+    setOnUnauthorized(handler);
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 401,
+      statusText: 'Unauthorized',
+      json: async () => ({ code: 'UNAUTHORIZED', message: 'Authentication required' }),
+    });
+
+    await expect(apiClient('/api/v1/page-data/')).rejects.toThrow(ApiError);
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(handler).toHaveBeenCalledWith('/api/v1/page-data/');
+
+    await expect(apiClient('/api/v1/exam-save/', {
+      method: 'POST',
+      body: {},
+      skipUnauthorizedRedirect: true,
+    })).rejects.toThrow(ApiError);
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(global.fetch).toHaveBeenLastCalledWith('/api/v1/exam-save/', expect.not.objectContaining({
+      skipUnauthorizedRedirect: true,
+    }));
+  });
+
+  it('handles unauthorized downloads but excludes the current-user bootstrap request', async () => {
+    const handler = vi.fn();
+    setOnUnauthorized(handler);
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 401,
+      statusText: 'Unauthorized',
+      json: async () => ({ code: 'UNAUTHORIZED', message: 'Authentication required' }),
+    });
+
+    await expect(downloadAuthenticatedFile('/api/v1/export/')).rejects.toThrow(ApiError);
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(handler).toHaveBeenCalledWith('/api/v1/export/');
+
+    await expect(getCurrentUser({ skipUnauthorizedRedirect: true })).rejects.toThrow(ApiError);
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 
   it('throws ApiError with payload on 403 response', async () => {

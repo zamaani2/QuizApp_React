@@ -1,4 +1,4 @@
-import { apiClient } from './client';
+import { apiClient, type RequestOptions } from './client';
 import type {
   StudentDashboardData,
   StudentQuizzesResponse,
@@ -48,8 +48,11 @@ export const studentApi = {
     });
   },
 
-  getStudentQuizTake(attemptId: number): Promise<StudentQuizTakeData> {
-    return apiClient<StudentQuizTakeData>(`/api/v1/student/attempts/${attemptId}/take/`);
+  getStudentQuizTake(
+    attemptId: number,
+    options: Pick<RequestOptions, 'skipUnauthorizedRedirect'> = {}
+  ): Promise<StudentQuizTakeData> {
+    return apiClient<StudentQuizTakeData>(`/api/v1/student/attempts/${attemptId}/take/`, options);
   },
 
   saveStudentResponse(
@@ -61,32 +64,42 @@ export const studentApi = {
       choice_ids?: number[];
       text_answer?: string;
       answer_data?: StudentAnswerData;
-    }
+    },
+    options: Pick<RequestOptions, 'skipUnauthorizedRedirect'> = {}
   ): Promise<SaveResponseResult> {
     return apiClient<SaveResponseResult>(`/api/v1/student/attempts/${attemptId}/save/`, {
       method: 'POST',
       body: data,
+      ...options,
     });
   },
 
-  submitStudentQuiz(attemptId: number): Promise<SubmitQuizResponse> {
+  submitStudentQuiz(
+    attemptId: number,
+    options: Pick<RequestOptions, 'skipUnauthorizedRedirect'> = {}
+  ): Promise<SubmitQuizResponse> {
     return apiClient<SubmitQuizResponse>(`/api/v1/student/attempts/${attemptId}/submit/`, {
       method: 'POST',
       body: {},
+      ...options,
     });
   },
 
-  submitStudentSection(attemptId: number, sectionId: number): Promise<{
-    success: boolean;
-    active_section_id: number | null;
-    section_timing_enabled: boolean;
-    server_time?: string;
-    attempt_deadline_at?: string | null;
-    section_deadline_at?: string | null;
-  }> {
+  submitStudentSection(
+    attemptId: number,
+    sectionId: number,
+    options: Pick<RequestOptions, 'skipUnauthorizedRedirect'> = {}
+  ): Promise<{
+      success: boolean;
+      active_section_id: number | null;
+      section_timing_enabled: boolean;
+      server_time?: string;
+      attempt_deadline_at?: string | null;
+      section_deadline_at?: string | null;
+    }> {
     return apiClient(
       `/api/v1/student/attempts/${attemptId}/sections/${sectionId}/submit/`,
-      { method: 'POST', body: {} }
+      { method: 'POST', body: {}, ...options }
     );
   },
 

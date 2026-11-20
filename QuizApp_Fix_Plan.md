@@ -47,15 +47,15 @@ Do not change unrelated behaviour. At the end, list the files changed and the co
 | 14 | P1-6 | Grading screen wipes unsaved marks | High | Confirmed | Implemented | Teachers lose typed marks |
 | 15 | P1-5 | Fractional marks are silently truncated | High | Confirmed | Implemented | Half-marks silently altered |
 | 16 | P1-8 | Teacher views and export use live quiz values; students see the snapshot | High | Confirmed | Implemented | Teacher, export and student totals disagree |
-| 17 | P1-10 | Student import: Excel dates, timeouts, late errors | High | Likely | Partially implemented | Roster imports may fail or time out |
-| 18 | P1-7 | Results and grading lists silently truncated | Medium | Confirmed | Not implemented | Lists silently cut at 250 / 100 rows |
-| 19 | P1-21 | No session-expiry handling in the SPA | Medium | Confirmed | Partially implemented | Expired session leaves dead-end screens |
+| 17 | P1-10 | Student import: Excel dates, timeouts, late errors | High | Likely | Implemented | Dates, dry-run validation, bounded batches, and admission-number CSV |
+| 18 | P1-7 | Results and grading lists silently truncated | Medium | Confirmed | Implemented | Real pagination (page, page_size, total), class annotation/prefetch, UI controls |
+| 19 | P1-21 | No session-expiry handling in the SPA | Medium | Confirmed | Implemented | Expired sessions redirect to login; exam drafts stay local |
 | 20 | P1-9 | No regrade, and auto-graded answers can't be reviewed | Medium | Confirmed | Implemented | No fix path for a wrong answer key |
 | 21 | P1-11 | Publish checks bypassable via `PATCH`; question validity unchecked | Medium | Confirmed | Partially implemented | API-only publish bypass; unchecked question validity |
-| 22 | P1-12 | Raw exception text returned to students | Medium | Confirmed | Not implemented | Leaks internal error text to students |
-| 23 | P1-17 | CI does not mirror production | Medium | Confirmed | Partially implemented | CI misses production-only failures |
+| 22 | P1-12 | Raw exception text returned to students | Medium | Confirmed | Implemented | Unexpected errors are logged and return a generic retryable 500 |
+| 23 | P1-17 | CI does not mirror production | Medium | Confirmed | Implemented | Django tests use PostgreSQL 16/Redis 7 with DEBUG=False; frontend and Docker builds are checked |
 | 24 | P1-14 | Hardening: NaN marks, quiz-password guessing | Medium | Confirmed | Not implemented | Hardening against bad input and password guessing |
-| 25 | P1-18 | Deployment hardening | Medium | Verify | Partially implemented | HTTPS, root container, cross-school fallbacks |
+| 25 | P1-18 | Deployment hardening | Medium | Confirmed | Partially implemented | HTTPS settings, non-root runtime, term isolation, and duplicate-email placeholders; media and shared setup links remain |
 | 26 | P1-15 | Settings page semantics and edit warnings | Medium | Confirmed | Partially implemented | Misleading results options; no edit warnings |
 | 27 | P1-22 | Two code paths set the current year/term differently | Medium | Likely | Not implemented | Current year/term can disagree between paths |
 | 28 | P1-20 | School-settings API footguns | Medium | Confirmed in the API; the UI sends safe values | Not implemented | API footguns (the UI itself is safe) |
@@ -471,13 +471,13 @@ still show the original total and the same pass/fail.
 
 ## Rank 17 · P1-10 — Student import: Excel dates, timeouts, late errors [Likely]
 
-**Implementation status: Partially implemented.** The import flow has preview and row validation, but Excel date normalization, dry-run import, chunk/progress handling, and admission-number CSV delivery are incomplete.
+**Implementation status: Implemented.** Date values are normalized for Excel date cells and accept ISO, ISO datetime, and `DD/MM/YYYY` inputs. The API validates the full roster without writing, then commits in batches of 50; the dialog displays row errors before confirmation and reports batch progress. Successful generated admission numbers are returned and available as a CSV download.
 
 **Where:** `quiz_app/utils/import_utils.py`, `quiz_app/services/directory_management.py` (`import_students`), `frontend/src/features/admin/StudentImportDialog.tsx`.
 **Problems:**
-- XLSX date cells are read as `datetime` → `isoformat()` → `"2010-05-12T00:00:00"`, which `date.fromisoformat` rejects. (Verify with a real roster.)
-- Every student gets a full password hash (~0.2–0.4 s), so a few hundred rows may hit gunicorn's 120 s timeout. (Measure.)
-- Errors are only shown after the import is committed, and generated admission numbers aren't handed back.
+- XLSX date cells and date strings now normalize to ISO dates before model validation.
+- Measured the original 500-row import at 367.47 seconds. A 50-row write request took 31.00 seconds in the same local test environment, so large imports use bounded batches rather than increasing gunicorn timeouts.
+- Dry-run row errors are shown before confirmation; successful admission numbers are returned and downloadable as CSV.
 
 **Prompt:**
 ```text
@@ -502,7 +502,7 @@ Tests: xlsx with real date cells imports; dd/mm/yyyy imports; dry run writes not
 
 ## Rank 18 · P1-7 — Results and grading lists silently truncated [Confirmed]
 
-**Implementation status: Not implemented.** Teacher results still cap at 250 and grading at 100 without pagination metadata.
+**Implementation status: Implemented.** Real pagination (`page`, `page_size` capped at 100, `count`, `total_pages`), `current_class_name` annotated/prefetched in SQL, manual-grading SQL filters, and UI "Showing X–Y of Z" controls on results and grading queue.
 
 **Where:** `teacher_results_api_view` returns at most 250 rows, with `count=len(results)`; `teacher_grading_api_view` stops at 100. Neither tells the teacher. Per-row `get_current_class()` is N+1, and the grading list with `include_graded=1` scans every graded attempt.
 **Fix:** real pagination (`page`, `page_size`, `total`), UI "Showing X of Y", prefetch/annotate the class, and filter manual-grading attempts in SQL.
@@ -522,7 +522,7 @@ Tests: 300 attempts paginate correctly and count is 300; page_size is capped.
 
 ## Rank 19 · P1-21 — No session-expiry handling in the SPA [Confirmed]
 
-**Implementation status: Partially implemented.** The app shows a sign-in gate when initial auth loading returns 401, but there is no global handler for later API 401s.
+**Implementation status: Implemented.** The shared API client notifies the AuthProvider once for unauthorized API and download requests. The initial `/me` bootstrap and student exam requests opt out; later session failures redirect to `/login/` with the current path in `next`. RoleGuard redirects missing users while retaining the restricted message for authenticated users with the wrong role.
 
 **Where:** `frontend/src/api/client.ts`, `frontend/src/auth/AuthContext.tsx`, `frontend/src/auth/RoleGuard.tsx`.
 **Problem:** `apiClient` throws an `ApiError` on 401 and nothing handles it globally. `AuthContext` calls `/me` once at mount and, on failure, just stores the error. If a session ends while a tab is open (idle teacher, logout in another tab, server restart clearing sessions), each screen shows its own error. A freshly loaded unauthenticated state renders "Access Restricted — Your current role (anonymous)…" with a "Go to My Portal" button that links to `/admin/dashboard`, which fails the same way. Nothing tells the user to sign in again.
@@ -590,9 +590,9 @@ number; valid quiz still publishes.
 
 ## Rank 22 · P1-12 — Raw exception text returned to students [Confirmed]
 
-**Implementation status: Not implemented.** Student start/save/section-submit handlers still return str(e) in 500 responses.
+**Implementation status: Implemented.** Student start, save, section-submit, and submit API handlers log unexpected exceptions and return a generic `SERVER_ERROR` response. Save failures remain HTTP 500 responses, which the client retries.
 
-**Where:** the `except Exception as e: return JsonResponse({"message": str(e)}, status=500)` handlers in `student_quiz_start_api_view`, `student_quiz_save_api_view`, `student_quiz_section_submit_api_view` (`quiz_app/api_views.py`).
+**Where:** `student_quiz_start_api_view`, `student_quiz_save_api_view`, `student_quiz_section_submit_api_view`, and `student_quiz_submit_api_view` in `quiz_app/api_views.py`; mocked exception coverage in `quiz_app/test_phase5_api.py`.
 
 **Prompt:**
 ```text
@@ -606,9 +606,9 @@ retryable). Test: force an exception (mock) and assert the response body contain
 
 ## Rank 23 · P1-17 — CI does not mirror production [Confirmed]
 
-**Implementation status: Partially implemented.** CI now runs frontend typecheck/tests/build and Django checks/tests, but Django CI still uses SQLite with DEBUG enabled rather than mirroring production.
+**Implementation status: Implemented.** The main CI workflow runs Django checks, migration checks, and tests with PostgreSQL 16, Redis 7, and `DEBUG=False`; frontend lint, type-check, tests, and build run with cached npm dependencies. A cached Docker build job verifies the image without pushing it.
 
-**Where:** `.github/workflows/django-tests.yml` (SQLite, `DEBUG=True`, no lint), `playwright-tests.yml` (one module).
+**Where:** `.github/workflows/django-tests.yml`; the separate browser-test workflow remains in `.github/workflows/playwright-tests.yml`.
 
 **Prompt:**
 ```text
@@ -641,17 +641,17 @@ safely; otherwise keep verify_password backward compatible with plaintext until 
 Tests for each.
 ```
 
-## Rank 25 · P1-18 — Deployment hardening [Verify]
+## Rank 25 · P1-18 — Deployment hardening [Confirmed]
 
-**Implementation status: Partially implemented.** Docker has health checks, proxy/security settings, and WhiteNoise for static files; non-root container, production media serving, and cross-school fallback review remain.
+**Implementation status: Partially implemented.** HTTPS proxy settings, a non-root container, school-scoped current-term lookup, and duplicate-student-email placeholders are implemented. Production media serving and delivery of setup links to siblings sharing an email still need decisions.
 
 | Item | Where | Fix |
 |---|---|---|
-| Behind HTTPS proxies, `request.is_secure()` is false | `settings.py` | Add `SECURE_PROXY_SSL_HEADER`, env-driven `SECURE_SSL_REDIRECT`, `SECURE_HSTS_*` |
-| Container runs as root | `Dockerfile` | Add a non-root user and `--chown` |
-| `get_current_term()` falls back to any school's current term | `SchoolInformation.get_current_term` in `models.py` | Never fall back across schools; find callers and pass the school |
-| `User.email` is unique, so siblings can't share a parent email | `User` model, student signal | Don't copy the parent email into `User.email` (use a placeholder), or drop the unique constraint |
-| Django admin exposed at `/admin/` | `quiz_system/urls.py` | Confirm it's superuser-only (middleware appears to do this); consider a non-default path |
+| Behind HTTPS proxies, `request.is_secure()` is false | `settings.py`, `.env.example` | Configure trusted proxy header, HTTPS redirect, and HSTS duration |
+| Container runs as root | `Dockerfile` | Add a non-root user and set ownership for runtime-writable paths |
+| `get_current_term()` falls back to any school's current term | `SchoolInformation.get_current_term` in `models.py` | Scope fallback to the requested school; no external callers were found |
+| `User.email` is unique, so siblings can't share a parent email | `User` model, student signal | Use the admission-number placeholder when the supplied email is already in use |
+| Django admin exposed at `/admin/` | `quiz_system/urls.py`, `quiz_app/middleware.py` | Existing middleware restricts access; leave the route unchanged |
 
 **Prompt:**
 ```text

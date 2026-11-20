@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { StudentQuizTake } from './StudentQuizTake';
+import { setOnUnauthorized } from '../../api/client';
 import fs from 'fs';
 import path from 'path';
 
@@ -83,11 +84,13 @@ describe('S-2: Exam Screen Specification', () => {
     draftStorage.clear();
     vi.stubGlobal('localStorage', localStorageMock);
     vi.restoreAllMocks();
+    setOnUnauthorized(undefined);
   });
 
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    setOnUnauthorized(undefined);
   });
 
   const renderExam = async (takeData = buildTakeData()) => {
@@ -426,6 +429,8 @@ describe('S-2: Exam Screen Specification', () => {
 
   describe('Session Auth Required, Time Expiry, and Choose-N Review', () => {
     it('shows a persistent banner on 401 session expiry with a Retry button', async () => {
+      const unauthorizedHandler = vi.fn();
+      setOnUnauthorized(unauthorizedHandler);
       global.fetch = vi.fn().mockImplementation((url: string) => {
         if (url.includes('/save/')) {
           return Promise.resolve({
@@ -466,6 +471,8 @@ describe('S-2: Exam Screen Specification', () => {
         'Your session expired. Open a new tab, sign in, then return here; your answers are saved on this device.'
       );
       expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+      expect(unauthorizedHandler).not.toHaveBeenCalled();
+      expect(localStorage.getItem('quiz_draft_501')).not.toBeNull();
     });
 
     it('clears quiz draft from localStorage when save encounters TIME_EXPIRED', async () => {

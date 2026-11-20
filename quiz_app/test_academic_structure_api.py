@@ -35,6 +35,7 @@ class AcademicStructureApiTests(TestCase):
             short_name="ALPHA",
             slug="alpha-high",
             school_code="ALP01",
+            phone_number="1111",
             is_active=True,
         )
 
@@ -119,6 +120,39 @@ class AcademicStructureApiTests(TestCase):
         self.school_a.current_academic_year = self.year_a1
         self.school_a.current_term = self.term_a1
         self.school_a.save()
+
+    def test_current_term_lookup_does_not_fall_back_to_another_school(self):
+        self.assertEqual(
+            SchoolInformation.get_current_term(self.school_a),
+            self.term_a1,
+        )
+        self.school_a.current_term = None
+        self.school_a.save(update_fields=["current_term"])
+        self.term_a1.is_current = False
+        self.term_a1.save(update_fields=["is_current"])
+        year_b = AcademicYear.objects.create(
+            name="2026/2027",
+            start_date=datetime.date(2026, 9, 1),
+            end_date=datetime.date(2027, 7, 1),
+            is_current=True,
+            school=self.school_b,
+        )
+        term_b = Term.objects.create(
+            academic_year=year_b,
+            term_number=1,
+            start_date=datetime.date(2026, 9, 1),
+            end_date=datetime.date(2026, 12, 15),
+            is_current=True,
+            school=self.school_b,
+        )
+
+        self.assertIsNone(SchoolInformation.get_current_term(self.school_a))
+        self.assertEqual(SchoolInformation.get_current_term(self.school_b), term_b)
+        SchoolInformation.objects.filter(pk=self.school_a.pk).update(
+            current_term=term_b
+        )
+        self.school_a.refresh_from_db()
+        self.assertIsNone(SchoolInformation.get_current_term(self.school_a))
 
     def test_academic_legacy_pages_always_redirect_to_react(self):
         self.client.force_login(self.admin_a)
@@ -653,7 +687,6 @@ class AcademicStructureApiTests(TestCase):
                         "report_header": "Updated report header",
                         "report_footer": "Updated report footer",
                         "grading_system_description": "Updated grading rules",
-                        "is_active": "false",
                         "current_academic_year_id": str(self.year_a1.pk),
                         "current_term_id": str(self.term_a1.pk),
                         "logo": SimpleUploadedFile(
@@ -672,10 +705,70 @@ class AcademicStructureApiTests(TestCase):
                 self.assertEqual(
                     self.school_a.grading_system_description, "Updated grading rules"
                 )
-                self.assertFalse(self.school_a.is_active)
+                self.assertTrue(self.school_a.is_active)
                 self.assertTrue(self.school_a.logo.name)
                 self.assertTrue(self.school_a.school_stamp.name)
                 self.assertEqual(response.json()["school"]["name"], "Alpha Updated")
+
+    def test_school_settings_partial_update_preserves_current_period(self):
+        self.client.login(username="admin_a", password=self.password)
+
+        response = self.client.put(
+            reverse("quiz_app:api_school_settings"),
+            data=json.dumps({"name": "Alpha Partial Update"}),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.school_a.refresh_from_db()
+        self.year_a1.refresh_from_db()
+        self.term_a1.refresh_from_db()
+        self.assertEqual(self.school_a.current_academic_year, self.year_a1)
+        self.assertEqual(self.school_a.current_term, self.term_a1)
+        self.assertTrue(self.year_a1.is_current)
+        self.assertTrue(self.term_a1.is_current)
+
+    def test_school_admin_cannot_deactivate_school_from_settings(self):
+        self.client.login(username="admin_a", password=self.password)
+
+        response = self.client.put(
+            reverse("quiz_app:api_school_settings"),
+            data=json.dumps({"is_active": False}),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.school_a.refresh_from_db()
+        self.assertTrue(self.school_a.is_active)
+
+    def test_school_settings_rejects_oversized_and_unsupported_images(self):
+        self.client.login(username="admin_a", password=self.password)
+        url = reverse("quiz_app:api_school_settings")
+        oversized_logo = SimpleUploadedFile(
+            "oversized.png",
+            b"x" * (2 * 1024 * 1024 + 1),
+            content_type="image/png",
+        )
+
+        response = self.client.post(url, {"logo": oversized_logo})
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("logo", response.json()["fields"])
+
+        image_bytes = (
+            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00"
+            b"\x00\x01\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDAT"
+            b"\x08\xd7c\xf8\xff\xff?\x00\x05\xfe\x02\xfe\xa7\x89\x81\x81"
+            b"\x00\x00\x00\x00IEND\xaeB`\x82"
+        )
+        mislabeled_logo = SimpleUploadedFile(
+            "school-logo.jpg", image_bytes, content_type="image/jpeg"
+        )
+
+        response = self.client.post(url, {"logo": mislabeled_logo})
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("logo", response.json()["fields"])
 
     def test_school_settings_rejects_cross_school_year_and_term(self):
         self.client.login(username="admin_a", password=self.password)

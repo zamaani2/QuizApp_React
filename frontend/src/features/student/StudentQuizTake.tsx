@@ -236,7 +236,9 @@ export const StudentQuizTake: React.FC = () => {
     try {
       setError(null);
       const requestStartedAt = Date.now();
-      const res = await studentApi.getStudentQuizTake(Number(attemptId));
+      const res = await studentApi.getStudentQuizTake(Number(attemptId), {
+        skipUnauthorizedRedirect: true,
+      });
       const responseReceivedAt = Date.now();
       if (res.is_submitted) {
         isSubmittedRef.current = true;
@@ -408,7 +410,7 @@ export const StudentQuizTake: React.FC = () => {
             choice_ids: entry.response.selected_choice_ids,
             text_answer: entry.response.text_answer,
             answer_data: entry.response.answer_data,
-          });
+          }, { skipUnauthorizedRedirect: true });
           applyServerTiming(result, requestStartedAt, Date.now(), entry.section_id);
           if (result.submitted) {
             isSubmittedRef.current = true;
@@ -651,7 +653,9 @@ export const StudentQuizTake: React.FC = () => {
       if (!flushed) {
         throw new Error('Some answers are still waiting to sync. Reconnect and retry submission.');
       }
-      const result = await studentApi.submitStudentQuiz(Number(attemptId));
+      const result = await studentApi.submitStudentQuiz(Number(attemptId), {
+        skipUnauthorizedRedirect: true,
+      });
       if (!result.success) throw new Error(result.message || 'Submission failed. Please try again.');
       if (autoSubmitRetryTimerRef.current) window.clearTimeout(autoSubmitRetryTimerRef.current);
       if (timeUpSubmitTimerRef.current) window.clearTimeout(timeUpSubmitTimerRef.current);
@@ -710,7 +714,9 @@ export const StudentQuizTake: React.FC = () => {
       const flushed = await flushPendingAnswers();
       if (!flushed) throw new Error('Some answers are still waiting to sync. Reconnect and retry.');
       const requestStartedAt = Date.now();
-      const result = await studentApi.submitStudentSection(Number(attemptId), currentSection.id);
+      const result = await studentApi.submitStudentSection(Number(attemptId), currentSection.id, {
+        skipUnauthorizedRedirect: true,
+      });
       applyServerTiming(result, requestStartedAt, Date.now(), currentSection.id);
       setShowSectionConfirm(false);
       await loadAttempt(false);
@@ -1029,6 +1035,15 @@ export const StudentQuizTake: React.FC = () => {
             <div className="stu-exam-top-bar__title-wrap">
               <h1 className="stu-exam-top-bar__title">{data.quiz_title}</h1>
             </div>
+
+            <button
+              type="button"
+              className="stu-btn-primary"
+              onClick={() => setShowReviewModal(true)}
+              data-testid="header-submit-button"
+            >
+              Submit
+            </button>
 
             <div className="stu-exam-top-bar__timer-container">
               {data.section_timing_enabled && currentSection?.time_limit_minutes !== null && sectionSecondsRemaining !== null ? (

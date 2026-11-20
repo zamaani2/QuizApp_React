@@ -162,7 +162,7 @@ export const allocationsApi = {
 
   updateTeacherAssignment: async (
     id: number,
-    data: { teacher_id?: number; is_active?: boolean }
+    data: { teacher_id?: number; is_active?: boolean; confirm?: boolean }
   ): Promise<{ success: boolean; message: string; assignment: TeacherAssignment }> => {
     return apiClient(`/api/v1/teacher-assignments/${id}/`, {
       method: 'PUT',

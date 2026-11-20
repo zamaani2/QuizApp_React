@@ -23,9 +23,11 @@ export interface DataTableProps<T> {
   searchPlaceholder?: string;
   searchable?: boolean;
   onSearchChange?: (query: string) => void;
+  onPageSizeChange?: (pageSize: number) => void;
   defaultPageSize?: number;
   onRowClick?: (row: T) => void;
   className?: string;
+  hidePagination?: boolean;
 }
 
 export function DataTable<T>({
@@ -38,9 +40,11 @@ export function DataTable<T>({
   searchPlaceholder = 'Search records...',
   searchable = true,
   onSearchChange,
+  onPageSizeChange,
   defaultPageSize = 10,
   onRowClick,
   className = '',
+  hidePagination = false,
 }: DataTableProps<T>) {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortColumnId, setSortColumnId] = useState<string | null>(null);
@@ -139,7 +143,9 @@ export function DataTable<T>({
               className="data-table__select"
               value={pageSize}
               onChange={(e) => {
-                setPageSize(Number(e.target.value));
+                const nextPageSize = Number(e.target.value);
+                setPageSize(nextPageSize);
+                onPageSizeChange?.(nextPageSize);
                 setPage(1);
               }}
               aria-label="Rows per page"
@@ -225,7 +231,7 @@ export function DataTable<T>({
       </div>
 
       {/* Pagination Footer */}
-      {!loading && totalItems > 0 && (
+      {!hidePagination && !loading && totalItems > 0 && (
         <div className="data-table__pagination-bar">
           <div className="data-table__range">
             Showing <strong>{startIndex + 1}</strong> to{' '}

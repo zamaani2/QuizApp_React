@@ -2,11 +2,14 @@ import { AppIcon } from '../../components/common/AppIcon';
 import React, { useEffect, useState, useCallback } from 'react';
 import { academicApi } from '../../api/academic';
 import type { SchoolSettingsData, SchoolSettingsInput, StructureLookups } from '../../types';
+import { useAuth } from '../../auth/AuthContext';
 import { Alert } from '../../components/common/Alert';
 import { Button } from '../../components/common/Button';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 
 export const SchoolSettingsView: React.FC = () => {
+  const { data: authData } = useAuth();
+  const isSuperadmin = authData?.user.role === 'superadmin';
   const [data, setData] = useState<SchoolSettingsData | null>(null);
   const [lookups, setLookups] = useState<StructureLookups | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -481,27 +484,29 @@ export const SchoolSettingsView: React.FC = () => {
               </div>
             </div>
 
-            <div className="core-card core-shadow--sm core-border--none core-space--margin-top-4">
-              <div className="core-card__header core-surface--white core-border--bottom core-space--padding-y-3">
-                <h5 className="core-type--heading-6 core-type--weight-bold core-space--margin-bottom-0 core-text--dark">School Status</h5>
-              </div>
-              <div className="core-card__body">
-                <div className="core-field__check core-field__switch">
-                  <input
-                    id="school-active"
-                    className="core-field__check-input"
-                    type="checkbox"
-                    checked={Boolean(formData.is_active)}
-                    onChange={(event) =>
-                      setFormData({ ...formData, is_active: event.target.checked })
-                    }
-                  />
-                  <label className="core-field__check-label" htmlFor="school-active">
-                    Institution is active
-                  </label>
+            {isSuperadmin && (
+              <div className="core-card core-shadow--sm core-border--none core-space--margin-top-4">
+                <div className="core-card__header core-surface--white core-border--bottom core-space--padding-y-3">
+                  <h5 className="core-type--heading-6 core-type--weight-bold core-space--margin-bottom-0 core-text--dark">School Status</h5>
+                </div>
+                <div className="core-card__body">
+                  <div className="core-field__check core-field__switch">
+                    <input
+                      id="school-active"
+                      className="core-field__check-input"
+                      type="checkbox"
+                      checked={Boolean(formData.is_active)}
+                      onChange={(event) =>
+                        setFormData({ ...formData, is_active: event.target.checked })
+                      }
+                    />
+                    <label className="core-field__check-label" htmlFor="school-active">
+                      Institution is active
+                    </label>
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
           </div>
         </div>
 
@@ -523,9 +528,10 @@ export const SchoolSettingsView: React.FC = () => {
                     id="school-logo"
                     className="core-field__input"
                     type="file"
-                    accept="image/*"
+                    accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
                     onChange={(event) => setLogoFile(event.target.files?.[0] ?? null)}
                   />
+                  <small className="core-text--muted">PNG, JPG, or WebP; maximum 2 MB.</small>
                 </div>
                 <div>
                   <label htmlFor="school-stamp" className="core-field__label">School Stamp</label>
@@ -538,9 +544,10 @@ export const SchoolSettingsView: React.FC = () => {
                     id="school-stamp"
                     className="core-field__input"
                     type="file"
-                    accept="image/*"
+                    accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
                     onChange={(event) => setStampFile(event.target.files?.[0] ?? null)}
                   />
+                  <small className="core-text--muted">PNG, JPG, or WebP; maximum 2 MB.</small>
                 </div>
               </div>
             </div>

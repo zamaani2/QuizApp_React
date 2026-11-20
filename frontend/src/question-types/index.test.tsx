@@ -155,8 +155,16 @@ describe('question type registry', () => {
     expect(onChange).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Confirm this order' }));
     expect(onChange).toHaveBeenCalledWith({
+      text_answer: 'item:1;item:0',
       answer_data: { items: ['item:1', 'item:0'] },
-    });
+    }, true);
+    expect(isQuestionAnswered('ordering', {
+      selected_choice_id: null,
+      selected_choice_ids: [],
+      text_answer: '',
+      answer_data: { items: ['item:1', 'item:0'] },
+    })).toBe(true);
+    expect(isQuestionAnswered('ordering', emptyResponse)).toBe(false);
   });
 
   it('omits empty correct answers from review output', () => {

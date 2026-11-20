@@ -113,9 +113,15 @@ export const StudentQuizDetail: React.FC = () => {
     return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
   };
 
-  const formatClosingDateTime = (dateStr: string): string => {
+  const formatScheduleDateTime = (dateStr: string): string => {
     const date = new Date(dateStr);
-    return `${date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })} at ${date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
+    return date.toLocaleString(undefined, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
   };
 
   const getRelativeHint = (dateStr: string): string | null => {
@@ -280,19 +286,31 @@ export const StudentQuizDetail: React.FC = () => {
         </ul>
       </div>
 
-      {/* 5. Closing Date & Time with Relative Hint under 48 hours */}
-      {quiz.available_until && (
+      {/* 5. Availability dates and closing hint */}
+      {(quiz.available_from || quiz.available_until) && (
         <div className="stu-card core-space--margin-bottom-4" data-testid="closing-schedule-card">
           <div className="core-display-flex core-layout--justify-between core-layout--align-center core-layout--wrap core-layout--gap-2">
             <div>
-              <div className="core-type--small core-text--muted core-type--weight-bold">
-                Closing Date & Time
-              </div>
-              <div className="core-type--base core-type--weight-bold core-space--margin-top-1" data-testid="closing-datetime">
-                {formatClosingDateTime(quiz.available_until)}
-              </div>
+              {quiz.available_from && (
+                <div className="core-space--margin-bottom-2">
+                  <div className="core-type--small core-text--muted core-type--weight-bold">Available From</div>
+                  <div className="core-type--base core-type--weight-bold core-space--margin-top-1" data-testid="opening-datetime">
+                    {formatScheduleDateTime(quiz.available_from)}
+                  </div>
+                </div>
+              )}
+              {quiz.available_until && (
+                <>
+                  <div className="core-type--small core-text--muted core-type--weight-bold">
+                    Closing Date &amp; Time
+                  </div>
+                  <div className="core-type--base core-type--weight-bold core-space--margin-top-1" data-testid="closing-datetime">
+                    {formatScheduleDateTime(quiz.available_until)}
+                  </div>
+                </>
+              )}
             </div>
-            {getRelativeHint(quiz.available_until) && (
+            {quiz.available_until && getRelativeHint(quiz.available_until) && (
               <span className="stu-badge stu-badge--warning" data-testid="closing-relative-hint">
                 {getRelativeHint(quiz.available_until)}
               </span>

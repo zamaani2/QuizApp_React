@@ -25,12 +25,14 @@ const quizBase = {
   assigned_classes: [],
   questions: [],
 } as QuizDetailData;
+let quizDataForRequest: QuizDetailData = quizBase;
 
 function response(data: unknown) {
   return new Response(JSON.stringify(data), { status: 200 });
 }
 
-function mountEditor(path = '/teacher/questions/5/new') {
+function mountEditor(path = '/teacher/questions/5/new', quizData: QuizDetailData = quizBase) {
+  quizDataForRequest = quizData;
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
@@ -51,6 +53,7 @@ function postPayload(): Record<string, unknown> {
 beforeEach(() => {
   savedQuestion = undefined;
   nextQuestionId = 40;
+  quizDataForRequest = quizBase;
   global.fetch = vi.fn(async (_input, init) => {
     if (init?.method === 'POST') {
       const payload = JSON.parse(String(init.body)) as Record<string, unknown>;
@@ -85,7 +88,7 @@ beforeEach(() => {
       return response({ success: true, question_id: id, message: 'Saved' });
     }
     return response({
-      ...quizBase,
+      ...quizDataForRequest,
       questions: savedQuestion ? [savedQuestion] : [],
     });
   });
@@ -108,6 +111,22 @@ describe('QuestionEditor', () => {
     expect(await screen.findByText('Enter the question text.')).toBeInTheDocument();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Question *')));
     expect(screen.getByText('Add at least two non-empty choices.')).toBeInTheDocument();
+  });
+
+  it('shows the live-quiz warning only for a published quiz with attempts', async () => {
+    mountEditor('/teacher/questions/5/new', {
+      ...quizBase,
+      status: 'published',
+      total_attempts: 2,
+    });
+    expect(await screen.findByTestId('live-quiz-edit-warning')).toHaveTextContent(
+      '2 students have attempted this quiz. Changes affect new attempts only.'
+    );
+
+    cleanup();
+    mountEditor('/teacher/questions/5/new', { ...quizBase, status: 'published', total_attempts: 0 });
+    await screen.findByRole('heading', { name: 'Add Question' });
+    expect(screen.queryByTestId('live-quiz-edit-warning')).not.toBeInTheDocument();
   });
 
   it('saves and reloads structured matching pairs', async () => {

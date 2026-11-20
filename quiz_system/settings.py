@@ -254,6 +254,28 @@ CSRF_COOKIE_SECURE = os.environ.get(
     "CSRF_COOKIE_SECURE", str(not DEBUG)
 ).strip().lower() in {"1", "true", "yes", "on"}
 
+_secure_proxy_ssl_header = os.environ.get("SECURE_PROXY_SSL_HEADER", "").strip()
+SECURE_PROXY_SSL_HEADER = None
+if _secure_proxy_ssl_header:
+    header, separator, value = _secure_proxy_ssl_header.partition(",")
+    header = header.strip()
+    value = value.strip()
+    if not separator or not header.startswith("HTTP_") or not value:
+        raise ImproperlyConfigured(
+            "SECURE_PROXY_SSL_HEADER must contain an HTTP_ header and value separated by a comma."
+        )
+    SECURE_PROXY_SSL_HEADER = (header, value)
+
+SECURE_SSL_REDIRECT = os.environ.get(
+    "SECURE_SSL_REDIRECT", "False"
+).strip().lower() in {"1", "true", "yes", "on"}
+try:
+    SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "0"))
+except ValueError as error:
+    raise ImproperlyConfigured("SECURE_HSTS_SECONDS must be an integer.") from error
+if SECURE_HSTS_SECONDS < 0:
+    raise ImproperlyConfigured("SECURE_HSTS_SECONDS cannot be negative.")
+
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.0/ref/settings/#default-auto-field
 

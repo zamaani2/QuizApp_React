@@ -10,6 +10,7 @@ Governed by REACT_FRONTEND_MIGRATION_PLAN.md Section 8 and docs/REACT_API_CONTRA
 """
 import datetime
 import json
+from unittest.mock import patch
 from django.test import TestCase, Client
 from django.urls import reverse
 from django.utils import timezone
@@ -29,6 +30,7 @@ from .models import (
     AnswerChoice,
     QuizAttempt,
     QuizResponse,
+    QuizSection,
 )
 
 
@@ -421,6 +423,84 @@ class Phase5StudentApiTests(TestCase):
         )
         self.assertIn(str(self.question_essay.id), existing)
         self.assertIn("shield of positive energy", existing[str(self.question_essay.id)]["text_answer"])
+
+    def test_student_quiz_mutation_errors_are_generic(self):
+        self.client.login(username=self.user_student_a.username, password=self.password)
+        secret_error = "internal database details"
+
+        def assert_generic_error(response):
+            self.assertEqual(response.status_code, 500)
+            self.assertEqual(response.json(), {
+                "code": "SERVER_ERROR",
+                "message": "Something went wrong. Your answers are safe; please retry.",
+            })
+            self.assertNotIn(secret_error, response.content.decode())
+
+        with patch("quiz_app.api_views.logger.exception") as log_exception:
+            with patch(
+                "quiz_app.api_views.QuizAttempt.capture_configuration",
+                side_effect=RuntimeError(secret_error),
+            ):
+                start_error = self.client.post(
+                    reverse("quiz_app:api_student_quiz_start", args=[self.quiz.pk]),
+                    content_type="application/json",
+                )
+            assert_generic_error(start_error)
+
+            section = QuizSection.objects.create(
+                quiz=self.quiz,
+                school=self.school_a,
+                title="Timed section",
+                order=1,
+                time_limit_minutes=10,
+            )
+            self.question_mcq.section = section
+            self.question_mcq.save(update_fields=["section"])
+            start_response = self.client.post(
+                reverse("quiz_app:api_student_quiz_start", args=[self.quiz.pk]),
+                content_type="application/json",
+            )
+            self.assertEqual(start_response.status_code, 200, start_response.content)
+            attempt_id = start_response.json()["attempt_id"]
+
+            with patch(
+                "quiz_app.api_views.QuizResponse.save",
+                side_effect=RuntimeError(secret_error),
+            ):
+                save_error = self.client.post(
+                    reverse("quiz_app:api_student_quiz_save", args=[attempt_id]),
+                    data=json.dumps({
+                        "question_id": self.question_mcq.pk,
+                        "choice_id": self.choice_correct.pk,
+                        "client_sequence": 1,
+                    }),
+                    content_type="application/json",
+                )
+            assert_generic_error(save_error)
+
+            with patch(
+                "quiz_app.api_views._section_progress",
+                side_effect=RuntimeError(secret_error),
+            ):
+                section_error = self.client.post(
+                    reverse(
+                        "quiz_app:api_student_quiz_section_submit",
+                        args=[attempt_id, section.pk],
+                    ),
+                    content_type="application/json",
+                )
+            assert_generic_error(section_error)
+
+            with patch(
+                "quiz_app.api_views._submit_attempt_safely",
+                side_effect=RuntimeError(secret_error),
+            ):
+                submit_error = self.client.post(
+                    reverse("quiz_app:api_student_quiz_submit", args=[attempt_id]),
+                    content_type="application/json",
+                )
+            assert_generic_error(submit_error)
+            self.assertEqual(log_exception.call_count, 4)
 
     def test_quiz_submit_is_idempotent(self):
         """

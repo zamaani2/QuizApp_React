@@ -58,6 +58,10 @@ export const TeacherAssignmentsManager: React.FC = () => {
   // Delete Confirm Dialog
   const [deleteTarget, setDeleteTarget] = useState<TeacherAssignment | null>(null);
   const [deleteLoading, setDeleteLoading] = useState<boolean>(false);
+  const [reassignmentConfirm, setReassignmentConfirm] = useState<{
+    kind: 'single' | 'bulk' | 'edit';
+    message: string;
+  } | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -125,13 +129,7 @@ export const TeacherAssignmentsManager: React.FC = () => {
     setIsSingleModalOpen(true);
   };
 
-  const handleSingleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!singleTeacherId || !singleClassId || !singleYearId || !singleSubjectId) {
-      setSingleError('Please select Teacher, Class, Session, and Subject.');
-      return;
-    }
-
+  const performSingleSubmit = async (confirm = false) => {
     setSingleSubmitting(true);
     setSingleError(null);
     try {
@@ -140,15 +138,41 @@ export const TeacherAssignmentsManager: React.FC = () => {
         class_id: Number(singleClassId),
         academic_year_id: Number(singleYearId),
         subject_id: Number(singleSubjectId),
+        ...(confirm ? { confirm: true } : {}),
       });
       setSuccessMessage(res.message);
       setIsSingleModalOpen(false);
+      setReassignmentConfirm(null);
       loadData();
     } catch (err) {
       setSingleError(err instanceof Error ? err.message : 'Assignment failed.');
     } finally {
       setSingleSubmitting(false);
     }
+  };
+
+  const handleSingleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!singleTeacherId || !singleClassId || !singleYearId || !singleSubjectId) {
+      setSingleError('Please select Teacher, Class, Session, and Subject.');
+      return;
+    }
+
+    const existing = assignments.find((item) =>
+      item.is_active
+      && item.class_id === Number(singleClassId)
+      && item.subject_id === Number(singleSubjectId)
+      && item.academic_year_id === Number(singleYearId)
+      && item.teacher_id !== Number(singleTeacherId)
+    );
+    if (existing) {
+      setReassignmentConfirm({
+        kind: 'single',
+        message: `Reassign ${existing.subject_name} in ${existing.class_name} from ${existing.teacher_name}?`,
+      });
+      return;
+    }
+    await performSingleSubmit(false);
   };
 
   const openBulkModal = () => {
@@ -200,12 +224,7 @@ export const TeacherAssignmentsManager: React.FC = () => {
     });
   };
 
-  const handleBulkSubmit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!bulkTeacherId || !bulkYearId || bulkAssignments.length === 0) {
-      setBulkError('Choose a teacher, academic year, and at least one class-subject pair.');
-      return;
-    }
+  const performBulkSubmit = async (confirm = false) => {
     setBulkSubmitting(true);
     setBulkError(null);
     try {
@@ -213,6 +232,7 @@ export const TeacherAssignmentsManager: React.FC = () => {
         teacher_id: Number(bulkTeacherId),
         academic_year_id: Number(bulkYearId),
         assignments: bulkAssignments.map(({ class_id, subject_id }) => ({ class_id, subject_id })),
+        ...(confirm ? { confirm: true } : {}),
       });
       setSuccessMessage(
         response.errors.length > 0
@@ -220,12 +240,37 @@ export const TeacherAssignmentsManager: React.FC = () => {
           : response.message
       );
       setIsBulkModalOpen(false);
+      setReassignmentConfirm(null);
       await loadData();
     } catch (err) {
       setBulkError(err instanceof Error ? err.message : 'Bulk assignment failed.');
     } finally {
       setBulkSubmitting(false);
     }
+  };
+
+  const handleBulkSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!bulkTeacherId || !bulkYearId || bulkAssignments.length === 0) {
+      setBulkError('Choose a teacher, academic year, and at least one class-subject pair.');
+      return;
+    }
+    const reassigned = assignments.find((item) =>
+      item.is_active
+      && item.academic_year_id === Number(bulkYearId)
+      && item.teacher_id !== Number(bulkTeacherId)
+      && bulkAssignments.some((pair) =>
+        pair.class_id === item.class_id && pair.subject_id === item.subject_id
+      )
+    );
+    if (reassigned) {
+      setReassignmentConfirm({
+        kind: 'bulk',
+        message: `Reassign ${reassigned.subject_name} in ${reassigned.class_name} from ${reassigned.teacher_name}?`,
+      });
+      return;
+    }
+    await performBulkSubmit(false);
   };
 
   const openEditModal = (tsa: TeacherAssignment) => {
@@ -236,25 +281,41 @@ export const TeacherAssignmentsManager: React.FC = () => {
     setIsEditModalOpen(true);
   };
 
-  const handleEditSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const performEditSubmit = async (confirm = false) => {
     if (!editingAssignment || !editTeacherId) return;
-
     setEditSubmitting(true);
     setEditError(null);
     try {
       const res = await allocationsApi.updateTeacherAssignment(editingAssignment.id, {
         teacher_id: Number(editTeacherId),
         is_active: editActive,
+        ...(confirm ? { confirm: true } : {}),
       });
       setSuccessMessage(res.message);
       setIsEditModalOpen(false);
+      setReassignmentConfirm(null);
       loadData();
     } catch (err) {
       setEditError(err instanceof Error ? err.message : 'Failed to update assignment.');
     } finally {
       setEditSubmitting(false);
     }
+  };
+
+  const handleEditSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingAssignment || !editTeacherId) return;
+    if (
+      editingAssignment.is_active
+      && Number(editTeacherId) !== editingAssignment.teacher_id
+    ) {
+      setReassignmentConfirm({
+        kind: 'edit',
+        message: `Reassign ${editingAssignment.subject_name} in ${editingAssignment.class_name} from ${editingAssignment.teacher_name}?`,
+      });
+      return;
+    }
+    await performEditSubmit(false);
   };
 
   const handleDeleteConfirm = async () => {
@@ -818,6 +879,29 @@ export const TeacherAssignmentsManager: React.FC = () => {
           </div>
         </form>
       </SideDrawer>
+
+      <ConfirmDialog
+        isOpen={Boolean(reassignmentConfirm)}
+        onClose={() => setReassignmentConfirm(null)}
+        onConfirm={() => {
+          if (!reassignmentConfirm) return;
+          if (reassignmentConfirm.kind === 'single') void performSingleSubmit(true);
+          if (reassignmentConfirm.kind === 'bulk') void performBulkSubmit(true);
+          if (reassignmentConfirm.kind === 'edit') void performEditSubmit(true);
+        }}
+        title="Confirm Teacher Reassignment"
+        message={
+          <div>
+            {reassignmentConfirm?.message}
+            <p className="core-text--muted core-type--small core-space--margin-top-2 core-space--margin-bottom-0">
+              This replaces the current active teacher and records reassignment history.
+            </p>
+          </div>
+        }
+        confirmLabel="Confirm Reassignment"
+        confirmVariant="warning"
+        loading={singleSubmitting || bulkSubmitting || editSubmitting}
+      />
 
       {/* Delete Confirmation */}
       <ConfirmDialog

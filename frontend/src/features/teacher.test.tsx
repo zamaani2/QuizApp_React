@@ -769,14 +769,14 @@ describe('Phase 4 Teacher Feature Components', () => {
         academic_year_id: 5,
         term: 'Term 1',
         term_id: 6,
-        status: 'draft',
+        status: 'published',
         duration_minutes: 30,
         passing_marks: 10,
         pass_percentage: 50,
         max_attempts: 1,
         total_questions: 2,
         total_marks: 20,
-        total_attempts: 0,
+        total_attempts: 3,
         assigned_classes: [],
         questions: [],
         show_results_immediately: true,
@@ -824,16 +824,34 @@ describe('Phase 4 Teacher Feature Components', () => {
       );
 
       const hiddenResults = await screen.findByRole('radio', { name: /Hide until I release them/ });
+      expect(screen.getByTestId('live-quiz-edit-warning')).toHaveTextContent(
+        '3 students have attempted this quiz. Changes affect new attempts only.'
+      );
       fireEvent.click(hiddenResults);
-      fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
 
-      await screen.findByText('Quiz settings saved successfully.');
-      expect(savedQuiz.show_results_immediately).toBe(false);
-      expect(savedQuiz.show_correct_answers).toBe(false);
-      expect(savedQuiz.allow_review).toBe(true);
-      await waitFor(() => {
-        expect(screen.getByRole('radio', { name: /Hide until I release them/ })).toBeChecked();
-      });
+      const expectedPayloads = [
+        { name: 'Score only', show_correct_answers: false, allow_review: false },
+        { name: 'Score and answers', show_correct_answers: false, allow_review: true },
+        { name: 'Score, answers and correct answers', show_correct_answers: true, allow_review: true },
+      ];
+      for (const expected of expectedPayloads) {
+        fireEvent.click(within(screen.getByRole('group', { name: 'Results shown after release' }))
+          .getByRole('radio', { name: expected.name }));
+        fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+
+        await screen.findByText('Quiz settings saved successfully.');
+        const patchCall = fetchMock.mock.calls
+          .filter(([, options]) => options?.method === 'PATCH')
+          .slice(-1)[0];
+        const payload = JSON.parse(String(patchCall?.[1]?.body)) as Record<string, unknown>;
+        expect(payload).toMatchObject({
+          show_results_immediately: false,
+          show_correct_answers: expected.show_correct_answers,
+          allow_review: expected.allow_review,
+        });
+      }
+
+      expect(screen.getByRole('radio', { name: /Hide until I release them/ })).toBeChecked();
     });
   });
 
@@ -896,10 +914,20 @@ describe('Phase 4 Teacher Feature Components', () => {
         expect(screen.getByText('Ron Weasley')).toBeInTheDocument();
       });
 
+      expect(screen.getByText('Showing 1–2 of 2')).toBeInTheDocument();
       expect(screen.getByText('Draco Malfoy')).toBeInTheDocument();
       expect(screen.getByText('Passed')).toBeInTheDocument();
       expect(screen.getByText('Failed')).toBeInTheDocument();
       expect(screen.getByText('50%')).toBeInTheDocument(); // 1 of 2 passed = 50%
+      fireEvent.change(screen.getByRole('combobox', { name: 'Rows per page' }), {
+        target: { value: '50' },
+      });
+      await waitFor(() => {
+        expect(global.fetch).toHaveBeenCalledWith(
+          expect.stringContaining('page_size=50'),
+          expect.any(Object)
+        );
+      });
       expect(screen.queryByRole('button', { name: /Print Selected|Print All Filtered/ })).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Print result for Ron Weasley' }));
       expect(openSpy).toHaveBeenCalledWith(
@@ -1049,7 +1077,17 @@ describe('Phase 4 Teacher Feature Components', () => {
       });
 
       expect(screen.getByText('History of Magic Essay')).toBeInTheDocument();
+      expect(screen.getByText('Showing 1–1 of 1')).toBeInTheDocument();
       expect(screen.getByText('2 responses')).toBeInTheDocument();
+      fireEvent.change(screen.getByRole('combobox', { name: 'Rows per page' }), {
+        target: { value: '50' },
+      });
+      await waitFor(() => {
+        expect(global.fetch).toHaveBeenCalledWith(
+          expect.stringContaining('page_size=50'),
+          expect.any(Object)
+        );
+      });
       expect(screen.getByRole('link', { name: /Grade/i })).toHaveAttribute(
         'href',
         '/teacher/grading/88'
@@ -1096,7 +1134,7 @@ describe('Phase 4 Teacher Feature Components', () => {
       );
       expect(screen.getByText('All graded')).toBeInTheDocument();
       expect(fetchMock).toHaveBeenCalledWith(
-        '/api/v1/teacher/grading/?include_graded=1',
+        expect.stringContaining('/api/v1/teacher/grading/?include_graded=1'),
         expect.any(Object)
       );
     });

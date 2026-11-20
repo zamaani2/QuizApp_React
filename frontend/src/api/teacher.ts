@@ -29,6 +29,13 @@ export interface ResultFilters {
   include_pending?: boolean;
   search?: string;
   page?: number;
+  page_size?: number;
+}
+
+export interface GradingFilters {
+  includeGraded?: boolean;
+  page?: number;
+  page_size?: number;
 }
 
 export async function fetchTeacherDashboard(): Promise<TeacherDashboardData> {
@@ -360,7 +367,7 @@ export async function bulkGradeAttempt(
 
 export async function fetchTeacherResults(
   filters: ResultFilters = {}
-): Promise<PaginatedResponse<QuizResultItem>> {
+): Promise<PaginatedResponse<QuizResultItem> & { page_size?: number }> {
   const params = new URLSearchParams();
   if (filters.quiz_id) params.set('quiz_id', String(filters.quiz_id));
   if (filters.class_id) params.set('class_id', String(filters.class_id));
@@ -374,19 +381,31 @@ export async function fetchTeacherResults(
   }
   if (filters.search) params.set('search', filters.search);
   if (filters.page) params.set('page', String(filters.page));
+  if (filters.page_size) params.set('page_size', String(filters.page_size));
 
   const qs = params.toString();
   const url = qs ? `/api/v1/teacher/results/?${qs}` : '/api/v1/teacher/results/';
-  return apiClient<PaginatedResponse<QuizResultItem>>(url);
+  return apiClient<PaginatedResponse<QuizResultItem> & { page_size?: number }>(url);
 }
 
 export async function fetchTeacherGradingQueue(
-  includeGraded = false
-): Promise<PaginatedResponse<GradingQueueItem>> {
-  const url = includeGraded
-    ? '/api/v1/teacher/grading/?include_graded=1'
-    : '/api/v1/teacher/grading/';
-  return apiClient<PaginatedResponse<GradingQueueItem>>(url);
+  filtersOrIncludeGraded: boolean | GradingFilters = false
+): Promise<PaginatedResponse<GradingQueueItem> & { page_size?: number }> {
+  const filters: GradingFilters =
+    typeof filtersOrIncludeGraded === 'boolean'
+      ? { includeGraded: filtersOrIncludeGraded }
+      : filtersOrIncludeGraded;
+
+  const params = new URLSearchParams();
+  if (filters.includeGraded) {
+    params.set('include_graded', '1');
+  }
+  if (filters.page) params.set('page', String(filters.page));
+  if (filters.page_size) params.set('page_size', String(filters.page_size));
+
+  const qs = params.toString();
+  const url = qs ? `/api/v1/teacher/grading/?${qs}` : '/api/v1/teacher/grading/';
+  return apiClient<PaginatedResponse<GradingQueueItem> & { page_size?: number }>(url);
 }
 
 export async function fetchGradingAttempt(

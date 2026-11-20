@@ -33,7 +33,9 @@ def normalize_date_value(value):
 def _text_value(value):
     if value is None:
         return ""
-    return normalize_date_value(value)
+    if isinstance(value, (datetime.date, datetime.datetime)):
+        return normalize_date_value(value)
+    return str(value).strip()
 
 
 def read_tabular_upload(uploaded_file, max_file_size, max_rows, max_columns):

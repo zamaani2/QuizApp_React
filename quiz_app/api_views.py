@@ -3,16 +3,18 @@ API views and React Shell view for the React frontend migration.
 
 Governed by REACT_FRONTEND_MIGRATION_PLAN.md and docs/REACT_API_CONTRACTS.md.
 """
+import logging
 import json
 from datetime import datetime
 from urllib.parse import urlencode
 
+from PIL import Image, UnidentifiedImageError
 from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.middleware.csrf import get_token
 from django.shortcuts import render, redirect, get_object_or_404
-from django.db.models import Q, Avg, Count, Max, Prefetch, F
+from django.db.models import Q, Avg, Count, Max, Prefetch, F, OuterRef, Subquery, Exists
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.utils.text import slugify
@@ -62,6 +64,62 @@ from .results_export_api import (
     select_result_attempts,
 )
 from .attempt_finalisation import finalise_expired_for_quiz
+from .services.current_period import set_school_current_period
+
+logger = logging.getLogger(__name__)
+
+MAX_SCHOOL_IMAGE_SIZE = 2 * 1024 * 1024
+SCHOOL_IMAGE_FORMATS = {
+    "png": "PNG",
+    "jpg": "JPEG",
+    "jpeg": "JPEG",
+    "webp": "WEBP",
+}
+
+
+def _student_server_error_response():
+    return JsonResponse(
+        {
+            "code": "SERVER_ERROR",
+            "message": "Something went wrong. Your answers are safe; please retry.",
+        },
+        status=500,
+    )
+
+
+def _validate_school_image_upload(upload, field):
+    if upload.size > MAX_SCHOOL_IMAGE_SIZE:
+        raise ValidationError(
+            {field: ["File must be no larger than 2 MB."]}
+        )
+
+    extension = upload.name.rsplit(".", 1)[-1].lower()
+    expected_format = SCHOOL_IMAGE_FORMATS.get(extension)
+    if expected_format is None:
+        raise ValidationError(
+            {field: ["Only PNG, JPG, and WebP images are allowed."]}
+        )
+
+    try:
+        with Image.open(upload) as image:
+            if image.format != expected_format:
+                raise ValidationError(
+                    {field: ["Only PNG, JPG, and WebP images are allowed."]}
+                )
+    except ValidationError:
+        raise
+    except (
+        UnidentifiedImageError,
+        OSError,
+        SyntaxError,
+        ValueError,
+        Image.DecompressionBombError,
+    ):
+        raise ValidationError(
+            {field: ["Upload a valid PNG, JPG, or WebP image."]}
+        )
+    finally:
+        upload.seek(0)
 
 
 @ensure_csrf_cookie
@@ -321,39 +379,30 @@ def _apply_school_form_data(school, request):
     if "school_stamp" in request.FILES:
         school.school_stamp = request.FILES["school_stamp"]
 
-    academic_year_id = form.get("current_academic_year", "").strip()
-    if academic_year_id:
-        try:
-            school.current_academic_year = AcademicYear.objects.get(
-                pk=academic_year_id, school=school
-            )
-        except (AcademicYear.DoesNotExist, ValueError):
-            raise ValidationError(
-                {"current_academic_year": "Invalid academic year selected."}
-            )
-    else:
-        school.current_academic_year = None
 
-    term_id = form.get("current_term", "").strip()
-    if term_id:
-        try:
-            term = Term.objects.get(pk=term_id, school=school)
-        except (Term.DoesNotExist, ValueError):
-            raise ValidationError({"current_term": "Invalid term selected."})
-        if (
-            school.current_academic_year_id
-            and term.academic_year_id != school.current_academic_year_id
-        ):
-            raise ValidationError(
-                {
-                    "current_term": (
-                        "Selected term must belong to the current academic year."
-                    )
-                }
-            )
-        school.current_term = term
-    else:
-        school.current_term = None
+def _school_period_from_form(school, form, preserve_omitted=False):
+    year = school.current_academic_year if preserve_omitted else None
+    term = school.current_term if preserve_omitted else None
+
+    if "current_academic_year" in form:
+        year_id = form.get("current_academic_year", "").strip()
+        year = None
+        if year_id:
+            year = AcademicYear.objects.filter(pk=year_id, school=school).first()
+            if year is None:
+                raise ValidationError(
+                    {"current_academic_year": "Invalid academic year selected."}
+                )
+
+    if "current_term" in form:
+        term_id = form.get("current_term", "").strip()
+        term = None
+        if term_id:
+            term = Term.objects.filter(pk=term_id, school=school).first()
+            if term is None:
+                raise ValidationError({"current_term": "Invalid term selected."})
+
+    return year, term
 
 
 def _serialize_superadmin_school_detail(request, school):
@@ -446,12 +495,24 @@ def superadmin_schools_api_view(request):
         )
         try:
             _apply_school_form_data(school, request)
+            period_fields_present = any(
+                key in request.POST
+                for key in ("current_academic_year", "current_term")
+            )
+            if period_fields_present:
+                year, term = _school_period_from_form(school, request.POST)
+
             school.slug = _unique_school_slug(school.name)
             school.full_clean(exclude=["created_by"])
         except ValidationError as error:
             return _school_validation_error(error)
-        with transaction.atomic():
-            school.save()
+        try:
+            with transaction.atomic():
+                school.save()
+                if period_fields_present:
+                    set_school_current_period(school, year, term)
+        except ValidationError as error:
+            return _school_validation_error(error)
         return JsonResponse(
             {
                 "success": True,
@@ -545,14 +606,29 @@ def superadmin_school_detail_api_view(request, school_id):
 
     try:
         _apply_school_form_data(school, request)
+        period_fields_present = any(
+            key in request.POST
+            for key in ("current_academic_year", "current_term")
+        )
+        if period_fields_present:
+            year, term = _school_period_from_form(
+                school, request.POST, preserve_omitted=True
+            )
+            school.current_academic_year = year
+            school.current_term = term
         school.updated_by = request.user
         if not school.slug or school.slug == "default-school":
             school.slug = _unique_school_slug(school.name, school.pk)
         school.full_clean(exclude=["created_by"])
     except ValidationError as error:
         return _school_validation_error(error)
-    with transaction.atomic():
-        school.save()
+    try:
+        with transaction.atomic():
+            school.save()
+            if period_fields_present:
+                set_school_current_period(school, year, term)
+    except ValidationError as error:
+        return _school_validation_error(error)
     return JsonResponse(
         {
             "success": True,
@@ -1800,6 +1876,35 @@ def teacher_result_detail_api_view(request, attempt_id):
     })
 
 
+def _parse_pagination(request, default_page_size=25, max_page_size=100):
+    """
+    Parse page and page_size query parameters safely.
+    Caps page_size at max_page_size (default 100).
+    """
+    try:
+        raw_page = request.GET.get("page", "1")
+        page = int(raw_page) if raw_page else 1
+        if page < 1:
+            page = 1
+    except (TypeError, ValueError):
+        page = 1
+
+    try:
+        raw_page_size = request.GET.get("page_size")
+        if raw_page_size is not None and str(raw_page_size).strip() != "":
+            page_size = int(raw_page_size)
+            if page_size < 1:
+                page_size = default_page_size
+            elif page_size > max_page_size:
+                page_size = max_page_size
+        else:
+            page_size = default_page_size
+    except (TypeError, ValueError):
+        page_size = default_page_size
+
+    return page, page_size
+
+
 @require_http_methods(["GET"])
 def teacher_results_api_view(request):
     """
@@ -1928,11 +2033,37 @@ def teacher_results_api_view(request):
         attempt_rule,
         include_pending,
     )
-    attempts = attempts.select_related("quiz", "student").order_by("-submitted_at", "-pk")
+    current_enrollment = StudentClass.objects.filter(
+        student_id=OuterRef("student_id"),
+        school=school,
+        student__school=school,
+        is_active=True,
+        assigned_class__school=school,
+    ).select_related("assigned_class").order_by("-date_assigned", "-pk")
+
+    attempts = attempts.annotate(
+        current_class_name=Subquery(current_enrollment.values("assigned_class__name")[:1])
+    ).select_related("quiz", "student").prefetch_related(
+        Prefetch(
+            "student__studentclass_set",
+            queryset=StudentClass.objects.filter(
+                is_active=True,
+                school=school,
+                assigned_class__school=school,
+            ).select_related("assigned_class"),
+        )
+    ).order_by("-submitted_at", "-pk")
+
+    page_num, page_size = _parse_pagination(request, default_page_size=25, max_page_size=100)
+    paginator = Paginator(attempts, page_size)
+    page_obj = paginator.get_page(page_num)
 
     results = []
-    for a in attempts[:250]:
-        curr_cls = a.student.get_current_class() if hasattr(a.student, "get_current_class") else None
+    for a in page_obj.object_list:
+        class_name = getattr(a, "current_class_name", None)
+        if not class_name:
+            curr_cls = a.student.get_current_class() if hasattr(a.student, "get_current_class") else None
+            class_name = curr_cls.name if curr_cls else "Unassigned"
         is_passed = (
             a.is_passed()
             if callable(getattr(a, "is_passed", None))
@@ -1944,7 +2075,7 @@ def teacher_results_api_view(request):
             "quiz_title": a.quiz.title,
             "student_name": a.student.full_name,
             "admission_number": a.student.admission_number,
-            "class_name": curr_cls.name if curr_cls else "Unassigned",
+            "class_name": class_name,
             "score": a.score,
             "total_marks": a.snapshot_total_marks,
             "percentage": round(a.percentage, 1),
@@ -1958,7 +2089,10 @@ def teacher_results_api_view(request):
         })
 
     return JsonResponse({
-        "count": len(results),
+        "count": paginator.count,
+        "page": page_obj.number,
+        "page_size": page_size,
+        "total_pages": paginator.num_pages,
         "results": results,
     })
 
@@ -1995,50 +2129,91 @@ def teacher_grading_api_view(request):
         quiz__in=quizzes,
         school=school,
         is_submitted=True,
-        is_graded=include_graded,
-    ).select_related("quiz", "student").order_by("-submitted_at")
-    from .services.assessment_management import get_manual_grading_responses
+    )
+
+    if include_graded:
+        manual_graded_responses = QuizResponse.objects.filter(
+            attempt_id=OuterRef("pk"),
+            school=school,
+        ).filter(
+            Q(is_graded=True) | Q(question__question_type="essay")
+        )
+        attempts = attempts.filter(
+            is_graded=True,
+        ).filter(Exists(manual_graded_responses))
+    else:
+        manual_pending_responses = QuizResponse.objects.filter(
+            attempt_id=OuterRef("pk"),
+            school=school,
+            question__question_type="essay",
+            is_graded=False,
+        )
+        attempts = attempts.filter(
+            Q(needs_grading=True) | (Q(is_graded=False) & Exists(manual_pending_responses))
+        )
+
+    current_enrollment = StudentClass.objects.filter(
+        student_id=OuterRef("student_id"),
+        school=school,
+        student__school=school,
+        is_active=True,
+        assigned_class__school=school,
+    ).select_related("assigned_class").order_by("-date_assigned", "-pk")
 
     grading_response_queryset = QuizResponse.objects.filter(
         school=school,
         question__school=school,
         question__quiz_id=F("attempt__quiz_id"),
     ).filter(Q(selected_choice__isnull=True) | Q(selected_choice__school=school))
-    attempts = attempts.prefetch_related(
+    attempts = attempts.annotate(
+        current_class_name=Subquery(current_enrollment.values("assigned_class__name")[:1])
+    ).select_related("quiz", "student").prefetch_related(
+        Prefetch(
+            "student__studentclass_set",
+            queryset=StudentClass.objects.filter(
+                is_active=True,
+                school=school,
+                assigned_class__school=school,
+            ).select_related("assigned_class"),
+        ),
         Prefetch(
             "responses",
             queryset=grading_response_queryset.select_related("question"),
             to_attr="prefetched_grading_responses",
-        )
-    )
+        ),
+    ).order_by("-submitted_at", "-pk")
+
+    from .services.assessment_management import get_manual_grading_responses
+
+    page_num, page_size = _parse_pagination(request, default_page_size=25, max_page_size=100)
+    paginator = Paginator(attempts, page_size)
+    page_obj = paginator.get_page(page_num)
 
     results = []
-    for a in attempts.iterator(chunk_size=100):
+    for a in page_obj.object_list:
         manual_responses = get_manual_grading_responses(a, school)
-        if not manual_responses:
-            continue
         ungraded_count = sum(not response.is_graded for response in manual_responses)
-        if include_graded and ungraded_count:
-            continue
-        if not include_graded and not ungraded_count:
-            continue
-        curr_cls = a.student.get_current_class() if hasattr(a.student, "get_current_class") else None
+        class_name = getattr(a, "current_class_name", None)
+        if not class_name:
+            curr_cls = a.student.get_current_class() if hasattr(a.student, "get_current_class") else None
+            class_name = curr_cls.name if curr_cls else "Unassigned"
         results.append({
             "id": a.pk,
             "quiz_id": a.quiz.pk,
             "quiz_title": a.quiz.title,
             "student_name": a.student.full_name,
             "admission_number": a.student.admission_number,
-            "class_name": curr_cls.name if curr_cls else "Unassigned",
+            "class_name": class_name,
             "submitted_at": a.submitted_at.isoformat() if a.submitted_at else None,
             "ungraded_responses_count": ungraded_count,
             "is_graded": a.is_graded,
         })
-        if len(results) >= 100:
-            break
 
     return JsonResponse({
-        "count": len(results),
+        "count": paginator.count,
+        "page": page_obj.number,
+        "page_size": page_size,
+        "total_pages": paginator.num_pages,
         "results": results,
     })
 
@@ -2195,7 +2370,9 @@ def student_dashboard_api_view(request):
     ).prefetch_related(
         Prefetch(
             "sections",
-            queryset=QuizSection.objects.prefetch_related("questions").order_by("order", "pk"),
+            queryset=QuizSection.objects.annotate(
+                annotated_question_count=Count("questions", distinct=True)
+            ).prefetch_related("questions").order_by("order", "pk"),
         )
     ).order_by(
         F("available_until").asc(nulls_last=True), "pk"
@@ -2212,7 +2389,9 @@ def student_dashboard_api_view(request):
     ).prefetch_related(
         Prefetch(
             "sections",
-            queryset=QuizSection.objects.prefetch_related("questions").order_by("order", "pk"),
+            queryset=QuizSection.objects.annotate(
+                annotated_question_count=Count("questions", distinct=True)
+            ).prefetch_related("questions").order_by("order", "pk"),
         )
     ).order_by("available_from", "pk").distinct()
 
@@ -2228,7 +2407,9 @@ def student_dashboard_api_view(request):
     ).select_related("quiz", "quiz__subject", "quiz__teacher").prefetch_related(
         Prefetch(
             "quiz__sections",
-            queryset=QuizSection.objects.prefetch_related("questions").order_by("order", "pk"),
+            queryset=QuizSection.objects.annotate(
+                annotated_question_count=Count("questions", distinct=True)
+            ).prefetch_related("questions").order_by("order", "pk"),
         ),
         Prefetch("quiz__questions", to_attr="prefetched_quiz_questions"),
     )
@@ -2256,7 +2437,7 @@ def student_dashboard_api_view(request):
             {
                 "id": s.pk,
                 "title": s.title,
-                "question_count": len(s.questions.all()),
+                "question_count": s.annotated_question_count,
                 "time_limit": s.time_limit_minutes,
                 "choose_n": s.choose_n,
             }
@@ -2287,7 +2468,7 @@ def student_dashboard_api_view(request):
             {
                 "id": s.pk,
                 "title": s.title,
-                "question_count": len(s.questions.all()),
+                "question_count": s.annotated_question_count,
                 "time_limit": s.time_limit_minutes,
                 "choose_n": s.choose_n,
             }
@@ -2329,7 +2510,7 @@ def student_dashboard_api_view(request):
             {
                 "id": s.pk,
                 "title": s.title,
-                "question_count": len(s.questions.all()),
+                "question_count": s.annotated_question_count,
                 "time_limit": s.time_limit_minutes,
                 "choose_n": s.choose_n,
             }
@@ -2427,7 +2608,9 @@ def student_quizzes_api_view(request):
     ).prefetch_related(
         Prefetch(
             "sections",
-            queryset=QuizSection.objects.prefetch_related("questions").order_by("order", "pk"),
+            queryset=QuizSection.objects.annotate(
+                annotated_question_count=Count("questions", distinct=True)
+            ).prefetch_related("questions").order_by("order", "pk"),
         )
     ).distinct()
 
@@ -2517,7 +2700,7 @@ def student_quizzes_api_view(request):
             {
                 "id": s.pk,
                 "title": s.title,
-                "question_count": len(s.questions.all()),
+                "question_count": s.annotated_question_count,
                 "time_limit": s.time_limit_minutes,
                 "choose_n": s.choose_n,
             }
@@ -2776,8 +2959,9 @@ def student_quiz_start_api_view(request, quiz_id):
                 "resumed": False,
                 "message": "Quiz started successfully. Good luck!",
             })
-    except Exception as e:
-        return JsonResponse({"code": "SERVER_ERROR", "message": str(e)}, status=500)
+    except Exception:
+        logger.exception("Unexpected error starting student quiz %s", quiz_id)
+        return _student_server_error_response()
 
 
 def _section_timing_enabled(attempt):
@@ -3506,8 +3690,9 @@ def student_quiz_save_api_view(request, attempt_id):
                     else None
                 ),
             })
-    except Exception as e:
-        return JsonResponse({"code": "SERVER_ERROR", "message": str(e)}, status=500)
+    except Exception:
+        logger.exception("Unexpected error saving student response for attempt %s", attempt_id)
+        return _student_server_error_response()
 
 
 @require_http_methods(["POST"])
@@ -3624,8 +3809,13 @@ def student_quiz_section_submit_api_view(request, attempt_id, section_id):
                 else None
             ),
         })
-    except Exception as e:
-        return JsonResponse({"code": "SERVER_ERROR", "message": str(e)}, status=500)
+    except Exception:
+        logger.exception(
+            "Unexpected error submitting section %s for attempt %s",
+            section_id,
+            attempt_id,
+        )
+        return _student_server_error_response()
 
 
 @require_http_methods(["POST"])
@@ -3645,21 +3835,25 @@ def student_quiz_submit_api_view(request, attempt_id):
         school=school,
     )
 
-    attempt = _submit_attempt_safely(attempt_id, student, school)
-    results_available = _student_attempt_results_available(attempt)
-    return JsonResponse({
-        "success": True,
-        "attempt_id": attempt.id,
-        "score": attempt.score if results_available else None,
-        "total_marks": attempt.snapshot_total_marks if results_available else None,
-        "section_scores": _attempt_section_scores(attempt) if results_available else [],
-        "percentage": attempt.percentage if results_available else None,
-        "is_passed": (
-            attempt.is_passed() if callable(getattr(attempt, "is_passed", None)) else False
-        ) if results_available else None,
-        "results_available": results_available,
-        "message": "Quiz submitted successfully!",
-    })
+    try:
+        attempt = _submit_attempt_safely(attempt_id, student, school)
+        results_available = _student_attempt_results_available(attempt)
+        return JsonResponse({
+            "success": True,
+            "attempt_id": attempt.id,
+            "score": attempt.score if results_available else None,
+            "total_marks": attempt.snapshot_total_marks if results_available else None,
+            "section_scores": _attempt_section_scores(attempt) if results_available else [],
+            "percentage": attempt.percentage if results_available else None,
+            "is_passed": (
+                attempt.is_passed() if callable(getattr(attempt, "is_passed", None)) else False
+            ) if results_available else None,
+            "results_available": results_available,
+            "message": "Quiz submitted successfully!",
+        })
+    except Exception:
+        logger.exception("Unexpected error submitting student quiz attempt %s", attempt_id)
+        return _student_server_error_response()
 
 
 @require_http_methods(["GET"])
@@ -5490,6 +5684,24 @@ def school_settings_api_view(request):
     else:
         body = request.POST
 
+    upload_errors = {}
+    for field in ("logo", "school_stamp"):
+        upload = request.FILES.get(field)
+        if upload:
+            try:
+                _validate_school_image_upload(upload, field)
+            except ValidationError as error:
+                upload_errors.update(error.message_dict)
+    if upload_errors:
+        return JsonResponse(
+            {
+                "code": "VALIDATION_ERROR",
+                "message": "Please upload PNG, JPG, or WebP images no larger than 2 MB.",
+                "fields": upload_errors,
+            },
+            status=400,
+        )
+
     def value(key, default=""):
         raw_value = body.get(key, default)
         return raw_value.strip() if isinstance(raw_value, str) else raw_value
@@ -5523,7 +5735,7 @@ def school_settings_api_view(request):
         )
         or None
     )
-    if "is_active" in body:
+    if "is_active" in body and is_authorized_superadmin(request.user):
         school.is_active = str(body.get("is_active", "")).lower() in {
             "on", "true", "1",
         }
@@ -5533,8 +5745,19 @@ def school_settings_api_view(request):
     if request.FILES.get("school_stamp"):
         school.school_stamp = request.FILES["school_stamp"]
 
-    year_id, year_error = parse_id("current_academic_year_id")
-    term_id, term_error = parse_id("current_term_id")
+    year_supplied = "current_academic_year_id" in body
+    term_supplied = "current_term_id" in body
+    period_supplied = year_supplied or term_supplied
+    year_id, year_error = (
+        parse_id("current_academic_year_id")
+        if year_supplied
+        else (school.current_academic_year_id, None)
+    )
+    term_id, term_error = (
+        parse_id("current_term_id")
+        if term_supplied
+        else (school.current_term_id, None)
+    )
     fields = {}
     if year_error:
         fields["current_academic_year_id"] = [year_error]
@@ -5550,8 +5773,8 @@ def school_settings_api_view(request):
             status=400,
         )
 
-    year = None
-    if year_id is not None:
+    year = school.current_academic_year if not year_supplied else None
+    if year_supplied and year_id is not None:
         year = AcademicYear.objects.filter(pk=year_id, school=school).first()
         if year is None:
             return JsonResponse(
@@ -5565,8 +5788,8 @@ def school_settings_api_view(request):
                 status=400,
             )
 
-    term = None
-    if term_id is not None:
+    term = school.current_term if not term_supplied else None
+    if term_supplied and term_id is not None:
         term = Term.objects.filter(pk=term_id, school=school).first()
         if term is None:
             return JsonResponse(
@@ -5577,7 +5800,7 @@ def school_settings_api_view(request):
                 },
                 status=400,
             )
-        if year and term.academic_year_id != year.pk:
+        if year is None or term.academic_year_id != year.pk:
             return JsonResponse(
                 {
                     "code": "VALIDATION_ERROR",
@@ -5591,8 +5814,9 @@ def school_settings_api_view(request):
                 status=400,
             )
 
-    school.current_academic_year = year
-    school.current_term = term
+    if period_supplied:
+        school.current_academic_year = year
+        school.current_term = term
     school.updated_by = request.user
     if request.user.role == "superadmin" and (
         not school.slug or school.slug == "default-school"
@@ -5615,16 +5839,30 @@ def school_settings_api_view(request):
             status=400,
         )
 
-    with transaction.atomic():
-        AcademicYear.objects.filter(school=school).update(is_current=False)
-        if year:
-            year.is_current = True
-            year.save(update_fields=["is_current"])
-        Term.objects.filter(school=school).update(is_current=False)
-        if term:
-            term.is_current = True
-            term.save(update_fields=["is_current"])
-        school.save()
+    try:
+        with transaction.atomic():
+            school.save()
+            if period_supplied:
+                set_school_current_period(school, year, term)
+    except ValidationError as error:
+        validation_fields = getattr(
+            error, "message_dict", {"__all__": error.messages}
+        )
+        fields = {}
+        for key, messages in validation_fields.items():
+            if key == "current_academic_year":
+                key = "current_academic_year_id"
+            elif key == "current_term":
+                key = "current_term_id"
+            fields[key] = messages
+        return JsonResponse(
+            {
+                "code": "VALIDATION_ERROR",
+                "message": "Please select valid academic settings.",
+                "fields": fields,
+            },
+            status=400,
+        )
 
     return JsonResponse({
         "success": True,
@@ -6681,6 +6919,18 @@ def teacher_assignments_api_view(request):
         return JsonResponse({"code": "NOT_FOUND", "message": "Invalid selection. Please verify all entities belong to the school."}, status=404)
 
     target_school = class_obj.school or school
+    school_ids = {
+        teacher.school_id,
+        subject.school_id,
+        academic_year.school_id,
+        class_obj.school_id,
+        target_school.pk if target_school else None,
+    }
+    if target_school is None or len(school_ids) != 1:
+        return JsonResponse({
+            "code": "CROSS_SCHOOL_ASSIGNMENT",
+            "message": "Teacher, subject, academic year, and class must belong to the same school.",
+        }, status=400)
 
     # Validate that subject is assigned to class via ClassSubject
     class_subject = ClassSubject.objects.filter(
@@ -6713,7 +6963,21 @@ def teacher_assignments_api_view(request):
                     "message": f'{teacher.full_name} is already assigned to {subject.subject_name} in {class_obj.name}.',
                     "assignment_id": existing.id,
                 })
+            if body.get("confirm") is not True:
+                return JsonResponse({
+                    "code": "CONFIRM_REASSIGN",
+                    "message": f'This assignment is currently held by {existing.teacher.full_name}. Confirmation is required to reassign it.',
+                    "current_teacher": {
+                        "id": existing.teacher.id,
+                        "name": existing.teacher.full_name,
+                    },
+                    "reassigned_from": {
+                        "id": existing.teacher.id,
+                        "name": existing.teacher.full_name,
+                    },
+                }, status=409)
             # Reassign to new teacher
+            existing.previous_teacher = existing.teacher
             existing.teacher = teacher
             existing.assigned_by = request.user
             existing.save()
@@ -6731,7 +6995,20 @@ def teacher_assignments_api_view(request):
 
     return JsonResponse({
         "success": True,
-        "message": f'Assigned {teacher.full_name} to {subject.subject_name} in {class_obj.name} successfully.',
+        "message": (
+            f'Reassigned {subject.subject_name} in {class_obj.name} from '
+            f'{assignment.previous_teacher.full_name} to {teacher.full_name} successfully.'
+            if assignment.previous_teacher_id
+            else f'Assigned {teacher.full_name} to {subject.subject_name} in {class_obj.name} successfully.'
+        ),
+        "reassigned_from": (
+            {
+                "id": assignment.previous_teacher.id,
+                "name": assignment.previous_teacher.full_name,
+            }
+            if assignment.previous_teacher_id
+            else None
+        ),
         "assignment": {
             "id": assignment.id,
             "assignment_id": assignment.assignment_id,
@@ -6779,9 +7056,65 @@ def teacher_assignments_bulk_api_view(request):
         return JsonResponse({"code": "NOT_FOUND", "message": "Teacher or Academic Year not found."}, status=404)
 
     target_school = teacher.school or school
+    if target_school is None or len({
+        teacher.school_id,
+        academic_year.school_id,
+        target_school.pk,
+    }) != 1:
+        return JsonResponse({
+            "code": "CROSS_SCHOOL_ASSIGNMENT",
+            "message": "Teacher and academic year must belong to the same school.",
+        }, status=400)
     created_count = 0
     skipped_count = 0
     errors = []
+    reassignment = None
+
+    # Preflight reassignment confirmation before any mutation.
+    for item in assignments_list:
+        s_id = item.get("subject_id")
+        c_id = item.get("class_id")
+        if not s_id or not c_id:
+            continue
+        subject = Subject.objects.filter(pk=s_id, is_active=True).first()
+        class_obj = Class.objects.filter(pk=c_id).first()
+        if not subject or not class_obj:
+            continue
+        if len({
+            teacher.school_id,
+            subject.school_id,
+            class_obj.school_id,
+            academic_year.school_id,
+            target_school.pk,
+        }) != 1:
+            return JsonResponse({
+                "code": "CROSS_SCHOOL_ASSIGNMENT",
+                "message": "Teacher, subject, academic year, and class must belong to the same school.",
+            }, status=400)
+        existing = TeacherSubjectAssignment.objects.filter(
+            subject_id=s_id,
+            class_assigned_id=c_id,
+            academic_year=academic_year,
+            is_active=True,
+            school=target_school,
+        ).select_related("teacher").first()
+        if existing and existing.teacher_id != teacher.id:
+            reassignment = existing
+            break
+
+    if reassignment and body.get("confirm") is not True:
+        return JsonResponse({
+            "code": "CONFIRM_REASSIGN",
+            "message": f'This assignment is currently held by {reassignment.teacher.full_name}. Confirmation is required to reassign it.',
+            "current_teacher": {
+                "id": reassignment.teacher.id,
+                "name": reassignment.teacher.full_name,
+            },
+            "reassigned_from": {
+                "id": reassignment.teacher.id,
+                "name": reassignment.teacher.full_name,
+            },
+        }, status=409)
 
     with transaction.atomic():
         for item in assignments_list:
@@ -6789,6 +7122,23 @@ def teacher_assignments_bulk_api_view(request):
             c_id = item.get("class_id")
             if not s_id or not c_id:
                 continue
+
+            subject = Subject.objects.filter(pk=s_id, is_active=True).first()
+            class_obj = Class.objects.filter(pk=c_id).first()
+            if not subject or not class_obj:
+                errors.append(f"Subject #{s_id} or Class #{c_id} was not found.")
+                continue
+            if len({
+                teacher.school_id,
+                subject.school_id,
+                class_obj.school_id,
+                academic_year.school_id,
+                target_school.pk,
+            }) != 1:
+                return JsonResponse({
+                    "code": "CROSS_SCHOOL_ASSIGNMENT",
+                    "message": "Teacher, subject, academic year, and class must belong to the same school.",
+                }, status=400)
 
             # Verify ClassSubject
             cs = ClassSubject.objects.filter(
@@ -6814,6 +7164,7 @@ def teacher_assignments_bulk_api_view(request):
                 if existing.teacher_id == teacher.id:
                     skipped_count += 1
                     continue
+                existing.previous_teacher = existing.teacher
                 existing.teacher = teacher
                 existing.assigned_by = request.user
                 existing.save()
@@ -6835,7 +7186,20 @@ def teacher_assignments_bulk_api_view(request):
         "assigned_count": created_count,
         "skipped_count": skipped_count,
         "errors": errors,
-        "message": f"Successfully created/updated {created_count} assignments ({skipped_count} skipped).",
+        "reassigned_from": (
+            {
+                "id": reassignment.teacher.id,
+                "name": reassignment.teacher.full_name,
+            }
+            if reassignment
+            else None
+        ),
+        "message": (
+            f"Reassigned assignments and successfully created/updated {created_count} assignments "
+            f"({skipped_count} skipped)."
+            if reassignment
+            else f"Successfully created/updated {created_count} assignments ({skipped_count} skipped)."
+        ),
     })
 
 
@@ -6846,7 +7210,9 @@ def teacher_assignment_detail_api_view(request, assignment_id):
     if err:
         return err
 
-    qs = TeacherSubjectAssignment.objects.select_related("teacher", "subject", "class_assigned")
+    qs = TeacherSubjectAssignment.objects.select_related(
+        "teacher", "subject", "class_assigned", "academic_year"
+    )
     if school:
         qs = qs.filter(school=school)
     assignment = qs.filter(id=assignment_id).first()
@@ -6865,6 +7231,20 @@ def teacher_assignment_detail_api_view(request, assignment_id):
 
     new_teacher_id = body.get("teacher_id")
     is_active = body.get("is_active")
+    reassigned_from = None
+
+    school_ids = {
+        assignment.teacher.school_id,
+        assignment.subject.school_id,
+        assignment.class_assigned.school_id,
+        assignment.academic_year.school_id,
+        assignment.school_id,
+    }
+    if None in school_ids or len(school_ids) != 1:
+        return JsonResponse({
+            "code": "CROSS_SCHOOL_ASSIGNMENT",
+            "message": "Teacher, subject, academic year, and class must belong to the same school.",
+        }, status=400)
 
     with transaction.atomic():
         if new_teacher_id and new_teacher_id != assignment.teacher_id:
@@ -6874,6 +7254,27 @@ def teacher_assignment_detail_api_view(request, assignment_id):
             new_teacher = teacher_qs.first()
             if not new_teacher:
                 return JsonResponse({"code": "NOT_FOUND", "message": "Teacher not found."}, status=404)
+            if new_teacher.school_id != assignment.school_id:
+                return JsonResponse({
+                    "code": "CROSS_SCHOOL_ASSIGNMENT",
+                    "message": "The new teacher must belong to the assignment's school.",
+                }, status=400)
+            if body.get("confirm") is not True:
+                reassigned_from = {
+                    "id": assignment.teacher.id,
+                    "name": assignment.teacher.full_name,
+                }
+                return JsonResponse({
+                    "code": "CONFIRM_REASSIGN",
+                    "message": f'This assignment is currently held by {assignment.teacher.full_name}. Confirmation is required to reassign it.',
+                    "current_teacher": reassigned_from,
+                    "reassigned_from": reassigned_from,
+                }, status=409)
+            reassigned_from = {
+                "id": assignment.teacher.id,
+                "name": assignment.teacher.full_name,
+            }
+            assignment.previous_teacher = assignment.teacher
             assignment.teacher = new_teacher
 
         if is_active is not None:
@@ -6883,7 +7284,12 @@ def teacher_assignment_detail_api_view(request, assignment_id):
 
     return JsonResponse({
         "success": True,
-        "message": "Assignment updated successfully.",
+        "message": (
+            f'Reassigned assignment from {reassigned_from["name"]} to {assignment.teacher.full_name} successfully.'
+            if reassigned_from
+            else "Assignment updated successfully."
+        ),
+        "reassigned_from": reassigned_from,
         "assignment": {
             "id": assignment.id,
             "assignment_id": assignment.assignment_id,

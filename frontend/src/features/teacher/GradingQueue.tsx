@@ -11,19 +11,27 @@ export const GradingQueue: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [showCompleted, setShowCompleted] = useState(false);
+  const [page, setPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(25);
+  const [totalCount, setTotalCount] = useState<number>(0);
 
   const loadQueue = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const response = await fetchTeacherGradingQueue(showCompleted);
+      const response = await fetchTeacherGradingQueue({
+        includeGraded: showCompleted,
+        page,
+        page_size: pageSize,
+      });
       setItems(response.results);
+      setTotalCount(typeof response.count === 'number' ? response.count : response.results.length);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load grading queue.');
     } finally {
       setLoading(false);
     }
-  }, [showCompleted]);
+  }, [showCompleted, page, pageSize]);
 
   useEffect(() => {
     loadQueue();
@@ -102,7 +110,10 @@ export const GradingQueue: React.FC = () => {
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => setShowCompleted((current) => !current)}
+            onClick={() => {
+              setShowCompleted((current) => !current);
+              setPage(1);
+            }}
             disabled={loading}
           >
             {showCompleted ? 'Show pending' : 'Show completed'}
@@ -127,7 +138,7 @@ export const GradingQueue: React.FC = () => {
               <div className="core-text--muted core-type--small core-text--uppercase core-type--weight-bold">
                 {showCompleted ? 'Completed Attempts' : 'Attempts to Grade'}
               </div>
-              <div className="core-type--heading-3 core-type--weight-bold core-text--dark core-space--margin-top-2 core-space--margin-bottom-0">{items.length}</div>
+              <div className="core-type--heading-3 core-type--weight-bold core-text--dark core-space--margin-top-2 core-space--margin-bottom-0">{totalCount}</div>
             </div>
           </div>
         </div>
@@ -149,12 +160,46 @@ export const GradingQueue: React.FC = () => {
             keyExtractor={(row) => row.id}
             loading={loading}
             searchable={true}
+            onPageSizeChange={(nextPageSize) => {
+              setPageSize(nextPageSize);
+              setPage(1);
+            }}
+            defaultPageSize={pageSize}
+            hidePagination={true}
             searchPlaceholder="Search by student name or quiz title..."
             emptyTitle={showCompleted ? 'No completed grades yet' : 'All Caught Up!'}
             emptyDescription={showCompleted
               ? 'Completed submissions with manual grades will appear here.'
               : 'There are currently no student responses awaiting manual evaluation.'}
           />
+          <div className="data-table__pagination-bar core-space--padding-3" data-testid="grading-pagination">
+            <span className="data-table__range">
+              Showing {totalCount > 0 ? (page - 1) * pageSize + 1 : 0}–{Math.min(page * pageSize, totalCount)} of {totalCount}
+            </span>
+            <div className="data-table__pagination">
+              <Button
+                variant="outline-secondary"
+                size="sm"
+                disabled={page <= 1 || loading}
+                onClick={() => setPage((current) => Math.max(1, current - 1))}
+                aria-label="Previous page"
+              >
+                Previous
+              </Button>
+              <span className="core-type--small core-text--muted core-space--padding-x-2">
+                Page {page} of {Math.max(1, Math.ceil(totalCount / pageSize))}
+              </span>
+              <Button
+                variant="outline-secondary"
+                size="sm"
+                disabled={page >= Math.ceil(totalCount / pageSize) || loading}
+                onClick={() => setPage((current) => Math.min(Math.ceil(totalCount / pageSize), current + 1))}
+                aria-label="Next page"
+              >
+                Next
+              </Button>
+            </div>
+          </div>
         </div>
       </div>
     </div>

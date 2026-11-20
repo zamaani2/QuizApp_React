@@ -226,6 +226,25 @@ describe('StudentQuizDetail - S-3 Before you start', () => {
       expect(screen.getByTestId('closing-datetime')).toBeInTheDocument();
     });
 
+    expect(screen.getByTestId('opening-datetime')).toHaveTextContent(
+      new Date(mock.available_from!).toLocaleString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+      })
+    );
+    expect(screen.getByTestId('closing-datetime')).toHaveTextContent(
+      new Date(mock.available_until!).toLocaleString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+      })
+    );
+
     const hint = screen.getByTestId('closing-relative-hint');
     expect(hint).toHaveTextContent(/Closes in (5 hours|less than|around)/i);
   });
