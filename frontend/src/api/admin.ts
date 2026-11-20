@@ -294,10 +294,15 @@ export interface StudentImportPreview {
 
 export interface StudentImportResult {
   success: boolean;
+  dry_run?: boolean;
   complete: boolean;
   partial_success: boolean;
   imported: number;
   assigned_to_class: number;
+  valid_count?: number;
+  total_rows?: number;
+  next_offset?: number | null;
+  admission_numbers: string[];
   errors: string[];
   message: string;
   error_summary?: string;
@@ -316,11 +321,17 @@ export async function bulkImportStudents(
   file: File,
   mappings: Record<string, string>,
   classId?: number,
-  schoolId?: number
+  schoolId?: number,
+  dryRun = false,
+  offset = 0,
+  limit?: number
 ): Promise<StudentImportResult> {
   const body = new FormData();
   body.set('file', file);
   body.set('column_mappings', JSON.stringify(mappings));
+  body.set('dry_run', String(dryRun));
+  body.set('offset', String(offset));
+  if (limit !== undefined) body.set('limit', String(limit));
   if (classId) body.set('assign_class', String(classId));
   if (schoolId) body.set('school_id', String(schoolId));
   return apiClient<StudentImportResult>('/api/v1/students/import/', {

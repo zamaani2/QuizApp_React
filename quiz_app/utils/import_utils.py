@@ -1,15 +1,39 @@
 import csv
+import datetime
 import io
 from itertools import islice
 from zipfile import BadZipFile
 
 
+def normalize_date_value(value):
+    if isinstance(value, datetime.datetime):
+        return value.date().isoformat()
+    if isinstance(value, datetime.date):
+        return value.isoformat()
+    if value is None:
+        return ""
+
+    text = str(value).strip()
+    if not text:
+        return ""
+    try:
+        return datetime.date.fromisoformat(text).isoformat()
+    except ValueError:
+        pass
+    try:
+        return datetime.datetime.fromisoformat(text).date().isoformat()
+    except ValueError:
+        pass
+    try:
+        return datetime.datetime.strptime(text, "%d/%m/%Y").date().isoformat()
+    except ValueError:
+        return text
+
+
 def _text_value(value):
     if value is None:
         return ""
-    if hasattr(value, "isoformat"):
-        return value.isoformat()
-    return str(value).strip()
+    return normalize_date_value(value)
 
 
 def read_tabular_upload(uploaded_file, max_file_size, max_rows, max_columns):

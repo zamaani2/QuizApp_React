@@ -28,6 +28,7 @@ from .services.assessment_management import (
     reorder_questions,
     save_question_group,
     release_quiz_results,
+    regrade_question,
     save_question,
     save_quiz,
     save_quiz_section,
@@ -220,6 +221,38 @@ def teacher_question_detail_api_view(request, quiz_id, question_id):
             "success": True,
             "question_id": question.pk,
             "message": "Question updated successfully.",
+        })
+
+    return _handle(mutate)
+
+
+@require_http_methods(["POST"])
+def teacher_question_regrade_api_view(request, quiz_id, question_id):
+    school, denied = _staff(request)
+    if denied:
+        return denied
+
+    def mutate():
+        data = _data(request)
+        if data.get("confirmed") is not True:
+            raise ValidationError({
+                "confirmed": ["Explicit confirmation is required to regrade all attempts."]
+            })
+        with transaction.atomic():
+            quiz = writable_quiz(request.user, school, quiz_id, lock=True)
+            result = regrade_question(
+                quiz,
+                question_id,
+                request.user,
+                data.get("new_key_payload"),
+            )
+        return JsonResponse({
+            "success": True,
+            **result,
+            "message": (
+                f"Question regraded in {result['attempt_count']} attempt(s); "
+                f"{result['response_count']} response(s) reviewed."
+            ),
         })
 
     return _handle(mutate)

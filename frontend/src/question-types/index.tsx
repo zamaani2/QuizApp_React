@@ -301,26 +301,34 @@ const OrderingPlayer: React.FC<QuestionTypePlayerProps> = ({ question, response,
     const next = [...items];
     [next[index], next[target]] = [next[target], next[index]];
     setItems(next);
-    onChange({ answer_data: { items: next } });
   };
   const labels = new Map(configItems.map((item) => [item.id, item.text]));
 
   return (
-    <ol aria-label="Reorder items" className="stu-exam-ordering">
-      {items.map((itemId, index) => (
-        <li key={itemId} className="stu-exam-ordering__item">
-          <span className="stu-exam-ordering__label">{labels.get(itemId) || itemId}</span>
-          <div className="stu-exam-ordering__actions">
-            <button type="button" className="stu-btn-outline"
-              aria-label={`Move ${labels.get(itemId) || itemId} up`}
-              disabled={index === 0} onClick={() => move(index, -1)}>Move up</button>
-            <button type="button" className="stu-btn-outline"
-              aria-label={`Move ${labels.get(itemId) || itemId} down`}
-              disabled={index === items.length - 1} onClick={() => move(index, 1)}>Move down</button>
-          </div>
-        </li>
-      ))}
-    </ol>
+    <div>
+      <ol aria-label="Reorder items" className="stu-exam-ordering">
+        {items.map((itemId, index) => (
+          <li key={itemId} className="stu-exam-ordering__item">
+            <span className="stu-exam-ordering__label">{labels.get(itemId) || itemId}</span>
+            <div className="stu-exam-ordering__actions">
+              <button type="button" className="stu-btn-outline"
+                aria-label={`Move ${labels.get(itemId) || itemId} up`}
+                disabled={index === 0} onClick={() => move(index, -1)}>Move up</button>
+              <button type="button" className="stu-btn-outline"
+                aria-label={`Move ${labels.get(itemId) || itemId} down`}
+                disabled={index === items.length - 1} onClick={() => move(index, 1)}>Move down</button>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <button
+        type="button"
+        className="stu-btn-primary core-space--margin-top-2"
+        onClick={() => onChange({ answer_data: { items: [...items] } })}
+      >
+        Confirm this order
+      </button>
+    </div>
   );
 };
 

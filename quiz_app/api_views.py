@@ -37,6 +37,7 @@ from .models import (
     QuizResponse,
     AcademicYear,
     Term,
+    QuizSection,
     TeacherSubjectAssignment,
     StudentClass,
     ClassSubject,
@@ -1214,7 +1215,7 @@ def teacher_dashboard_api_view(request):
             "student_name": a.student.full_name,
             "admission_number": a.student.admission_number,
             "score": a.score,
-            "total_marks": a.quiz.total_marks,
+            "total_marks": a.snapshot_total_marks,
             "percentage": round(a.percentage, 1),
             "submitted_at": a.submitted_at.isoformat() if a.submitted_at else None,
             "is_graded": a.is_graded,
@@ -1571,12 +1572,13 @@ def teacher_grading_detail_api_view(request, attempt_id):
             return JsonResponse({"code": "FORBIDDEN", "message": "Teacher profile not found."}, status=403)
         attempts = attempts.filter(quiz__teacher=teacher)
     attempt = get_object_or_404(attempts.select_related("quiz", "student"))
-    from .question_types import serialize_for_review
+    from .question_types import get_question_type, requires_manual_grading, serialize_for_review
     from .services.assessment_management import get_manual_grading_responses
 
     question_snapshots = attempt.configuration_snapshot.get("questions", {})
+    include_auto = request.GET.get("include_auto") == "1"
     responses = sorted(
-        get_manual_grading_responses(attempt, school),
+        get_manual_grading_responses(attempt, school, include_auto=include_auto),
         key=lambda response: (
             question_snapshots.get(str(response.question_id), {}).get(
                 "order", response.question.order
@@ -1592,7 +1594,7 @@ def teacher_grading_detail_api_view(request, attempt_id):
         "student_name": attempt.student.full_name,
         "admission_number": attempt.student.admission_number,
         "score": attempt.score,
-        "total_marks": quiz_snapshot.get("total_marks", attempt.quiz.total_marks),
+        "total_marks": attempt.snapshot_total_marks,
         "responses": [
             {
                 "id": item.pk,
@@ -1615,6 +1617,29 @@ def teacher_grading_detail_api_view(request, attempt_id):
                 )["student_answer"],
                 "grading_notes": item.grading_notes or "",
                 "is_graded": item.is_graded,
+                "auto_marks_awarded": (
+                    None
+                    if requires_manual_grading(
+                        item.question,
+                        question_snapshots.get(str(item.question_id), {}),
+                    )
+                    else get_question_type(
+                        question_snapshots.get(str(item.question_id), {}).get(
+                            "question_type", item.question.question_type
+                        )
+                    ).grade(
+                        item.question,
+                        item,
+                        question_snapshots.get(str(item.question_id), {}),
+                    ).marks_awarded
+                ),
+                "overridden": bool(
+                    item.is_graded
+                    and not requires_manual_grading(
+                        item.question,
+                        question_snapshots.get(str(item.question_id), {}),
+                    )
+                ),
             }
             for item in responses
         ],
@@ -1761,7 +1786,7 @@ def teacher_result_detail_api_view(request, attempt_id):
         "teacher_name": attempt.quiz.teacher.full_name if attempt.quiz.teacher else "",
         "academic_year": attempt.academic_year.name if attempt.academic_year else "",
         "score": attempt.score,
-        "total_marks": attempt.quiz.total_marks,
+        "total_marks": attempt.snapshot_total_marks,
         "percentage": round(attempt.percentage, 1),
         "section_scores": _attempt_section_scores(attempt),
         "submitted_at": attempt.submitted_at.isoformat() if attempt.submitted_at else None,
@@ -1911,7 +1936,7 @@ def teacher_results_api_view(request):
         is_passed = (
             a.is_passed()
             if callable(getattr(a, "is_passed", None))
-            else (a.score >= a.quiz.passing_marks if a.quiz.passing_marks else True)
+            else (a.score >= a.snapshot_passing_marks if a.snapshot_passing_marks else True)
         )
         results.append({
             "id": a.pk,
@@ -1921,7 +1946,7 @@ def teacher_results_api_view(request):
             "admission_number": a.student.admission_number,
             "class_name": curr_cls.name if curr_cls else "Unassigned",
             "score": a.score,
-            "total_marks": a.quiz.total_marks,
+            "total_marks": a.snapshot_total_marks,
             "percentage": round(a.percentage, 1),
             "attempt_number": a.attempt_number,
             "is_passed": is_passed,
@@ -2165,7 +2190,14 @@ def student_dashboard_api_view(request):
     ).filter(
         Q(available_from__lte=now) | Q(available_from__isnull=True),
         Q(available_until__gte=now) | Q(available_until__isnull=True),
-    ).select_related("subject", "teacher").order_by(
+    ).select_related("subject", "teacher").annotate(
+        annotated_question_count=Count("questions", distinct=True)
+    ).prefetch_related(
+        Prefetch(
+            "sections",
+            queryset=QuizSection.objects.prefetch_related("questions").order_by("order", "pk"),
+        )
+    ).order_by(
         F("available_until").asc(nulls_last=True), "pk"
     ).distinct()
 
@@ -2175,7 +2207,14 @@ def student_dashboard_api_view(request):
         status="published",
         is_active=True,
         available_from__gt=now,
-    ).select_related("subject", "teacher").order_by("available_from", "pk").distinct()
+    ).select_related("subject", "teacher").annotate(
+        annotated_question_count=Count("questions", distinct=True)
+    ).prefetch_related(
+        Prefetch(
+            "sections",
+            queryset=QuizSection.objects.prefetch_related("questions").order_by("order", "pk"),
+        )
+    ).order_by("available_from", "pk").distinct()
 
     all_attempts = QuizAttempt.objects.filter(
         student=student,
@@ -2183,25 +2222,45 @@ def student_dashboard_api_view(request):
     ).select_related("quiz", "quiz__subject")
 
     completed_attempts = all_attempts.filter(is_submitted=True)
-    in_progress_attempts = all_attempts.filter(is_submitted=False, is_completed=False)
+    in_progress_attempts = all_attempts.filter(
+        is_submitted=False,
+        is_completed=False,
+    ).select_related("quiz", "quiz__subject", "quiz__teacher").prefetch_related(
+        Prefetch(
+            "quiz__sections",
+            queryset=QuizSection.objects.prefetch_related("questions").order_by("order", "pk"),
+        ),
+        Prefetch("quiz__questions", to_attr="prefetched_quiz_questions"),
+    )
 
     visible_completed_attempts = _student_visible_attempts(completed_attempts, school)
     avg_score = visible_completed_attempts.aggregate(avg=Avg("percentage"))["avg"] or 0.0
     best_attempt = visible_completed_attempts.order_by("-percentage", "-score").first()
     best_score = best_attempt.percentage if best_attempt else 0.0
 
+    available_quiz_ids = list(available_quizzes_qs.values_list("pk", flat=True))
+    submitted_attempt_counts = {
+        row["quiz_id"]: row["count"]
+        for row in all_attempts.filter(
+            quiz_id__in=available_quiz_ids,
+            is_submitted=True,
+        ).values("quiz_id").annotate(count=Count("id"))
+    }
+
     avail_list = []
     for q in available_quizzes_qs[:10]:
-        q_attempts_count = all_attempts.filter(quiz=q, is_submitted=True).count()
+        q_attempts_count = submitted_attempt_counts.get(q.pk, 0)
+        if q_attempts_count >= q.max_attempts:
+            continue
         sections_summary = [
             {
                 "id": s.pk,
                 "title": s.title,
-                "question_count": s.questions.count(),
+                "question_count": len(s.questions.all()),
                 "time_limit": s.time_limit_minutes,
                 "choose_n": s.choose_n,
             }
-            for s in q.sections.all().order_by("order", "pk")
+            for s in q.sections.all()
         ]
         avail_list.append({
             "id": q.pk,
@@ -2210,7 +2269,7 @@ def student_dashboard_api_view(request):
             "subject_name": q.subject.subject_name if q.subject else "General",
             "teacher_name": q.teacher.full_name if q.teacher else "Instructor",
             "duration_minutes": q.time_limit or 0,
-            "total_questions": q.questions.count(),
+            "total_questions": q.annotated_question_count,
             "total_marks": q.total_marks,
             "max_attempts": q.max_attempts,
             "attempts_count": q_attempts_count,
@@ -2228,11 +2287,11 @@ def student_dashboard_api_view(request):
             {
                 "id": s.pk,
                 "title": s.title,
-                "question_count": s.questions.count(),
+                "question_count": len(s.questions.all()),
                 "time_limit": s.time_limit_minutes,
                 "choose_n": s.choose_n,
             }
-            for s in q.sections.all().order_by("order", "pk")
+            for s in q.sections.all()
         ]
         upcoming_list.append({
             "id": q.pk,
@@ -2241,7 +2300,7 @@ def student_dashboard_api_view(request):
             "subject_name": q.subject.subject_name if q.subject else "General",
             "teacher_name": q.teacher.full_name if q.teacher else "Instructor",
             "duration_minutes": q.time_limit or 0,
-            "total_questions": q.questions.count(),
+            "total_questions": q.annotated_question_count,
             "total_marks": q.total_marks,
             "max_attempts": q.max_attempts,
             "attempts_count": 0,
@@ -2257,18 +2316,24 @@ def student_dashboard_api_view(request):
     in_prog_list = []
     for a in in_progress_attempts[:5]:
         time_rem = None
-        if a.quiz.time_limit and a.quiz.time_limit > 0 and a.started_at:
+        snapshot_quiz = (
+            a.configuration_snapshot.get("quiz", {})
+            if isinstance(a.configuration_snapshot, dict)
+            else {}
+        )
+        attempt_time_limit = snapshot_quiz.get("time_limit", a.quiz.time_limit)
+        if attempt_time_limit and attempt_time_limit > 0 and a.started_at:
             elapsed = (now - a.started_at).total_seconds() / 60
-            time_rem = max(0, int((a.quiz.time_limit - elapsed) * 60))
+            time_rem = max(0, int((attempt_time_limit - elapsed) * 60))
         sections_summary = [
             {
                 "id": s.pk,
                 "title": s.title,
-                "question_count": s.questions.count(),
+                "question_count": len(s.questions.all()),
                 "time_limit": s.time_limit_minutes,
                 "choose_n": s.choose_n,
             }
-            for s in a.quiz.sections.all().order_by("order", "pk")
+            for s in a.quiz.sections.all()
         ]
         in_prog_list.append({
             "id": a.pk,
@@ -2279,8 +2344,8 @@ def student_dashboard_api_view(request):
             "started_at": a.started_at.isoformat() if a.started_at else None,
             "time_remaining_seconds": time_rem,
             "duration_minutes": a.quiz.time_limit or 0,
-            "total_questions": a.quiz.questions.count(),
-            "total_marks": a.quiz.total_marks,
+            "total_questions": len(a.quiz.prefetched_quiz_questions),
+            "total_marks": a.snapshot_total_marks,
             "max_attempts": a.quiz.max_attempts,
             "attempt_number": a.attempt_number,
             "available_from": a.quiz.available_from.isoformat() if a.quiz.available_from else None,
@@ -2303,7 +2368,7 @@ def student_dashboard_api_view(request):
             "quiz_title": a.quiz.title,
             "subject_name": a.quiz.subject.subject_name if a.quiz.subject else "General",
             "score": a.score if _student_attempt_results_available(a) else None,
-            "total_marks": a.quiz.total_marks if _student_attempt_results_available(a) else None,
+            "total_marks": a.snapshot_total_marks if _student_attempt_results_available(a) else None,
             "percentage": a.percentage if _student_attempt_results_available(a) else None,
             "is_passed": (
                 a.is_passed() if callable(getattr(a, "is_passed", None)) else False
@@ -2318,7 +2383,11 @@ def student_dashboard_api_view(request):
         "class_name": assigned_class.name,
         "academic_year": assigned_class.academic_year.name if assigned_class.academic_year else None,
         "term": school.current_term.get_term_number_display() if getattr(school, "current_term", None) else None,
-        "total_available": available_quizzes_qs.count(),
+        "total_available": sum(
+            1
+            for q in available_quizzes_qs
+            if submitted_attempt_counts.get(q.pk, 0) < q.max_attempts
+        ),
         "total_completed": completed_attempts.count(),
         "total_in_progress": in_progress_attempts.count(),
         "avg_score": round(float(avg_score), 1),
@@ -2353,7 +2422,14 @@ def student_quizzes_api_view(request):
         school=school,
         status="published",
         is_active=True,
-    ).select_related("subject", "teacher", "academic_year", "term").distinct()
+    ).select_related("subject", "teacher", "academic_year", "term").annotate(
+        annotated_question_count=Count("questions", distinct=True)
+    ).prefetch_related(
+        Prefetch(
+            "sections",
+            queryset=QuizSection.objects.prefetch_related("questions").order_by("order", "pk"),
+        )
+    ).distinct()
 
     subject_filter = request.GET.get("subject", "").strip()
     if subject_filter:
@@ -2379,15 +2455,33 @@ def student_quizzes_api_view(request):
     now = timezone.now()
     quiz_results = []
 
-    for quiz in quizzes:
-        attempts = _student_attempts_with_grading_responses(
-            QuizAttempt.objects.filter(quiz=quiz, student=student, school=school),
+    quiz_list = list(quizzes)
+    quiz_attempts = list(
+        _student_attempts_with_grading_responses(
+            QuizAttempt.objects.filter(
+                quiz_id__in=[quiz.pk for quiz in quiz_list],
+                student=student,
+                school=school,
+            ).select_related("quiz"),
             school,
         )
-        completed = list(attempts.filter(is_submitted=True))
+    )
+    attempts_by_quiz = {}
+    for attempt in quiz_attempts:
+        attempts_by_quiz.setdefault(attempt.quiz_id, []).append(attempt)
+
+    for quiz in quiz_list:
+        attempts = attempts_by_quiz.get(quiz.pk, [])
+        completed = [attempt for attempt in attempts if attempt.is_submitted]
         attempts_count = len(completed)
         can_attempt, attempt_message = quiz.can_student_attempt(student)
-        in_prog = attempts.filter(is_submitted=False, is_completed=False).first()
+        in_prog = next(
+            (
+                attempt for attempt in attempts
+                if not attempt.is_submitted and not attempt.is_completed
+            ),
+            None,
+        )
 
         visible_completed = [
             attempt for attempt in completed
@@ -2423,11 +2517,11 @@ def student_quizzes_api_view(request):
             {
                 "id": s.pk,
                 "title": s.title,
-                "question_count": s.questions.count(),
+                "question_count": len(s.questions.all()),
                 "time_limit": s.time_limit_minutes,
                 "choose_n": s.choose_n,
             }
-            for s in quiz.sections.all().order_by("order", "pk")
+            for s in quiz.sections.all()
         ]
 
         quiz_results.append({
@@ -2439,7 +2533,7 @@ def student_quizzes_api_view(request):
             "academic_year": quiz.academic_year.name if quiz.academic_year else "",
             "term": quiz.term.get_term_number_display() if quiz.term else "",
             "duration_minutes": quiz.time_limit or 0,
-            "total_questions": quiz.questions.count(),
+            "total_questions": quiz.annotated_question_count,
             "total_marks": quiz.total_marks,
             "max_attempts": quiz.max_attempts,
             "attempts_count": attempts_count,
@@ -2538,7 +2632,7 @@ def student_quiz_detail_api_view(request, quiz_id):
             "id": a.pk,
             "attempt_number": a.attempt_number,
             "score": a.score if attempt_results_available and a.is_submitted else None,
-            "total_marks": a.quiz.total_marks if attempt_results_available and a.is_submitted else None,
+            "total_marks": a.snapshot_total_marks if attempt_results_available and a.is_submitted else None,
             "percentage": a.percentage if attempt_results_available and a.is_submitted else None,
             "is_passed": (
                 a.is_passed() if callable(getattr(a, "is_passed", None)) else False
@@ -3557,9 +3651,7 @@ def student_quiz_submit_api_view(request, attempt_id):
         "success": True,
         "attempt_id": attempt.id,
         "score": attempt.score if results_available else None,
-        "total_marks": attempt.configuration_snapshot.get("quiz", {}).get(
-            "total_marks", attempt.quiz.total_marks
-        ) if results_available else None,
+        "total_marks": attempt.snapshot_total_marks if results_available else None,
         "section_scores": _attempt_section_scores(attempt) if results_available else [],
         "percentage": attempt.percentage if results_available else None,
         "is_passed": (
@@ -3634,7 +3726,7 @@ def student_attempts_api_view(request):
             "subject_name": a.quiz.subject.subject_name if a.quiz.subject else "General",
             "attempt_number": a.attempt_number,
             "score": a.score if results_available and a.is_submitted else None,
-            "total_marks": a.quiz.total_marks if results_available and a.is_submitted else None,
+            "total_marks": a.snapshot_total_marks if results_available and a.is_submitted else None,
             "percentage": a.percentage if results_available and a.is_submitted else None,
             "is_passed": (
                 a.is_passed() if callable(getattr(a, "is_passed", None)) else False
@@ -3798,9 +3890,7 @@ def student_quiz_result_api_view(request, attempt_id):
         "teacher_name": quiz.teacher.full_name if quiz.teacher else "",
         "academic_year": attempt.academic_year.name if attempt.academic_year else "",
         "score": attempt.score,
-        "total_marks": attempt.configuration_snapshot.get("quiz", {}).get(
-            "total_marks", quiz.total_marks
-        ),
+        "total_marks": attempt.snapshot_total_marks,
         "section_scores": _attempt_section_scores(attempt),
         "percentage": attempt.percentage,
         "duration_minutes": attempt.get_duration_minutes(),
@@ -3808,7 +3898,7 @@ def student_quiz_result_api_view(request, attempt_id):
         "wrong_answers": attempt.wrong_answers,
         "unanswered": attempt.unanswered,
         "school_info": _serialize_result_school_info(school),
-        "passing_marks": quiz.passing_marks,
+        "passing_marks": attempt.snapshot_passing_marks,
         "max_attempts": attempt.quiz.max_attempts,
         "remaining_attempts": max(0, attempt.quiz.max_attempts - QuizAttempt.objects.filter(student=student, quiz=attempt.quiz, school=school, is_submitted=True).count()),
         "can_attempt": attempt.quiz.can_student_attempt(student)[0],
@@ -3901,7 +3991,7 @@ def student_profile_api_view(request):
             "quiz_title": a.quiz.title if a.quiz else "Quiz",
             "subject_name": a.quiz.subject.subject_name if a.quiz and a.quiz.subject else "",
             "score": a.score,
-            "total_marks": a.quiz.total_marks if a.quiz else 0,
+            "total_marks": a.snapshot_total_marks,
             "percentage": a.percentage,
             "is_passed": a.is_passed() if callable(getattr(a, "is_passed", None)) else False,
             "submitted_at": a.submitted_at.isoformat() if a.submitted_at else None,
@@ -5972,6 +6062,203 @@ def enrollments_bulk_api_view(request):
     )
 
 
+@require_http_methods(["POST"])
+def enrollments_promote_api_view(request):
+    """Preview or perform a history-preserving promotion between school years."""
+    error, school = _check_academic_admin_access(request)
+    if error:
+        return error
+
+    body, error = _enrollment_payload(request)
+    if error:
+        return error
+
+    source_class_id, error = _parse_enrollment_id(
+        body.get("source_class_id"), "Source class"
+    )
+    if error:
+        return error
+    target_class_id, error = _parse_enrollment_id(
+        body.get("target_class_id"), "Target class"
+    )
+    if error:
+        return error
+
+    exclude_student_ids = body.get("exclude_student_ids", [])
+    if not isinstance(exclude_student_ids, list):
+        return _enrollment_error("Excluded student IDs must be a list.")
+    parsed_excluded_ids = []
+    for raw_id in exclude_student_ids:
+        student_id, error = _parse_enrollment_id(raw_id, "Excluded student")
+        if error:
+            return error
+        parsed_excluded_ids.append(student_id)
+    if len(parsed_excluded_ids) != len(set(parsed_excluded_ids)):
+        return _enrollment_error("Excluded student IDs must be unique.")
+
+    dry_run = body.get("dry_run")
+    if not isinstance(dry_run, bool):
+        return _enrollment_error("dry_run must be true or false.")
+
+    try:
+        with transaction.atomic():
+            class_queryset = Class.objects.select_for_update().filter(
+                pk__in=[source_class_id, target_class_id],
+                is_active=True,
+                school__is_active=True,
+                academic_year__school_id=F("school_id"),
+            )
+            if school:
+                class_queryset = class_queryset.filter(school=school)
+            classes = list(class_queryset.order_by("pk"))
+            classes_by_id = {class_obj.pk: class_obj for class_obj in classes}
+            if len(classes_by_id) != 2:
+                return _enrollment_error(
+                    "Select valid active source and target classes from an active school."
+                )
+
+            source_class = classes_by_id[source_class_id]
+            target_class = classes_by_id[target_class_id]
+            if source_class.school_id != target_class.school_id:
+                return _enrollment_error(
+                    "Source and target classes must belong to the same school."
+                )
+
+            academic_years = {
+                year.pk: year
+                for year in AcademicYear.objects.select_for_update()
+                .filter(
+                    pk__in=[
+                        source_class.academic_year_id,
+                        target_class.academic_year_id,
+                    ]
+                )
+                .order_by("pk")
+            }
+            source_year = academic_years.get(source_class.academic_year_id)
+            target_year = academic_years.get(target_class.academic_year_id)
+            if (
+                source_year is None
+                or target_year is None
+                or target_year.school_id != source_class.school_id
+                or source_year.school_id != source_class.school_id
+            ):
+                return _enrollment_error(
+                    "Source and target academic years must belong to the same school."
+                )
+            if target_year.start_date <= source_year.start_date:
+                return _enrollment_error(
+                    "The target class must be in a later academic year."
+                )
+
+            source_enrollments = StudentClass.objects.filter(
+                assigned_class=source_class,
+                is_active=True,
+                school=source_class.school,
+                student__school=source_class.school,
+            )
+            candidate_ids = list(
+                source_enrollments.order_by("student_id").values_list(
+                    "student_id", flat=True
+                )
+            )
+            students = list(
+                Student.objects.select_for_update()
+                .filter(pk__in=candidate_ids, school=source_class.school)
+                .order_by("pk")
+            )
+            student_by_id = {student.pk: student for student in students}
+            locked_enrollments = list(
+                source_enrollments.select_for_update()
+                .order_by("student_id", "pk")
+            )
+            enrollment_by_student = {
+                enrollment.student_id: enrollment
+                for enrollment in locked_enrollments
+            }
+
+            student_details = {
+                student.pk: {
+                    "id": student.pk,
+                    "full_name": student.full_name,
+                    "admission_number": student.admission_number,
+                }
+                for student in students
+            }
+            skipped = []
+            eligible = []
+            excluded_ids = set(parsed_excluded_ids)
+            for student_id in sorted(
+                enrollment_by_student,
+                key=lambda identifier: (
+                    student_by_id[identifier].full_name.lower()
+                    if identifier in student_by_id
+                    else "",
+                    identifier,
+                ),
+            ):
+                student = student_by_id.get(student_id)
+                if student is None:
+                    continue
+                if student_id in excluded_ids:
+                    skipped.append({
+                        "student": student_details[student_id],
+                        "reason": "Excluded as a repeater.",
+                    })
+                elif not student.is_active:
+                    skipped.append({
+                        "student": student_details[student_id],
+                        "reason": "Student is inactive.",
+                    })
+                else:
+                    eligible.append(student)
+
+            current_target_count = StudentClass.objects.filter(
+                assigned_class=target_class,
+                is_active=True,
+                school=target_class.school,
+                student__school=target_class.school,
+            ).count()
+            available_capacity = max(
+                0, target_class.maximum_students - current_target_count
+            )
+            will_move = eligible[:available_capacity]
+            capacity_overflow = eligible[available_capacity:]
+
+            if not dry_run:
+                for student in will_move:
+                    old_enrollment = enrollment_by_student[student.pk]
+                    old_enrollment.is_active = False
+                    old_enrollment.save(update_fields=["is_active"])
+
+                    new_enrollment = StudentClass(
+                        student=student,
+                        assigned_class=target_class,
+                        assigned_by=request.user,
+                        school=target_class.school,
+                    )
+                    new_enrollment.full_clean()
+                    new_enrollment.save()
+
+            return JsonResponse({
+                "success": True,
+                "dry_run": dry_run,
+                "will_move": [student_details[item.pk] for item in will_move],
+                "skipped": skipped,
+                "capacity_overflow": [
+                    student_details[item.pk] for item in capacity_overflow
+                ],
+            })
+    except ValidationError as validation_error:
+        return _enrollment_error(" ".join(validation_error.messages))
+    except IntegrityError:
+        return _enrollment_error(
+            "An active enrollment changed while the promotion was being processed.",
+            409,
+            "CONFLICT",
+        )
+
+
 @require_http_methods(["PUT", "DELETE"])
 def enrollment_detail_api_view(request, enrollment_id):
     """Update enrollment status or create a history-preserving transfer."""
@@ -6235,8 +6522,14 @@ def enrollments_lookups_api_view(request):
             "id": class_obj.pk,
             "class_id": class_obj.class_id,
             "name": class_obj.name,
+            "academic_year_id": class_obj.academic_year_id,
             "academic_year_name": (
                 class_obj.academic_year.name if class_obj.academic_year else ""
+            ),
+            "academic_year_start_date": (
+                class_obj.academic_year.start_date.isoformat()
+                if class_obj.academic_year
+                else None
             ),
             "maximum_students": class_obj.maximum_students,
             "current_students": class_obj.get_current_student_count(),

@@ -90,12 +90,11 @@ describe('StudentAppLayout Component', () => {
     const sidebar = screen.getByTestId('student-desktop-sidebar');
     expect(sidebar).toBeInTheDocument();
 
-    // Four primary destinations appear in both desktop and mobile navigation.
-    ['Home', 'Quizzes', 'Results', 'Account'].forEach((label) => {
+    // Primary destinations appear in both desktop and mobile navigation.
+    ['Home', 'Quizzes', 'Results', 'Progress', 'Account'].forEach((label) => {
       expect(screen.getAllByText(label).length).toBeGreaterThanOrEqual(2); // In sidebar & bottom nav
     });
     expect(screen.queryByText('Assignments')).toBeNull();
-    expect(screen.queryByText('Progress')).toBeNull();
   });
 
   it('supports collapsible desktop sidebar toggle', () => {
@@ -153,11 +152,12 @@ describe('StudentAppLayout Component', () => {
     expect(quizzesTabs.some((el) => el.classList.contains('stu-sidebar__link--active'))).toBe(true);
   });
 
-  it('uses shared STUDENT_NAV_ITEMS configuration with exactly 4 tabs', () => {
+  it('uses shared STUDENT_NAV_ITEMS configuration with at most 5 tabs', () => {
     expect(STUDENT_NAV_ITEMS.map((item) => item.label)).toEqual([
       'Home',
       'Quizzes',
       'Results',
+      'Progress',
       'Account',
     ]);
   });

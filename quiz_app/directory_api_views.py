@@ -268,9 +268,20 @@ def _import(request, importer, label):
             return _error("VALIDATION_ERROR", "Select a valid target school.", 400, {"school_id": ["This field is required."]})
         if importer is import_students:
             mappings = json.loads(data.get("column_mappings", "{}"))
+            dry_run = str(data.get("dry_run", "")).lower() in {
+                "1", "true", "yes", "on",
+            }
+            try:
+                offset = int(data.get("offset") or 0)
+                raw_limit = data.get("limit")
+                limit = int(raw_limit) if raw_limit not in (None, "") else None
+            except (TypeError, ValueError) as error:
+                raise ValidationError({
+                    "batch": ["Offset and limit must be whole numbers."]
+                }) from error
             result = importer(
                 uploaded_file, mappings, school, data.get("assign_class") or None,
-                request.user,
+                request.user, dry_run=dry_run, offset=offset, limit=limit,
             )
         else:
             mappings = json.loads(data.get("column_mappings", "{}"))

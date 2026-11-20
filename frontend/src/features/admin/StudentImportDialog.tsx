@@ -37,7 +37,9 @@ export const StudentImportDialog: FC<StudentImportDialogProps> = ({
   const [classId, setClassId] = useState<number | ''>('');
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [importProgress, setImportProgress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [dryRunResult, setDryRunResult] = useState<StudentImportResult | null>(null);
   const [result, setResult] = useState<StudentImportResult | null>(null);
 
   useEffect(() => {
@@ -48,6 +50,8 @@ export const StudentImportDialog: FC<StudentImportDialogProps> = ({
     setMappings({});
     setClassId('');
     setError(null);
+    setImportProgress(null);
+    setDryRunResult(null);
     setResult(null);
   }, [isOpen]);
 
@@ -62,6 +66,8 @@ export const StudentImportDialog: FC<StudentImportDialogProps> = ({
     setHeaders([]);
     setPreviewRows([]);
     setMappings({});
+    setImportProgress(null);
+    setDryRunResult(null);
     setResult(null);
     setError(null);
     if (!selectedFile) return;
@@ -97,20 +103,115 @@ export const StudentImportDialog: FC<StudentImportDialogProps> = ({
 
     setSubmitting(true);
     setError(null);
+    setImportProgress(null);
     try {
       const response = await bulkImportStudents(
         file,
         mappings,
         classId === '' ? undefined : classId,
-        schoolId
+        schoolId,
+        true
       );
-      setResult(response);
-      onImported(response);
+      setDryRunResult(response);
     } catch (importError) {
-      setError(importError instanceof Error ? importError.message : 'Import failed.');
+      setError(importError instanceof Error ? importError.message : 'Import validation failed.');
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleConfirmImport = async () => {
+    if (!file || !dryRunResult) return;
+    setSubmitting(true);
+    setError(null);
+    let imported = 0;
+    let assignedToClass = 0;
+    const errors: string[] = [];
+    const admissionNumbers: string[] = [];
+    const totalRows = dryRunResult.total_rows ?? 0;
+    let offset = 0;
+    try {
+      while (offset < totalRows || (totalRows === 0 && offset === 0)) {
+        const batchEnd = Math.min(offset + 50, totalRows);
+        setImportProgress(
+          totalRows
+            ? `Importing rows ${offset + 1}-${batchEnd} of ${totalRows}...`
+            : 'Finishing import...'
+        );
+        const response = await bulkImportStudents(
+          file,
+          mappings,
+          classId === '' ? undefined : classId,
+          schoolId,
+          false,
+          offset,
+          50
+        );
+        imported += response.imported;
+        assignedToClass += response.assigned_to_class;
+        errors.push(...response.errors);
+        admissionNumbers.push(...response.admission_numbers);
+        if (response.next_offset == null) break;
+        offset = response.next_offset;
+      }
+      const completed: StudentImportResult = {
+        success: true,
+        dry_run: false,
+        complete: errors.length === 0,
+        partial_success: imported > 0 && errors.length > 0,
+        imported,
+        assigned_to_class: assignedToClass,
+        valid_count: imported,
+        total_rows: totalRows,
+        next_offset: null,
+        admission_numbers: admissionNumbers,
+        errors,
+        message: imported
+          ? `Imported ${imported} student(s).`
+          : 'No students were imported.',
+      };
+      setResult(completed);
+      onImported(completed);
+    } catch (importError) {
+      const message = importError instanceof Error ? importError.message : 'Import failed.';
+      if (imported > 0) {
+        const interrupted: StudentImportResult = {
+          success: false,
+          dry_run: false,
+          complete: false,
+          partial_success: true,
+          imported,
+          assigned_to_class: assignedToClass,
+          admission_numbers: admissionNumbers,
+          errors: [
+            ...errors,
+            `Import stopped after ${imported} student(s) because of an error: ${message}`,
+          ],
+          message: `Imported ${imported} student(s) before the import stopped.`,
+        };
+        setResult(interrupted);
+        onImported(interrupted);
+      } else {
+        setError(message);
+      }
+    } finally {
+      setSubmitting(false);
+      setImportProgress(null);
+    }
+  };
+
+  const downloadAdmissionNumbers = () => {
+    if (!result?.admission_numbers.length) return;
+    const csv = [
+      'admission_number',
+      ...result.admission_numbers.map((number) => `"${number.replace(/"/g, '""')}"`),
+    ].join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'student-admission-numbers.csv';
+    link.click();
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -121,22 +222,39 @@ export const StudentImportDialog: FC<StudentImportDialogProps> = ({
       size="lg"
       footer={result ? (
         <div className="core-modal__actions">
+          {result.admission_numbers.length > 0 && (
+            <Button variant="secondary" size="sm" onClick={downloadAdmissionNumbers}>
+              Download admission numbers CSV
+            </Button>
+          )}
           <Button variant="primary" size="sm" onClick={onClose}>Close</Button>
         </div>
       ) : (
         <div className="core-modal__actions">
           <Button variant="secondary" size="sm" onClick={onClose} disabled={submitting}>Cancel</Button>
-          <Button
-            variant="primary"
-            size="sm"
-            type={headers.length ? 'submit' : 'button'}
-            form={headers.length ? 'student-import-form' : undefined}
-            onClick={headers.length ? undefined : () => document.getElementById('student-import-file')?.click()}
-            loading={submitting || loadingPreview}
-            disabled={!file || loadingPreview}
-          >
-            {headers.length ? 'Import students' : 'Preview file'}
-          </Button>
+          {dryRunResult ? (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => void handleConfirmImport()}
+              loading={submitting}
+              disabled={submitting || !dryRunResult.valid_count}
+            >
+              Confirm import
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              size="sm"
+              type={headers.length ? 'submit' : 'button'}
+              form={headers.length ? 'student-import-form' : undefined}
+              onClick={headers.length ? undefined : () => document.getElementById('student-import-file')?.click()}
+              loading={submitting || loadingPreview}
+              disabled={!file || loadingPreview}
+            >
+              {headers.length ? 'Validate import' : 'Preview file'}
+            </Button>
+          )}
         </div>
       )}
     >
@@ -151,6 +269,22 @@ export const StudentImportDialog: FC<StudentImportDialogProps> = ({
               {result.errors.map((message, index) => <li key={`${index}-${message}`}>{message}</li>)}
             </ul>
           )}
+        </div>
+      ) : dryRunResult ? (
+        <div className="student-import-result">
+            {error && <Alert variant="danger">{error}</Alert>}
+            <Alert
+              variant={dryRunResult.errors.length ? 'warning' : 'success'}
+              title="Review import"
+            >
+              {dryRunResult.message} Confirm to import the valid rows.
+            </Alert>
+            {importProgress && <p role="status">{importProgress}</p>}
+            {dryRunResult.errors.length > 0 && (
+              <ul className="student-import-result__errors">
+                {dryRunResult.errors.map((message, index) => <li key={`${index}-${message}`}>{message}</li>)}
+              </ul>
+            )}
         </div>
       ) : (
         <form id="student-import-form" className="student-import" onSubmit={handleImport}>
@@ -172,7 +306,10 @@ export const StudentImportDialog: FC<StudentImportDialogProps> = ({
                   {IMPORT_FIELDS.map((field) => (
                     <label className="core-field" key={field.id}>
                       <span className="core-field__label">{field.label}{field.required ? ' *' : ''}</span>
-                      <select className="core-select" value={mappings[field.id] || ''} onChange={(event) => setMappings({ ...mappings, [field.id]: event.target.value })}>
+                      <select className="core-select" value={mappings[field.id] || ''} onChange={(event) => {
+                        setMappings({ ...mappings, [field.id]: event.target.value });
+                        setDryRunResult(null);
+                      }}>
                         <option value="">{field.required ? 'Select column' : 'Skip field'}</option>
                         {headers.map((header) => <option key={header} value={header}>{header}</option>)}
                       </select>
@@ -182,7 +319,10 @@ export const StudentImportDialog: FC<StudentImportDialogProps> = ({
               </div>
               <label className="core-field">
                 <span className="core-field__label">Assign to current-year class (optional)</span>
-                <select className="core-select" value={classId} onChange={(event) => setClassId(event.target.value ? Number(event.target.value) : '')}>
+                <select className="core-select" value={classId} onChange={(event) => {
+                  setClassId(event.target.value ? Number(event.target.value) : '');
+                  setDryRunResult(null);
+                }}>
                   <option value="">Do not assign during import</option>
                   {currentYearClasses.map((classItem) => <option key={classItem.id} value={classItem.id}>{classItem.name}</option>)}
                 </select>

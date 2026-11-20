@@ -124,7 +124,7 @@ def _row_for_attempt(attempt, include_percentage):
         "subject_name": attempt.quiz.subject.subject_name if attempt.quiz.subject else "",
         "quiz_title": attempt.quiz.title,
         "score": attempt.score,
-        "total_marks": attempt.quiz.total_marks,
+        "total_marks": attempt.snapshot_total_marks,
         "attempt_number": attempt.attempt_number,
         "status": "Pending grading" if attempt.has_pending_essay else "Submitted",
         "submitted_at": (

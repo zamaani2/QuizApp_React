@@ -167,6 +167,17 @@ export async function saveQuestion(
   });
 }
 
+export async function regradeQuizQuestion(
+  quizId: number,
+  questionId: number,
+  newKeyPayload: Record<string, unknown>
+): Promise<{ success: boolean; attempt_count: number; response_count: number; message: string }> {
+  return apiClient(`/api/v1/teacher/quizzes/${quizId}/questions/${questionId}/regrade/`, {
+    method: 'POST',
+    body: { confirmed: true, new_key_payload: newKeyPayload },
+  });
+}
+
 export async function deleteQuestion(quizId: number, questionId: number): Promise<{success: boolean; message: string}> {
   return apiClient(`/api/v1/teacher/quizzes/${quizId}/questions/${questionId}/`, {
     method: 'DELETE',
@@ -378,8 +389,12 @@ export async function fetchTeacherGradingQueue(
   return apiClient<PaginatedResponse<GradingQueueItem>>(url);
 }
 
-export async function fetchGradingAttempt(attemptId: number): Promise<GradingAttemptData> {
-  return apiClient<GradingAttemptData>(`/api/v1/teacher/grading/${attemptId}/`);
+export async function fetchGradingAttempt(
+  attemptId: number,
+  includeAuto = false
+): Promise<GradingAttemptData> {
+  const query = includeAuto ? '?include_auto=1' : '';
+  return apiClient<GradingAttemptData>(`/api/v1/teacher/grading/${attemptId}/${query}`);
 }
 
 export async function fetchTeacherResult(attemptId: number): Promise<TeacherResultDetail> {

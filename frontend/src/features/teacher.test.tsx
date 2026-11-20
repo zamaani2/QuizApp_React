@@ -1102,6 +1102,56 @@ describe('Phase 4 Teacher Feature Components', () => {
     });
 
     describe('GradingAttempt Component', () => {
+      it('loads auto-graded responses when the teacher enables the toggle', async () => {
+        const fetchMock = vi.fn().mockImplementation((url: string) => Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            id: 88,
+            quiz_id: 12,
+            quiz_title: 'History Quiz',
+            student_name: 'Harry Potter',
+            admission_number: 'STD-001',
+            score: 1,
+            total_marks: 2,
+            responses: String(url).includes('include_auto=1')
+              ? [{
+                  id: 502,
+                  question_text: 'Which answer is correct?',
+                  question_type: 'multiple_choice',
+                  question_marks: 1,
+                  marks_awarded: 1,
+                  auto_marks_awarded: 1,
+                  overridden: false,
+                  text_answer: '',
+                  student_answer: 'First',
+                  grading_notes: '',
+                  is_graded: false,
+                }]
+              : [],
+          }),
+        }));
+        global.fetch = fetchMock as typeof fetch;
+
+        render(
+          <MemoryRouter initialEntries={['/teacher/grading/88']}>
+            <Routes>
+              <Route path="/teacher/grading/:attemptId" element={<GradingAttempt />} />
+            </Routes>
+          </MemoryRouter>
+        );
+
+        const toggle = await screen.findByRole('checkbox', { name: 'Show auto-graded answers' });
+        fireEvent.click(toggle);
+
+        expect(await screen.findByText('Auto score: 1/1')).toBeInTheDocument();
+        expect(screen.getByText('Auto-graded')).toBeInTheDocument();
+        expect(fetchMock).toHaveBeenCalledWith(
+          '/api/v1/teacher/grading/88/?include_auto=1',
+          expect.anything()
+        );
+      });
+
       it('updates a completed manual grade and its feedback through the response endpoint', async () => {
         let response = {
           id: 501,

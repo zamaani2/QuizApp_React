@@ -12,7 +12,7 @@ import {
   Type,
   X,
 } from 'lucide-react';
-import { fetchTeacherQuizDetail, saveQuestion } from '../../api/teacher';
+import { fetchTeacherQuizDetail, regradeQuizQuestion, saveQuestion } from '../../api/teacher';
 import { ApiError, type QuestionDetailItem, type QuizDetailData } from '../../types';
 import type { StudentQuestionResponse, StudentTakeQuestion } from '../../types/student';
 import { Alert } from '../../components/common/Alert';
@@ -208,6 +208,7 @@ export const QuestionEditor: React.FC = () => {
   const [initialized, setInitialized] = useState(false);
   const [baseline, setBaseline] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [regrading, setRegrading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [statusMessage, setStatusMessage] = useState('');
@@ -627,6 +628,108 @@ export const QuestionEditor: React.FC = () => {
     }
   }
 
+  function questionKeyPayload(blankAnswers: string[][]): Record<string, unknown> {
+    if (questionType === 'multiple_choice') {
+      const completedChoices = choices.filter((choice) => choice.text.trim());
+      return {
+        choices: completedChoices.map((choice) => ({
+          id: choice.id,
+          text: choice.text.trim(),
+          is_correct: choice.isCorrect,
+        })),
+        config: { allow_multiple: completedChoices.filter((choice) => choice.isCorrect).length > 1 },
+      };
+    }
+    if (questionType === 'true_false') return { tf_correct: tfCorrect };
+    if (questionType === 'matching') {
+      const pairs = matchingPairs.filter((pair) => pair.left.trim() && pair.right.trim()).map((pair) => ({
+        id: pair.id,
+        left_id: pair.left_id,
+        right_id: pair.right_id,
+        left: pair.left.trim(),
+        right: pair.right.trim(),
+      }));
+      return {
+        correct_answer: pairs.map((pair) => `${pair.left}=${pair.right}`).join('; '),
+        config: { pairs },
+      };
+    }
+    if (questionType === 'ordering') {
+      const rows = orderingItems.map((item, index) => ({ item: item.trim(), id: orderingIds[index] }))
+        .filter((row) => row.item);
+      return {
+        correct_answer: rows.map((row) => row.item).join('; '),
+        config: { items: rows.map((row) => row.item), item_ids: rows.map((row) => row.id) },
+      };
+    }
+    if (questionType === 'short_answer') {
+      const answers = [...acceptedAnswers, acceptedAnswerDraft.trim()].filter(Boolean);
+      return {
+        correct_answer: answers.join('; '),
+        config: { ...config, accepted_answers: answers },
+      };
+    }
+    return {
+      config: { ...config, accepted_answers: [], blanks: blankAnswers },
+    };
+  }
+
+  function markQuestionKeySaved(blankAnswers: string[][]) {
+    if (!baseline) return;
+    const saved = JSON.parse(baseline) as Record<string, unknown>;
+    if (questionType === 'multiple_choice') saved.choices = choices;
+    if (questionType === 'true_false') saved.tfCorrect = tfCorrect;
+    if (questionType === 'matching') saved.matchingPairs = matchingPairs;
+    if (questionType === 'ordering') {
+      saved.orderingItems = orderingItems;
+      saved.orderingIds = orderingIds;
+    }
+    if (questionType === 'short_answer') {
+      const answers = [...acceptedAnswers, acceptedAnswerDraft.trim()].filter(Boolean);
+      saved.acceptedAnswers = answers;
+      saved.acceptedAnswerDraft = '';
+      setAcceptedAnswers(answers);
+      setAcceptedAnswerDraft('');
+    }
+    if (questionType === 'fill_blank') {
+      saved.blankGroups = blankAnswers;
+      saved.blankDrafts = blankDrafts;
+      setBlankGroups(blankAnswers);
+    }
+    setBaseline(JSON.stringify(saved));
+  }
+
+  async function handleRegrade() {
+    if (!quiz || !parsedQuestionId || saving || regrading) return;
+    const blankAnswers = parseBlankDrafts(blankDrafts, blankCount);
+    const nextErrors = validate();
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length) {
+      focusFirstError(nextErrors);
+      return;
+    }
+    if (!window.confirm(
+      'Regrade this question in every submitted and in-progress attempt? Auto-graded scores and attempt totals will be recalculated. Manually graded or overridden responses will keep their scores.'
+    )) return;
+
+    setRegrading(true);
+    setError(null);
+    setStatusMessage('');
+    try {
+      const result = await regradeQuizQuestion(
+        quizId,
+        parsedQuestionId,
+        questionKeyPayload(blankAnswers)
+      );
+      markQuestionKeySaved(blankAnswers);
+      setStatusMessage(result.message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to regrade this question.');
+    } finally {
+      setRegrading(false);
+    }
+  }
+
   if (loading) return <LoadingSpinner size="lg" message="Loading question editor..." />;
   if (!quiz) return <Alert variant="danger">{error || 'Quiz is unavailable.'}</Alert>;
 
@@ -943,8 +1046,19 @@ export const QuestionEditor: React.FC = () => {
 
           <div className="question-editor-footer">
             <Link to={`/teacher/questions/${quizId}`} className="core-button core-button--outline-secondary">Cancel</Link>
+            {parsedQuestionId && questionType !== 'essay' && (
+              <Button
+                type="button"
+                variant="outline-danger"
+                loading={regrading}
+                disabled={saving}
+                onClick={() => void handleRegrade()}
+              >
+                Regrade all attempts
+              </Button>
+            )}
             {!parsedQuestionId && <Button type="button" variant="outline-secondary" loading={saving} onClick={() => void handleSave('add')}>Save and add another</Button>}
-            <Button type="submit" loading={saving}>Save</Button>
+            <Button type="submit" loading={saving} disabled={regrading}>Save</Button>
           </div>
         </form>
 

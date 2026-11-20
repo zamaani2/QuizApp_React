@@ -5,6 +5,7 @@ import {
   HelpCircle,
   Award,
   User,
+  TrendingUp,
   PanelLeftClose,
   PanelLeftOpen,
   LogOut,
@@ -45,6 +46,13 @@ export const STUDENT_NAV_ITEMS: StudentNavItem[] = [
     to: '/student/attempts',
     icon: Award,
     isActive: (p) => p.startsWith('/student/attempts'),
+  },
+  {
+    id: 'progress',
+    label: 'Progress',
+    to: '/student/progress',
+    icon: TrendingUp,
+    isActive: (p) => p.startsWith('/student/progress'),
   },
   {
     id: 'account',

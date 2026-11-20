@@ -152,6 +152,8 @@ describe('question type registry', () => {
     expect(screen.getByRole('list', { name: 'Reorder items' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Move Second up' }));
 
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm this order' }));
     expect(onChange).toHaveBeenCalledWith({
       answer_data: { items: ['item:1', 'item:0'] },
     });

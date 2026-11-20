@@ -29,7 +29,9 @@ export interface EnrollmentLookups {
     id: number;
     class_id: string;
     name: string;
+    academic_year_id?: number;
     academic_year_name: string;
+    academic_year_start_date?: string | null;
     maximum_students: number;
     current_students: number;
     is_full: boolean;
@@ -44,6 +46,20 @@ export interface EnrollmentLookups {
     school_id: number | null;
   }>;
   schools?: Array<{ id: number; name: string }>;
+}
+
+export interface PromotionStudent {
+  id: number;
+  full_name: string;
+  admission_number: string;
+}
+
+export interface PromotionResult {
+  success: boolean;
+  dry_run: boolean;
+  will_move: PromotionStudent[];
+  skipped: Array<{ student: PromotionStudent; reason: string }>;
+  capacity_overflow: PromotionStudent[];
 }
 
 export interface TeacherAssignment {

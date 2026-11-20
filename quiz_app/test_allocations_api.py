@@ -180,6 +180,187 @@ class AcademicAllocationsApiTests(TestCase):
             academic_year=self.academic_year,
         )
 
+    def create_promotion_target(self, maximum_students=40, school=None):
+        target_school = school or self.school
+        target_year = AcademicYear.objects.create(
+            school=target_school,
+            name="2027/2028" if target_school == self.school else "2027/2028 Other",
+            start_date=date(2027, 1, 10),
+            end_date=date(2027, 11, 30),
+            is_current=False,
+        )
+        return Class.objects.create(
+            school=target_school,
+            name="Form 2 Promotion",
+            form=self.form if target_school == self.school else None,
+            academic_year=target_year,
+            maximum_students=maximum_students,
+            is_active=True,
+        )
+
+    def promote(self, body):
+        return self.client.post(
+            reverse("quiz_app:api_enrollments_promote"),
+            data=json.dumps(body),
+            content_type="application/json",
+        )
+
+    def test_class_promotion_preview_is_read_only_and_confirm_keeps_history(self):
+        self.client.force_login(self.admin_user)
+        old_enrollments = [
+            StudentClass.objects.create(
+                student=student,
+                assigned_class=self.class1,
+                is_active=True,
+                school=self.school,
+            )
+            for student in (self.student1, self.student2)
+        ]
+        target_class = self.create_promotion_target()
+        request_data = {
+            "source_class_id": self.class1.pk,
+            "target_class_id": target_class.pk,
+            "exclude_student_ids": [],
+        }
+
+        preview = self.promote({**request_data, "dry_run": True})
+        self.assertEqual(preview.status_code, 200)
+        self.assertEqual(len(preview.json()["will_move"]), 2)
+        self.assertEqual(preview.json()["skipped"], [])
+        self.assertEqual(preview.json()["capacity_overflow"], [])
+        self.assertTrue(all(enrollment.is_active for enrollment in old_enrollments))
+        self.assertFalse(
+            StudentClass.objects.filter(
+                assigned_class=target_class, is_active=True
+            ).exists()
+        )
+
+        confirmed = self.promote({**request_data, "dry_run": False})
+        self.assertEqual(confirmed.status_code, 200)
+        self.assertEqual(len(confirmed.json()["will_move"]), 2)
+        for old_enrollment in old_enrollments:
+            old_enrollment.refresh_from_db()
+            self.assertFalse(old_enrollment.is_active)
+            new_enrollment = StudentClass.objects.get(
+                student=old_enrollment.student,
+                assigned_class=target_class,
+                is_active=True,
+            )
+            self.assertEqual(new_enrollment.assigned_by, self.admin_user)
+
+    def test_class_promotion_excludes_repeaters(self):
+        self.client.force_login(self.admin_user)
+        StudentClass.objects.create(
+            student=self.student1,
+            assigned_class=self.class1,
+            is_active=True,
+            school=self.school,
+        )
+        StudentClass.objects.create(
+            student=self.student2,
+            assigned_class=self.class1,
+            is_active=True,
+            school=self.school,
+        )
+        target_class = self.create_promotion_target()
+
+        response = self.promote({
+            "source_class_id": self.class1.pk,
+            "target_class_id": target_class.pk,
+            "exclude_student_ids": [self.student1.pk],
+            "dry_run": True,
+        })
+
+        self.assertEqual(response.status_code, 200)
+        result = response.json()
+        self.assertEqual(
+            [student["id"] for student in result["will_move"]],
+            [self.student2.pk],
+        )
+        self.assertEqual(
+            result["skipped"],
+            [{
+                "student": {
+                    "id": self.student1.pk,
+                    "full_name": self.student1.full_name,
+                    "admission_number": self.student1.admission_number,
+                },
+                "reason": "Excluded as a repeater.",
+            }],
+        )
+        self.assertFalse(
+            StudentClass.objects.filter(
+                assigned_class=target_class, is_active=True
+            ).exists()
+        )
+
+    def test_class_promotion_reports_capacity_overflow(self):
+        self.client.force_login(self.admin_user)
+        source_enrollments = [
+            StudentClass.objects.create(
+                student=student,
+                assigned_class=self.class1,
+                is_active=True,
+                school=self.school,
+            )
+            for student in (self.student1, self.student2)
+        ]
+        target_class = self.create_promotion_target(maximum_students=2)
+        StudentClass.objects.create(
+            student=self.student3,
+            assigned_class=target_class,
+            is_active=True,
+            school=self.school,
+        )
+
+        response = self.promote({
+            "source_class_id": self.class1.pk,
+            "target_class_id": target_class.pk,
+            "exclude_student_ids": [],
+            "dry_run": False,
+        })
+
+        self.assertEqual(response.status_code, 200)
+        result = response.json()
+        self.assertEqual(len(result["will_move"]), 1)
+        self.assertEqual(len(result["capacity_overflow"]), 1)
+        moved_id = result["will_move"][0]["id"]
+        overflow_id = result["capacity_overflow"][0]["id"]
+        self.assertNotEqual(moved_id, overflow_id)
+        source_enrollments[0].refresh_from_db()
+        source_enrollments[1].refresh_from_db()
+        self.assertEqual(
+            {enrollment.is_active for enrollment in source_enrollments},
+            {False, True},
+        )
+
+    def test_class_promotion_rejects_cross_school_and_same_year_targets(self):
+        superadmin = User.objects.create_user(
+            username="promotion_superadmin",
+            email="promotion-superadmin@example.edu",
+            password="test-password",
+            role="superadmin",
+        )
+        self.client.force_login(superadmin)
+        same_year_response = self.promote({
+            "source_class_id": self.class1.pk,
+            "target_class_id": self.class2.pk,
+            "exclude_student_ids": [],
+            "dry_run": True,
+        })
+        self.assertEqual(same_year_response.status_code, 400)
+        self.assertIn("later academic year", same_year_response.json()["message"])
+
+        cross_school_target = self.create_promotion_target(school=self.other_school)
+        cross_school_response = self.promote({
+            "source_class_id": self.class1.pk,
+            "target_class_id": cross_school_target.pk,
+            "exclude_student_ids": [],
+            "dry_run": True,
+        })
+        self.assertEqual(cross_school_response.status_code, 400)
+        self.assertIn("same school", cross_school_response.json()["message"])
+
     def test_enrollments_list_and_create(self):
         """Admin can list and create a single student enrollment."""
         self.client.force_login(self.admin_user)

@@ -3,6 +3,7 @@ import io
 import json
 import re
 import zipfile
+from copy import deepcopy
 from datetime import datetime
 from itertools import islice
 
@@ -239,11 +240,6 @@ def save_quiz(user, school, data, quiz=None):
         if category is None:
             raise ValidationError({"category": ["Invalid category selected."]})
     academic_year, term = _academic_context(school, data, quiz)
-    status = _text(data, "status", quiz.status if quiz else "draft") or "draft"
-    if quiz is None:
-        status = "draft"
-    if status not in {"draft", "published", "archived"}:
-        raise ValidationError({"status": ["Invalid status."]})
     difficulty = _text(data, "difficulty", quiz.difficulty if quiz else "medium") or "medium"
     if quiz is None:
         quiz = Quiz(school=school)
@@ -256,7 +252,6 @@ def save_quiz(user, school, data, quiz=None):
     quiz.academic_year = academic_year
     quiz.term = term
     quiz.difficulty = difficulty
-    quiz.status = status
     time_limit = _int(data.get("time_limit"), "time_limit", quiz.time_limit if quiz else 0)
     if time_limit < 0:
         raise ValidationError({"time_limit": ["Time limit cannot be negative."]})
@@ -533,6 +528,34 @@ def update_quiz_status(quiz, status):
                 "QUIZ_NO_QUESTIONS",
                 "Add at least one question before publishing this quiz.",
                 {"questions": ["Add at least one question before publishing."]},
+            )
+        invalid_question_numbers = [
+            number
+            for number, question in enumerate(
+                quiz.questions.filter(school_id=quiz.school_id).order_by("order", "pk"),
+                start=1,
+            )
+            if not question.is_valid()
+        ]
+        if invalid_question_numbers:
+            numbers = ", ".join(str(number) for number in invalid_question_numbers)
+            question_label = "Question" if len(invalid_question_numbers) == 1 else "Questions"
+            verb = "has" if len(invalid_question_numbers) == 1 else "have"
+            answer_key_issue = (
+                "a missing or invalid answer key"
+                if len(invalid_question_numbers) == 1
+                else "missing or invalid answer keys"
+            )
+            message = f"{question_label} {numbers} {verb} {answer_key_issue}."
+            raise AssessmentConflict(
+                "QUESTION_INVALID",
+                message,
+                {
+                    "questions": [
+                        f"Question {number} has a missing or invalid answer key."
+                        for number in invalid_question_numbers
+                    ]
+                },
             )
         if not quiz.classes.filter(school_id=quiz.school_id).exists():
             raise AssessmentConflict(
@@ -1202,8 +1225,10 @@ def _response_queryset(user, school):
     return responses
 
 
-def get_manual_grading_responses(attempt, school):
-    responses = getattr(attempt, "prefetched_grading_responses", None)
+def get_manual_grading_responses(attempt, school, include_auto=False):
+    responses = None if include_auto else getattr(
+        attempt, "prefetched_grading_responses", None
+    )
     if responses is None:
         responses = attempt.responses.filter(
             school=school,
@@ -1211,6 +1236,9 @@ def get_manual_grading_responses(attempt, school):
             question__quiz_id=F("attempt__quiz_id"),
         ).filter(Q(selected_choice__isnull=True) | Q(selected_choice__school=school))
         responses = responses.select_related("question")
+
+    if include_auto:
+        return list(responses)
 
     question_snapshots = attempt.configuration_snapshot.get("questions", {})
     return [
@@ -1221,6 +1249,126 @@ def get_manual_grading_responses(attempt, school):
             question_snapshots.get(str(response.question_id), {}),
         )
     ]
+
+
+@transaction.atomic
+def regrade_question(quiz, question_id, user, new_key_payload):
+    if not isinstance(new_key_payload, dict):
+        raise ValidationError({"new_key_payload": ["Answer key data must be an object."]})
+    allowed_fields = {"choices", "tf_correct", "correct_answer", "config"}
+    unknown_fields = set(new_key_payload) - allowed_fields
+    if unknown_fields:
+        raise ValidationError({
+            "new_key_payload": ["Only answer-key fields may be changed during regrading."]
+        })
+
+    school = quiz.school
+    question = get_object_or_404(
+        Question.objects.select_for_update(), pk=question_id, quiz=quiz, school=school
+    )
+    question_data = {
+        "question_type": question.question_type,
+        "question_text": question.question_text,
+        "marks": question.marks,
+        "order": question.order,
+        "explanation": question.explanation or "",
+        "difficulty": question.difficulty,
+        "negative_marks": question.negative_marks,
+        "is_required": question.is_required,
+        "config": deepcopy(question.config) if isinstance(question.config, dict) else {},
+        "correct_answer": question.correct_answer_text or "",
+    }
+    if question.question_type == "multiple_choice":
+        question_data["choices"] = [
+            {
+                "id": choice.pk,
+                "text": choice.choice_text,
+                "is_correct": choice.is_correct,
+            }
+            for choice in question.answer_choices.filter(school=school).order_by("order", "pk")
+        ]
+    question_data.update(new_key_payload)
+    question = save_question(quiz, school, question_data, question)
+
+    choice_snapshot = {
+        str(choice.pk): {
+            "text": choice.choice_text,
+            "is_correct": choice.is_correct,
+            "partial_credit": choice.partial_credit,
+            "order": choice.order,
+        }
+        for choice in question.answer_choices.filter(school=school).order_by("order", "pk")
+    }
+    attempts = QuizAttempt.objects.select_for_update().filter(
+        quiz=quiz, school=school
+    ).order_by("pk")
+    attempt_count = 0
+    response_count = 0
+    for attempt in attempts:
+        configuration = deepcopy(attempt.configuration_snapshot)
+        if not isinstance(configuration, dict):
+            configuration = {}
+        question_snapshots = configuration.setdefault("questions", {})
+        if not isinstance(question_snapshots, dict):
+            question_snapshots = {}
+            configuration["questions"] = question_snapshots
+        snapshot = question_snapshots.get(str(question.pk))
+        if not isinstance(snapshot, dict):
+            snapshot = {
+                "question_id": question.pk,
+                "order": question.order,
+                "section_id": question.section_id,
+                "group_id": question.group_id,
+                "question_text": question.question_text,
+                "question_type": question.question_type,
+                "marks": question.marks,
+                "negative_marks": question.negative_marks,
+                "partial_credit": question.partial_credit,
+                "explanation": question.explanation or "",
+            }
+        else:
+            snapshot = dict(snapshot)
+        snapshot["correct_answer_text"] = question.correct_answer_text or ""
+        snapshot["config"] = deepcopy(question.config) if isinstance(question.config, dict) else {}
+        if question.question_type in {"multiple_choice", "true_false"}:
+            snapshot["choices"] = choice_snapshot
+        question_snapshots[str(question.pk)] = snapshot
+        attempt.configuration_snapshot = configuration
+        attempt.save(update_fields=["configuration_snapshot"])
+
+        responses = attempt.responses.filter(
+            question_id=question.pk,
+            school=school,
+            question__school=school,
+        ).filter(
+            Q(selected_choice__isnull=True) | Q(selected_choice__school=school)
+        ).select_related("question").prefetch_related("selected_choices")
+        for response in responses:
+            previous_marks = response.marks_awarded
+            overridden = response.is_graded
+            if not overridden and not requires_manual_grading(question, snapshot):
+                response.check_correctness()
+            response.grading_history = [
+                *(response.grading_history or []),
+                {
+                    "action": "regrade",
+                    "previous_marks_awarded": previous_marks,
+                    "marks_awarded": response.marks_awarded,
+                    "graded_by_id": user.pk,
+                    "graded_at": timezone.now().isoformat(),
+                    "grading_notes": "Regraded after the answer key was updated.",
+                    "overridden": overridden,
+                },
+            ]
+            response.save(update_fields=[
+                "is_correct", "marks_awarded", "grading_history", "updated_at"
+            ])
+            response_count += 1
+
+        attempt.calculate_score()
+        attempt_count += 1
+
+    return {"attempt_count": attempt_count, "response_count": response_count}
 
 
 def _attempt_queryset(user, school):

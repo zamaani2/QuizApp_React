@@ -1,7 +1,7 @@
 import { AppIcon } from '../../components/common/AppIcon';
 import React, { useEffect, useState, useCallback } from 'react';
 import { allocationsApi } from '../../api/allocations';
-import type { StudentEnrollment, EnrollmentLookups } from '../../types';
+import type { StudentEnrollment, EnrollmentLookups, PromotionResult } from '../../types';
 import { DataTable, type Column } from '../../components/table/DataTable';
 import { Alert } from '../../components/common/Alert';
 import { Button } from '../../components/common/Button';
@@ -51,6 +51,17 @@ export const StudentEnrollmentsManager: React.FC = () => {
   const [selectedEnrollmentIds, setSelectedEnrollmentIds] = useState<number[]>([]);
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [bulkDeleteLoading, setBulkDeleteLoading] = useState(false);
+
+  // Class promotion
+  const [isPromotionModalOpen, setIsPromotionModalOpen] = useState(false);
+  const [promotionSourceClassId, setPromotionSourceClassId] = useState<number | ''>('');
+  const [promotionTargetClassId, setPromotionTargetClassId] = useState<number | ''>('');
+  const [promotionExcludeStudentIds, setPromotionExcludeStudentIds] = useState<number[]>([]);
+  const [promotionPreview, setPromotionPreview] = useState<PromotionResult | null>(null);
+  const [promotionPreviewKey, setPromotionPreviewKey] = useState<string | null>(null);
+  const [promotionConfirmOpen, setPromotionConfirmOpen] = useState(false);
+  const [promotionLoading, setPromotionLoading] = useState(false);
+  const [promotionError, setPromotionError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -231,6 +242,90 @@ export const StudentEnrollmentsManager: React.FC = () => {
     }
   };
 
+  const openPromotionModal = () => {
+    setPromotionSourceClassId(
+      selectedClassId !== 'all' ? selectedClassId : '',
+    );
+    setPromotionTargetClassId('');
+    setPromotionExcludeStudentIds([]);
+    setPromotionPreview(null);
+    setPromotionPreviewKey(null);
+    setPromotionError(null);
+    setIsPromotionModalOpen(true);
+  };
+
+  const promotionRequestKey = (
+    sourceClassId: number | '',
+    targetClassId: number | '',
+    excludedIds: number[],
+  ) =>
+    `${sourceClassId}:${targetClassId}:${[...excludedIds].sort((a, b) => a - b).join(',')}`;
+
+  const currentPromotionPreviewKey = promotionRequestKey(
+    promotionSourceClassId,
+    promotionTargetClassId,
+    promotionExcludeStudentIds,
+  );
+  const hasCurrentPromotionPreview =
+    promotionPreview !== null && promotionPreviewKey === currentPromotionPreviewKey;
+
+  const handlePromotionPreview = async () => {
+    if (!promotionSourceClassId || !promotionTargetClassId) {
+      setPromotionError('Select both a source class and a later-year target class.');
+      return;
+    }
+
+    setPromotionLoading(true);
+    setPromotionError(null);
+    try {
+      const preview = await allocationsApi.promoteClass({
+        source_class_id: Number(promotionSourceClassId),
+        target_class_id: Number(promotionTargetClassId),
+        exclude_student_ids: promotionExcludeStudentIds,
+        dry_run: true,
+      });
+      setPromotionPreview(preview);
+      setPromotionPreviewKey(currentPromotionPreviewKey);
+    } catch (err) {
+      setPromotionError(err instanceof Error ? err.message : 'Promotion preview failed.');
+      setPromotionPreview(null);
+      setPromotionPreviewKey(null);
+    } finally {
+      setPromotionLoading(false);
+    }
+  };
+
+  const handlePromotionConfirm = async () => {
+    if (!promotionSourceClassId || !promotionTargetClassId || !hasCurrentPromotionPreview) {
+      return;
+    }
+
+    setPromotionLoading(true);
+    setPromotionError(null);
+    try {
+      const result = await allocationsApi.promoteClass({
+        source_class_id: Number(promotionSourceClassId),
+        target_class_id: Number(promotionTargetClassId),
+        exclude_student_ids: promotionExcludeStudentIds,
+        dry_run: false,
+      });
+      const overflowMessage = result.capacity_overflow.length
+        ? ` ${result.capacity_overflow.length} student(s) did not fit in the target class.`
+        : '';
+      setSuccessMessage(
+        `Promoted ${result.will_move.length} student(s).${overflowMessage}`,
+      );
+      setPromotionConfirmOpen(false);
+      setIsPromotionModalOpen(false);
+      await loadData();
+    } catch (err) {
+      setPromotionError(err instanceof Error ? err.message : 'Class promotion failed.');
+      setPromotionConfirmOpen(false);
+    } finally {
+      setPromotionLoading(false);
+    }
+  };
+
   const toggleStudentSelection = (id: number) => {
     setBulkStudentIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
@@ -260,6 +355,29 @@ export const StudentEnrollmentsManager: React.FC = () => {
   const editClasses = lookups?.classes.filter(
     (classItem) => classItem.school_id === editingEnrollment?.school_id,
   ) || [];
+  const promotionSourceClass = lookups?.classes.find(
+    (classItem) => classItem.id === promotionSourceClassId,
+  );
+  const promotionTargetClasses = lookups?.classes.filter((classItem) => {
+    if (!promotionSourceClass || classItem.id === promotionSourceClass.id) return false;
+    if (classItem.school_id !== promotionSourceClass.school_id) return false;
+    if (
+      promotionSourceClass.academic_year_start_date
+      && classItem.academic_year_start_date
+    ) {
+      return classItem.academic_year_start_date > promotionSourceClass.academic_year_start_date;
+    }
+    if (
+      promotionSourceClass.academic_year_id !== undefined
+      && classItem.academic_year_id !== undefined
+    ) {
+      return classItem.academic_year_id !== promotionSourceClass.academic_year_id;
+    }
+    return classItem.academic_year_name !== promotionSourceClass.academic_year_name;
+  }) || [];
+  const promotionTargetClass = lookups?.classes.find(
+    (classItem) => classItem.id === promotionTargetClassId,
+  );
   const schoolName = (schoolId: number | null) =>
     lookups?.schools?.find((school) => school.id === schoolId)?.name;
 
@@ -393,6 +511,10 @@ export const StudentEnrollmentsManager: React.FC = () => {
         </div>
 
         <div className="enrollment-admin__actions">
+          <Button variant="outline-primary" size="sm" onClick={openPromotionModal}>
+            <AppIcon name="arrowUp" className="core-space--margin-end-1" />
+            Promote class
+          </Button>
           <Button variant="outline-primary" size="sm" onClick={openBulkModal}>
             <AppIcon name="usersRound" className="core-space--margin-end-1" />
             Bulk Enroll
@@ -549,6 +671,205 @@ export const StudentEnrollmentsManager: React.FC = () => {
           />
         </div>
       </div>
+
+      <SideDrawer
+        isOpen={isPromotionModalOpen}
+        onClose={() => {
+          if (!promotionLoading) setIsPromotionModalOpen(false);
+        }}
+        title="Promote class to a new academic year"
+        closeDisabled={promotionLoading}
+        footer={
+          <div className="core-display-flex core-layout--justify-end core-layout--gap-2 core-size--width-full">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setIsPromotionModalOpen(false)}
+              disabled={promotionLoading}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="outline-primary"
+              size="sm"
+              onClick={handlePromotionPreview}
+              loading={promotionLoading}
+              disabled={!promotionSourceClassId || !promotionTargetClassId}
+            >
+              {promotionPreview ? 'Update preview' : 'Preview promotion'}
+            </Button>
+            {promotionPreview && (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => setPromotionConfirmOpen(true)}
+                disabled={
+                  !hasCurrentPromotionPreview
+                  || promotionPreview.will_move.length === 0
+                  || promotionLoading
+                }
+              >
+                Confirm promotion
+              </Button>
+            )}
+          </div>
+        }
+      >
+        {promotionError && (
+          <Alert variant="danger" className="core-space--margin-bottom-3">
+            {promotionError}
+          </Alert>
+        )}
+
+        <div className="core-space--margin-bottom-3">
+          <label
+            htmlFor="promotion-source-class"
+            className="core-field__label core-type--small core-type--weight-semibold"
+          >
+            Source class
+          </label>
+          <select
+            id="promotion-source-class"
+            className="core-field__select"
+            value={promotionSourceClassId}
+            onChange={(event) => {
+              setPromotionSourceClassId(event.target.value ? Number(event.target.value) : '');
+              setPromotionTargetClassId('');
+              setPromotionExcludeStudentIds([]);
+              setPromotionPreview(null);
+              setPromotionPreviewKey(null);
+            }}
+          >
+            <option value="">-- Choose source class --</option>
+            {lookups?.classes.map((classItem) => (
+              <option key={classItem.id} value={classItem.id}>
+                {classItem.name} ({classItem.academic_year_name})
+                {schoolName(classItem.school_id) ? ` — ${schoolName(classItem.school_id)}` : ''}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="core-space--margin-bottom-3">
+          <label
+            htmlFor="promotion-target-class"
+            className="core-field__label core-type--small core-type--weight-semibold"
+          >
+            Target class in a later year
+          </label>
+          <select
+            id="promotion-target-class"
+            className="core-field__select"
+            value={promotionTargetClassId}
+            onChange={(event) => {
+              setPromotionTargetClassId(event.target.value ? Number(event.target.value) : '');
+              setPromotionPreview(null);
+              setPromotionPreviewKey(null);
+            }}
+            disabled={!promotionSourceClass}
+          >
+            <option value="">-- Choose target class --</option>
+            {promotionTargetClasses.map((classItem) => (
+              <option key={classItem.id} value={classItem.id}>
+                {classItem.name} ({classItem.academic_year_name}) — {classItem.current_students}/{classItem.maximum_students}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {promotionPreview && (
+          <section aria-label="Promotion preview" className="core-space--margin-top-4">
+            <h2 className="core-type--heading-5">Preview</h2>
+            <p>
+              {promotionPreview.will_move.length} student(s) can be promoted to{' '}
+              <strong>{promotionTargetClass?.name}</strong>.
+            </p>
+            {!hasCurrentPromotionPreview && (
+              <Alert variant="warning">
+                The selections changed. Update the preview before confirming.
+              </Alert>
+            )}
+
+            {promotionPreview.will_move.length > 0 && (
+              <div className="core-space--margin-bottom-3">
+                <h3 className="core-type--small core-type--weight-semibold">
+                  Students to promote
+                </h3>
+                <ul className="core-space--padding-start-4">
+                  {promotionPreview.will_move.map((student) => (
+                    <li key={student.id} className="core-space--margin-bottom-2">
+                      <span>{student.full_name} ({student.admission_number})</span>
+                      <label className="core-display-flex core-layout--align-center core-layout--gap-1 core-type--small">
+                        <input
+                          type="checkbox"
+                          aria-label={`Mark ${student.full_name} as a repeater`}
+                          checked={promotionExcludeStudentIds.includes(student.id)}
+                          onChange={() => {
+                            setPromotionExcludeStudentIds((previous) =>
+                              previous.includes(student.id)
+                                ? previous.filter((id) => id !== student.id)
+                                : [...previous, student.id],
+                            );
+                          }}
+                        />
+                        Exclude as repeater
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {promotionPreview.skipped.length > 0 && (
+              <div className="core-space--margin-bottom-3">
+                <h3 className="core-type--small core-type--weight-semibold">Skipped</h3>
+                <ul className="core-space--padding-start-4">
+                  {promotionPreview.skipped.map(({ student, reason }) => (
+                    <li key={student.id}>
+                      {student.full_name}: {reason}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {promotionPreview.capacity_overflow.length > 0 && (
+              <div>
+                <h3 className="core-type--small core-type--weight-semibold">
+                  Capacity overflow ({promotionPreview.capacity_overflow.length})
+                </h3>
+                <ul className="core-space--padding-start-4">
+                  {promotionPreview.capacity_overflow.map((student) => (
+                    <li key={student.id}>
+                      {student.full_name} ({student.admission_number})
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </section>
+        )}
+      </SideDrawer>
+
+      <ConfirmDialog
+        isOpen={promotionConfirmOpen}
+        onClose={() => setPromotionConfirmOpen(false)}
+        onConfirm={handlePromotionConfirm}
+        title="Confirm class promotion"
+        message={
+          <div>
+            Promote <strong>{promotionPreview?.will_move.length || 0}</strong> student(s)
+            from <strong>{promotionSourceClass?.name}</strong> to{' '}
+            <strong>{promotionTargetClass?.name}</strong>?
+            <p className="core-text--muted core-type--small core-space--margin-top-2 core-space--margin-bottom-0">
+              Previous enrollments will be deactivated and retained as history.
+            </p>
+          </div>
+        }
+        confirmLabel="Promote students"
+        confirmVariant="primary"
+        loading={promotionLoading}
+      />
 
       <SideDrawer
         isOpen={isSingleModalOpen}

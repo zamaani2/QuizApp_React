@@ -7,6 +7,7 @@ from django.urls import reverse
 
 from .models import (
     AcademicYear,
+    AnswerChoice,
     Class,
     Question,
     Quiz,
@@ -152,6 +153,124 @@ class AssessmentManagementApiTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.quiz.refresh_from_db()
         self.assertEqual(self.quiz.status, "published")
+
+    def test_quiz_patch_cannot_publish(self):
+        self.client.force_login(self.teacher_user)
+        question = Question.objects.create(
+            quiz=self.quiz,
+            question_text="A valid essay question",
+            question_type="essay",
+            marks=2,
+            school=self.school_a,
+        )
+        self.quiz.classes.add(self.class_a)
+        self.assertTrue(question.is_valid())
+
+        response = self.client.patch(
+            reverse("quiz_app:api_teacher_quiz_detail", args=[self.quiz.pk]),
+            data=json.dumps({"status": "published"}),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.quiz.refresh_from_db()
+        self.assertEqual(self.quiz.status, "draft")
+
+    def test_publishing_rejects_invalid_questions_and_lists_their_numbers(self):
+        self.client.force_login(self.teacher_user)
+        Question.objects.create(
+            quiz=self.quiz,
+            question_text="A valid essay question",
+            question_type="essay",
+            marks=2,
+            order=1,
+            school=self.school_a,
+        )
+        invalid_question = Question.objects.create(
+            quiz=self.quiz,
+            question_text="Choose an answer",
+            question_type="multiple_choice",
+            marks=1,
+            order=2,
+            school=self.school_a,
+        )
+        AnswerChoice.objects.create(
+            question=invalid_question,
+            choice_text="First",
+            is_correct=False,
+            school=self.school_a,
+        )
+        AnswerChoice.objects.create(
+            question=invalid_question,
+            choice_text="Second",
+            is_correct=False,
+            school=self.school_a,
+        )
+        self.quiz.classes.add(self.class_a)
+
+        response = self.client.post(
+            reverse("quiz_app:api_teacher_quiz_status", args=[self.quiz.pk]),
+            data=json.dumps({"status": "published"}),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["code"], "QUESTION_INVALID")
+        self.assertIn("Question 2", response.json()["message"])
+        self.assertIn("Question 2", response.json()["fields"]["questions"][0])
+        self.quiz.refresh_from_db()
+        self.assertEqual(self.quiz.status, "draft")
+
+    def test_text_question_validity_accepts_configured_answer_keys(self):
+        questions = [
+            Question.objects.create(
+                quiz=self.quiz,
+                question_text="A short answer",
+                question_type="short_answer",
+                config={"accepted_answers": ["answer"]},
+                school=self.school_a,
+            ),
+            Question.objects.create(
+                quiz=self.quiz,
+                question_text="Fill the blank",
+                question_type="fill_blank",
+                config={"blanks": [["answer"]]},
+                school=self.school_a,
+            ),
+            Question.objects.create(
+                quiz=self.quiz,
+                question_text="Match the pairs",
+                question_type="matching",
+                config={
+                    "pairs": [
+                        {
+                            "id": "p1",
+                            "left_id": "l1",
+                            "right_id": "r1",
+                            "left": "A",
+                            "right": "1",
+                        },
+                        {
+                            "id": "p2",
+                            "left_id": "l2",
+                            "right_id": "r2",
+                            "left": "B",
+                            "right": "2",
+                        },
+                    ]
+                },
+                school=self.school_a,
+            ),
+            Question.objects.create(
+                quiz=self.quiz,
+                question_text="Order the items",
+                question_type="ordering",
+                config={"items": ["First", "Second"], "item_ids": ["one", "two"]},
+                school=self.school_a,
+            ),
+        ]
+
+        self.assertTrue(all(question.is_valid() for question in questions))
 
     def test_import_reports_row_errors_and_partial_success(self):
         self.client.force_login(self.teacher_user)
@@ -404,6 +523,149 @@ class AssessmentManagementApiTests(TestCase):
         self.assertEqual(response.status_code, 200)
         response_obj.refresh_from_db()
         self.assertEqual(response_obj.marks_awarded, 3)
+
+    def test_regrade_updates_auto_scores_and_preserves_overridden_responses(self):
+        question = Question.objects.create(
+            quiz=self.quiz,
+            question_text="Select the correct result",
+            question_type="multiple_choice",
+            marks=2,
+            school=self.school_a,
+            config={"allow_multiple": False},
+        )
+        correct_choice = AnswerChoice.objects.create(
+            question=question,
+            choice_text="First",
+            is_correct=True,
+            school=self.school_a,
+        )
+        other_choice = AnswerChoice.objects.create(
+            question=question,
+            choice_text="Second",
+            is_correct=False,
+            school=self.school_a,
+        )
+        self.quiz.calculate_total_marks()
+        automatic_attempt = QuizAttempt.objects.create(
+            quiz=self.quiz,
+            student=self.student,
+            school=self.school_a,
+            attempt_number=1,
+            is_submitted=True,
+        )
+        automatic_attempt.capture_configuration()
+        automatic_response = QuizResponse.objects.create(
+            attempt=automatic_attempt,
+            question=question,
+            selected_choice=correct_choice,
+            school=self.school_a,
+        )
+        automatic_attempt.calculate_score()
+        self.assertEqual(automatic_attempt.score, 2)
+
+        overridden_attempt = QuizAttempt.objects.create(
+            quiz=self.quiz,
+            student=self.student,
+            school=self.school_a,
+            attempt_number=2,
+            is_submitted=True,
+        )
+        overridden_attempt.capture_configuration()
+        overridden_response = QuizResponse.objects.create(
+            attempt=overridden_attempt,
+            question=question,
+            selected_choice=other_choice,
+            school=self.school_a,
+        )
+        overridden_attempt.calculate_score()
+        in_progress_attempt = QuizAttempt.objects.create(
+            quiz=self.quiz,
+            student=self.student,
+            school=self.school_a,
+            attempt_number=3,
+        )
+        in_progress_attempt.capture_configuration()
+        in_progress_response = QuizResponse.objects.create(
+            attempt=in_progress_attempt,
+            question=question,
+            selected_choice=correct_choice,
+            school=self.school_a,
+        )
+        in_progress_attempt.calculate_score()
+        self.client.force_login(self.teacher_user)
+        grade_response = self.client.post(
+            reverse("quiz_app:api_teacher_response_grade", args=[overridden_response.pk]),
+            data=json.dumps({"marks_awarded": 0.5, "grading_notes": "Teacher override"}),
+            content_type="application/json",
+        )
+        self.assertEqual(grade_response.status_code, 200, grade_response.content)
+
+        detail = self.client.get(
+            reverse("quiz_app:api_teacher_grading_detail", args=[automatic_attempt.pk]),
+            {"include_auto": "1"},
+        )
+        self.assertEqual(detail.status_code, 200, detail.content)
+        auto_data = detail.json()["responses"][0]
+        self.assertEqual(auto_data["auto_marks_awarded"], 2)
+        self.assertFalse(auto_data["overridden"])
+        override_detail = self.client.get(
+            reverse("quiz_app:api_teacher_grading_detail", args=[overridden_attempt.pk]),
+            {"include_auto": "1"},
+        )
+        self.assertEqual(override_detail.status_code, 200, override_detail.content)
+        override_data = override_detail.json()["responses"][0]
+        self.assertEqual(override_data["auto_marks_awarded"], 0)
+        self.assertEqual(override_data["marks_awarded"], 0.5)
+        self.assertTrue(override_data["overridden"])
+
+        regrade_url = reverse(
+            "quiz_app:api_teacher_question_regrade",
+            args=[self.quiz.pk, question.pk],
+        )
+        key_payload = {
+            "choices": [
+                {"id": correct_choice.pk, "text": "First", "is_correct": False},
+                {"id": other_choice.pk, "text": "Second", "is_correct": True},
+            ],
+            "config": {"allow_multiple": False},
+        }
+        unconfirmed = self.client.post(
+            regrade_url,
+            data=json.dumps({"new_key_payload": key_payload}),
+            content_type="application/json",
+        )
+        self.assertEqual(unconfirmed.status_code, 400)
+        automatic_response.refresh_from_db()
+        self.assertEqual(automatic_response.marks_awarded, 2)
+
+        regraded = self.client.post(
+            regrade_url,
+            data=json.dumps({"confirmed": True, "new_key_payload": key_payload}),
+            content_type="application/json",
+        )
+        self.assertEqual(regraded.status_code, 200, regraded.content)
+        automatic_response.refresh_from_db()
+        overridden_response.refresh_from_db()
+        automatic_attempt.refresh_from_db()
+        overridden_attempt.refresh_from_db()
+        in_progress_response.refresh_from_db()
+        in_progress_attempt.refresh_from_db()
+
+        self.assertEqual(automatic_response.marks_awarded, 0)
+        self.assertEqual(automatic_attempt.score, 0)
+        self.assertEqual(overridden_response.marks_awarded, 0.5)
+        self.assertTrue(overridden_response.is_graded)
+        self.assertEqual(overridden_attempt.score, 0.5)
+        self.assertEqual(in_progress_response.marks_awarded, 0)
+        self.assertEqual(in_progress_attempt.score, 0)
+        self.assertFalse(
+            in_progress_attempt.configuration_snapshot["questions"][str(question.pk)]["choices"][
+                str(correct_choice.pk)
+            ]["is_correct"]
+        )
+        self.assertEqual(automatic_response.grading_history[-1]["action"], "regrade")
+        self.assertEqual(overridden_response.grading_history[-1]["action"], "regrade")
+        self.assertTrue(overridden_response.grading_history[-1]["overridden"])
 
     def test_legacy_assessment_posts_are_gone(self):
         self.client.force_login(self.admin)

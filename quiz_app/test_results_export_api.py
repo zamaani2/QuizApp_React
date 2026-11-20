@@ -572,3 +572,112 @@ class TeacherResultsExportApiTests(TestCase):
         _, percentage_rows = self.csv_rows(percentage_response)
         self.assertEqual(percentage_rows[0][-1], "Percentage")
         self.assertEqual(len(percentage_rows[0]), 11)
+
+    def test_snapshot_total_marks_and_pass_fail_persist_after_live_quiz_edit(self):
+        self.quiz.total_marks = 20
+        self.quiz.passing_marks = 10
+        self.quiz.show_results_immediately = True
+        self.quiz.save(update_fields=["total_marks", "passing_marks", "show_results_immediately"])
+        self.quiz.classes.add(self.class_a)
+
+        attempt = QuizAttempt.objects.create(
+            quiz=self.quiz,
+            student=self.student_a,
+            school=self.school,
+            attempt_number=1,
+            score=12,
+            percentage=60.0,
+            is_submitted=True,
+            is_completed=True,
+            is_graded=True,
+            needs_grading=False,
+            submitted_at=self.submitted_at(1),
+            academic_year=self.year,
+            term=self.term,
+            configuration_snapshot={
+                "quiz": {
+                    "id": self.quiz.id,
+                    "title": self.quiz.title,
+                    "total_marks": 20,
+                    "passing_marks": 10,
+                    "show_results_immediately": True,
+                }
+            },
+        )
+
+        self.assertEqual(attempt.snapshot_total_marks, 20)
+        self.assertEqual(attempt.snapshot_passing_marks, 10)
+        self.assertTrue(attempt.is_passed())
+
+        # Modify live quiz total and passing marks
+        self.quiz.total_marks = 50
+        self.quiz.passing_marks = 30
+        self.quiz.save(update_fields=["total_marks", "passing_marks"])
+        self.quiz.refresh_from_db()
+
+        # 1. Teacher results list API
+        self.client.force_login(self.teacher_user)
+        results_resp = self.client.get(
+            reverse("quiz_app:api_teacher_results"), {"quiz": self.quiz.pk}
+        )
+        self.assertEqual(results_resp.status_code, 200)
+        results_data = results_resp.json()["results"]
+        matching = next(r for r in results_data if r["id"] == attempt.pk)
+        self.assertEqual(matching["total_marks"], 20)
+        self.assertEqual(matching["score"], 12)
+        self.assertTrue(matching["is_passed"])
+
+        # 2. Teacher result detail API
+        detail_resp = self.client.get(
+            reverse("quiz_app:api_teacher_result_detail", kwargs={"attempt_id": attempt.pk})
+        )
+        self.assertEqual(detail_resp.status_code, 200)
+        detail_data = detail_resp.json()
+        self.assertEqual(detail_data["total_marks"], 20)
+        self.assertEqual(detail_data["score"], 12)
+
+        # 3. Export API (CSV)
+        export_resp = self.export(quiz_id=self.quiz.pk, format="csv", include_percentage="1")
+        self.assertEqual(export_resp.status_code, 200)
+        _, csv_rows = self.csv_rows(export_resp)
+        alex_row = next(row for row in csv_rows[1:] if row[0] == "EXP-001")
+        self.assertEqual(float(alex_row[5]), 12.0)
+        self.assertEqual(alex_row[6], "20")
+
+        # 4. Student quiz detail API (past_attempts)
+        student_user = User.objects.get(student_profile=self.student_a)
+        self.client.force_login(student_user)
+        student_quiz_resp = self.client.get(
+            reverse("quiz_app:api_student_quiz_detail", kwargs={"quiz_id": self.quiz.pk})
+        )
+        self.assertEqual(student_quiz_resp.status_code, 200)
+        student_quiz_data = student_quiz_resp.json()
+        student_past_attempt = next(
+            a for a in student_quiz_data["past_attempts"] if a["id"] == attempt.pk
+        )
+        self.assertEqual(student_past_attempt["total_marks"], 20)
+        self.assertEqual(student_past_attempt["score"], 12)
+        self.assertTrue(student_past_attempt["is_passed"])
+
+        # 5. Student quiz result API
+        student_result_resp = self.client.get(
+            reverse("quiz_app:api_student_quiz_result", kwargs={"attempt_id": attempt.pk})
+        )
+        self.assertEqual(student_result_resp.status_code, 200)
+        student_result_data = student_result_resp.json()
+        self.assertEqual(student_result_data["total_marks"], 20)
+        self.assertEqual(student_result_data["passing_marks"], 10)
+        self.assertEqual(student_result_data["score"], 12)
+        self.assertTrue(student_result_data["is_passed"])
+
+        # 6. Student dashboard API
+        dashboard_resp = self.client.get(reverse("quiz_app:api_student_dashboard"))
+        self.assertEqual(dashboard_resp.status_code, 200)
+        dashboard_data = dashboard_resp.json()
+        dash_attempt = next(
+            a for a in dashboard_data["recent_attempts"] if a["id"] == attempt.pk
+        )
+        self.assertEqual(dash_attempt["total_marks"], 20)
+        self.assertEqual(dash_attempt["score"], 12)
+        self.assertTrue(dash_attempt["is_passed"])
+

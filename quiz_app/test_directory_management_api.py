@@ -1,8 +1,11 @@
 import datetime
+import io
 import json
 
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import Client, RequestFactory, TestCase
+from django.test import Client, RequestFactory, TestCase, override_settings
+
+from openpyxl import Workbook
 
 from .models import Department, SchoolInformation, Student, Teacher, User
 from .views.class_management import class_create_view, class_list_view
@@ -186,6 +189,113 @@ class DirectoryManagementApiTests(TestCase):
         self.assertEqual(payload["imported"], 1)
         self.assertTrue(payload["partial_success"])
         self.assertEqual(Student.objects.filter(admission_number="ALPHA002").count(), 1)
+        self.assertIn("ALPHA002", payload["admission_numbers"])
+
+    def test_student_import_dry_run_reports_row_errors_without_writes(self):
+        self.client.force_login(self.admin)
+        csv_data = (
+            "full_name,gender,admission_number,date_of_birth\n"
+            "Duplicate,M,ALPHA001,2010-01-01\n"
+            "Invalid Date,F,ALPHA003,not-a-date\n"
+            "Valid Student,F,ALPHA004,12/05/2010\n"
+        )
+        upload = SimpleUploadedFile("students.csv", csv_data.encode(), content_type="text/csv")
+        student_count = Student.objects.count()
+        user_count = User.objects.count()
+        response = self.client.post(
+            "/api/v1/students/import/",
+            {
+                "file": upload,
+                "school_id": str(self.school_a.pk),
+                "column_mappings": "{}",
+                "dry_run": "true",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        payload = response.json()
+        self.assertTrue(payload["dry_run"])
+        self.assertEqual(payload["valid_count"], 1)
+        self.assertEqual(len(payload["errors"]), 2)
+        self.assertIn("Row 2:", payload["errors"][0])
+        self.assertIn("Row 3:", payload["errors"][1])
+        self.assertEqual(Student.objects.count(), student_count)
+        self.assertEqual(User.objects.count(), user_count)
+
+    @override_settings(
+        PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"]
+    )
+    def test_student_import_commits_large_rosters_in_batches(self):
+        self.client.force_login(self.admin)
+        csv_data = "full_name,gender\n" + "".join(
+            f"Batch Student {index},F\n" for index in range(51)
+        )
+        response_payloads = []
+        for offset in (0, 50):
+            upload = SimpleUploadedFile(
+                "students.csv", csv_data.encode(), content_type="text/csv"
+            )
+            response = self.client.post(
+                "/api/v1/students/import/",
+                {
+                    "file": upload,
+                    "school_id": str(self.school_a.pk),
+                    "column_mappings": "{}",
+                    "offset": str(offset),
+                    "limit": "50",
+                },
+            )
+            self.assertEqual(response.status_code, 200, response.content)
+            response_payloads.append(response.json())
+
+        self.assertEqual(response_payloads[0]["imported"], 50)
+        self.assertEqual(response_payloads[0]["next_offset"], 50)
+        self.assertEqual(response_payloads[1]["imported"], 1)
+        self.assertIsNone(response_payloads[1]["next_offset"])
+        self.assertEqual(Student.objects.filter(full_name__startswith="Batch Student").count(), 51)
+
+    def test_student_import_accepts_excel_dates_and_day_first_dates(self):
+        self.client.force_login(self.admin)
+        workbook = Workbook()
+        worksheet = workbook.active
+        worksheet.append(["full_name", "gender", "date_of_birth"])
+        worksheet.append(["Excel Date Student", "F", datetime.date(2010, 5, 12)])
+        worksheet["C2"].number_format = "yyyy-mm-dd"
+        file_buffer = io.BytesIO()
+        workbook.save(file_buffer)
+
+        xlsx_upload = SimpleUploadedFile(
+            "students.xlsx",
+            file_buffer.getvalue(),
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        xlsx_response = self.client.post(
+            "/api/v1/students/import/",
+            {"file": xlsx_upload, "school_id": str(self.school_a.pk), "column_mappings": "{}"},
+        )
+        self.assertEqual(xlsx_response.status_code, 200, xlsx_response.content)
+        self.assertEqual(
+            Student.objects.get(full_name="Excel Date Student").date_of_birth,
+            datetime.date(2010, 5, 12),
+        )
+
+        csv_upload = SimpleUploadedFile(
+            "students.csv",
+            b"full_name,gender,date_of_birth\nDay First Student,M,12/05/2010\n"
+            b"ISO Timestamp Student,F,2010-05-12T00:00:00\n",
+            content_type="text/csv",
+        )
+        csv_response = self.client.post(
+            "/api/v1/students/import/",
+            {"file": csv_upload, "school_id": str(self.school_a.pk), "column_mappings": "{}"},
+        )
+        self.assertEqual(csv_response.status_code, 200, csv_response.content)
+        for name in ("Day First Student", "ISO Timestamp Student"):
+            self.assertEqual(
+                Student.objects.get(full_name=name).date_of_birth,
+                datetime.date(2010, 5, 12),
+            )
+
 
     def test_student_import_preview_requires_only_full_name_and_gender(self):
         self.client.force_login(self.admin)

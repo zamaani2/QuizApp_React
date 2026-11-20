@@ -190,6 +190,8 @@ export interface GradingResponse {
   student_answer?: unknown;
   grading_notes: string;
   is_graded: boolean;
+  auto_marks_awarded?: number | null;
+  overridden?: boolean;
 }
 
 export interface GradingAttemptData {

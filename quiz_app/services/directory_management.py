@@ -18,13 +18,14 @@ from ..models import (
     TeacherSubjectAssignment,
     ClassTeacher,
 )
-from ..utils.import_utils import read_tabular_upload
+from ..utils.import_utils import normalize_date_value, read_tabular_upload
 from ..utils.tenant_utils import get_write_school
 
 User = get_user_model()
 MAX_IMPORT_FILE_SIZE = 5 * 1024 * 1024
 MAX_IMPORT_ROWS = 5000
 MAX_IMPORT_COLUMNS = 64
+MAX_STUDENT_IMPORT_BATCH_SIZE = 50
 
 
 def _validate_model(instance, exclude=()):
@@ -255,7 +256,16 @@ def read_directory_upload(uploaded_file):
     )
 
 
-def import_students(uploaded_file, mappings, school, class_id=None, assigned_by=None):
+def import_students(
+    uploaded_file,
+    mappings,
+    school,
+    class_id=None,
+    assigned_by=None,
+    dry_run=False,
+    offset=0,
+    limit=None,
+):
     headers, rows = read_directory_upload(uploaded_file)
     if not isinstance(mappings, dict):
         raise ValidationError({"column_mappings": ["Expected a JSON object."]})
@@ -272,6 +282,15 @@ def import_students(uploaded_file, mappings, school, class_id=None, assigned_by=
     for key in required:
         if mappings.get(key, key) not in headers:
             raise ValidationError({"column_mappings": [f"Map the {key} column."]})
+    invalid_mappings = [
+        column
+        for column in mappings.values()
+        if column and column not in headers
+    ]
+    if invalid_mappings:
+        raise ValidationError(
+            {"column_mappings": ["Select columns from the uploaded file."]}
+        )
     target_class = None
     if class_id:
         target_class = Class.objects.filter(
@@ -281,40 +300,146 @@ def import_students(uploaded_file, mappings, school, class_id=None, assigned_by=
         if not target_class or not current_year or target_class.academic_year_id != current_year.pk:
             raise ValidationError({"assign_class": ["Select an active class in the current academic year."]})
 
-    imported, assigned, errors = 0, 0, []
+    if offset < 0:
+        raise ValidationError({"offset": ["Offset cannot be negative."]})
+    if not dry_run:
+        if limit is not None and not 0 < limit <= MAX_STUDENT_IMPORT_BATCH_SIZE:
+            raise ValidationError({
+                "limit": [f"Batch size must be between 1 and {MAX_STUDENT_IMPORT_BATCH_SIZE}."]
+            })
+        if len(rows) > MAX_STUDENT_IMPORT_BATCH_SIZE and limit is None:
+            raise ValidationError({
+                "limit": [f"Imports over {MAX_STUDENT_IMPORT_BATCH_SIZE} rows must be committed in batches."]
+            })
+    end_offset = (
+        len(rows)
+        if dry_run or limit is None
+        else min(offset + limit, len(rows))
+    )
+
     seen_admission_numbers = set()
+    seen_emails = set()
+    admission_values = [
+        str(row.get(mappings.get("admission_number", "admission_number"), "") or "").strip()
+        for row in rows
+    ]
+    email_values = [
+        str(row.get(mappings.get("email", "email"), "") or "").strip()
+        for row in rows
+    ]
+    existing_admission_numbers = set(
+        Student.objects.filter(admission_number__in=admission_values)
+        .values_list("admission_number", flat=True)
+    )
+    existing_emails = set(
+        User.objects.filter(email__in=[value for value in email_values if value])
+        .values_list("email", flat=True)
+    )
+    validated_rows = []
     for row_number, row in enumerate(rows, start=2):
         payload = {
             field: str(row.get(mappings.get(field, field), "") or "").strip()
             for field in import_fields
         }
         admission_number = payload.pop("admission_number")
+        row_errors = {}
+        if admission_number:
+            if (
+                admission_number in seen_admission_numbers
+                or admission_number in existing_admission_numbers
+            ):
+                row_errors["admission_number"] = [
+                    "Admission number already exists."
+                ]
+            seen_admission_numbers.add(admission_number)
+        email = payload.get("email")
+        if email:
+            if email in seen_emails or email in existing_emails:
+                row_errors["email"] = ["Email already exists."]
+            seen_emails.add(email)
+
+        payload["gender"] = payload["gender"].upper()
+        for key in ("date_of_birth", "admission_date"):
+            if not payload[key]:
+                payload[key] = (
+                    None if key == "date_of_birth" else timezone.localdate()
+                )
+                continue
+            try:
+                payload[key] = datetime.date.fromisoformat(
+                    normalize_date_value(payload[key])
+                )
+            except ValueError:
+                row_errors[key] = [
+                    "Enter a date in YYYY-MM-DD or DD/MM/YYYY format."
+                ]
+
+        student = Student(school=school, **payload)
+        if admission_number:
+            student.admission_number = admission_number
         try:
-            if admission_number:
-                if admission_number in seen_admission_numbers or Student.objects.filter(admission_number=admission_number).exists():
-                    raise ValidationError({"admission_number": ["Admission number already exists."]})
-                seen_admission_numbers.add(admission_number)
-            payload["gender"] = payload["gender"].upper()
-            for key in ("date_of_birth", "admission_date"):
-                if not payload[key]:
-                    payload[key] = (
-                        None if key == "date_of_birth" else timezone.localdate()
-                    )
-                    continue
-                try:
-                    payload[key] = datetime.date.fromisoformat(payload[key])
-                except ValueError as error:
-                    raise ValidationError(
-                        {key: ["Enter a date in YYYY-MM-DD format."]}
-                    ) from error
-            student = Student(school=school, **payload)
-            if admission_number:
-                student.admission_number = admission_number
-            _validate_model(student, exclude=("admission_number",) if not admission_number else ())
+            _validate_model(
+                student,
+                exclude=("admission_number",) if not admission_number else (),
+            )
+        except ValidationError as error:
+            row_errors.update(error.message_dict)
+        validated_rows.append(
+            {
+                "row_number": row_number,
+                "student": student,
+                "errors": row_errors,
+            }
+        )
+
+    errors = []
+    if target_class:
+        current_count = target_class.get_current_student_count()
+        available_class_seats = max(
+            target_class.maximum_students - current_count, 0
+        )
+        rows_to_check = (
+            validated_rows
+            if dry_run
+            else validated_rows[offset:end_offset]
+        )
+        for row in rows_to_check:
+            if row["errors"]:
+                continue
+            if available_class_seats <= 0:
+                row["errors"]["assign_class"] = [
+                    "The selected class has reached its capacity."
+                ]
+            else:
+                available_class_seats -= 1
+
+    rows_to_import = (
+        validated_rows
+        if dry_run
+        else validated_rows[offset:end_offset]
+    )
+    imported, assigned, admission_numbers = 0, 0, []
+    for row in rows_to_import:
+        row_number = row["row_number"]
+        student = row["student"]
+        if row["errors"]:
+            detail = row["errors"]
+            errors.append(
+                f"Row {row_number}: "
+                + "; ".join(
+                    f"{key}: {', '.join(values)}"
+                    for key, values in detail.items()
+                )
+            )
+            continue
+        if dry_run:
+            continue
+        try:
             with transaction.atomic():
                 student.save()
                 if target_class:
                     from ..api_views import _create_student_enrollment
+
                     _enrollment, _already_enrolled, enrollment_error = _create_student_enrollment(
                         student, target_class, school, assigned_by
                     )
@@ -322,13 +447,48 @@ def import_students(uploaded_file, mappings, school, class_id=None, assigned_by=
                         raise ValidationError({"assign_class": [enrollment_error]})
             imported += 1
             assigned += int(bool(target_class))
+            admission_numbers.append(student.admission_number)
         except (ValidationError, ValueError, IntegrityError) as error:
-            detail = error.message_dict if isinstance(error, ValidationError) and hasattr(error, "message_dict") else {"row": [str(error)]}
-            errors.append(f"Row {row_number}: " + "; ".join(f"{key}: {', '.join(values)}" for key, values in detail.items()))
+            detail = (
+                error.message_dict
+                if isinstance(error, ValidationError) and hasattr(error, "message_dict")
+                else {"row": [str(error)]}
+            )
+            errors.append(
+                f"Row {row_number}: "
+                + "; ".join(
+                    f"{key}: {', '.join(values)}"
+                    for key, values in detail.items()
+                )
+            )
+
+    if dry_run:
+        valid_count = sum(not row["errors"] for row in validated_rows)
+        errors = [
+            f"Row {row['row_number']}: "
+            + "; ".join(
+                f"{key}: {', '.join(values)}"
+                for key, values in row["errors"].items()
+            )
+            for row in validated_rows
+            if row["errors"]
+        ]
+    else:
+        valid_count = imported
+
     return {
-        "success": True, "complete": not errors, "partial_success": bool(imported and errors),
+        "success": True, "dry_run": dry_run, "complete": not errors, "partial_success": bool(imported and errors),
         "imported": imported, "assigned_to_class": assigned, "errors": errors,
-        "message": f"Imported {imported} student(s)." if imported else "No students were imported.",
+        "valid_count": valid_count,
+        "total_rows": len(rows),
+        "next_offset": None if dry_run or end_offset >= len(rows) else end_offset,
+        "admission_numbers": admission_numbers,
+        "message": (
+            f"Validated {valid_count} student(s)."
+            if dry_run
+            else f"Imported {imported} student(s)." if imported
+            else "No students were imported."
+        ),
     }
 
 

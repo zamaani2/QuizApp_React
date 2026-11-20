@@ -1,8 +1,10 @@
 # QuizApp_React — Fix Plan with Ready-to-Use Prompts
 
 **Repo:** `zamaani2/QuizApp_React` (Django 5.0 backend + React/Vite frontend)
-**Reviewed at commit:** `4cd2845`
-**Review method:** code reading only (GitHub connector). Nothing was executed — no tests, no Docker, no browser.
+**Original review at commit:** `4cd2845`
+**Implementation status review:** 2026-11-19, against the current working tree (including uncommitted changes). Code reading only; tests, Docker, and browser checks were not run.
+
+**Status labels:** Implemented = corresponding code is present; Partially implemented = some requested pieces remain; Not implemented = the planned fix is not present.
 
 ## How to use this file
 
@@ -27,45 +29,45 @@ Do not change unrelated behaviour. At the end, list the files changed and the co
 
 ## Priority overview (ranked, highest first)
 
-| Rank | ID | Title | Band | Tag | Why this rank |
+| Rank | ID | Title | Band | Tag | Status | Why this rank |
 |------|----|-------|------|-----|---------------|
-| 1 | P0-6 | No workable way to give students their first password | Critical | Confirmed | Without logins nothing else can be tested |
-| 2 | P0-7 | Environment and config traps | Critical | Confirmed | Local login breaks, media 404s, stale deploy file |
-| 3 | P0-2 | Expired attempts are never finalised | Critical | Confirmed | Silent loss of unsubmitted answers |
-| 4 | P0-1 | Student result page shows "0 / N pts" on every question | Critical | Confirmed | Wrong marks on every student result screen |
-| 5 | P0-3 | Legacy POST endpoints bypass exam rules | Critical | Confirmed | Students can bypass section locks |
-| 6 | P0-5 | Login throttle can lock out a whole lab | Critical | Likely | Whole class can be locked out at exam start |
-| 7 | P0-4 | `urlencode` is not imported in `quiz_app/urls.py` | Critical | Confirmed | 500 on old links (one-line fix) |
-| 8 | P0-8 | Started quiz shows "Completed" in the student list | Critical | Confirmed | Confusing status; recoverable from the detail page |
-| 9 | P1-1 | Pass-mark rounding (Python and JavaScript) | High | Confirmed | Wrong pass/fail decisions |
-| 10 | P1-2 | Analytics recomputed on every attempt save | High | Confirmed signal / Likely impact | Submit bursts slow down or time out |
-| 11 | P1-13 | No request timeout; save queue dead-ends on 401 | High | Confirmed | Submit can hang; session expiry dead-ends |
-| 12 | P1-3 | Random and count-based IDs collide | High | Confirmed | Quiz creation 500 after a delete; ID collisions |
-| 13 | P1-4 | Fill-in-blank editor eats spaces and `\|` | High | Confirmed | Multi-word blank answers cannot be typed |
-| 14 | P1-6 | Grading screen wipes unsaved marks | High | Confirmed | Teachers lose typed marks |
-| 15 | P1-5 | Fractional marks are silently truncated | High | Confirmed | Half-marks silently altered |
-| 16 | P1-8 | Teacher views and export use live quiz values; students see the snapshot | High | Confirmed | Teacher, export and student totals disagree |
-| 17 | P1-10 | Student import: Excel dates, timeouts, late errors | High | Likely | Roster imports may fail or time out |
-| 18 | P1-7 | Results and grading lists silently truncated | Medium | Confirmed | Lists silently cut at 250 / 100 rows |
-| 19 | P1-21 | No session-expiry handling in the SPA | Medium | Confirmed | Expired session leaves dead-end screens |
-| 20 | P1-9 | No regrade, and auto-graded answers can't be reviewed | Medium | Confirmed | No fix path for a wrong answer key |
-| 21 | P1-11 | Publish checks bypassable via `PATCH`; question validity unchecked | Medium | Confirmed | API-only publish bypass; unchecked question validity |
-| 22 | P1-12 | Raw exception text returned to students | Medium | Confirmed | Leaks internal error text to students |
-| 23 | P1-17 | CI does not mirror production | Medium | Confirmed | CI misses production-only failures |
-| 24 | P1-14 | Hardening: NaN marks, quiz-password guessing | Medium | Confirmed | Hardening against bad input and password guessing |
-| 25 | P1-18 | Deployment hardening | Medium | Verify | HTTPS, root container, cross-school fallbacks |
-| 26 | P1-15 | Settings page semantics and edit warnings | Medium | Confirmed | Misleading results options; no edit warnings |
-| 27 | P1-22 | Two code paths set the current year/term differently | Medium | Likely | Current year/term can disagree between paths |
-| 28 | P1-20 | School-settings API footguns | Medium | Confirmed in the API; the UI sends safe values | API footguns (the UI itself is safe) |
-| 29 | P1-19 | No year-rollover / promotion workflow | Medium | Confirmed | Blocks year 2, not a pilot |
-| 30 | P1-16 | Export lacks per-section columns | Medium | Confirmed | Export convenience |
-| 31 | P2-1 | Admin setup checklist (onboarding order) | Low | Verify | Admins must create 9+ things in the right order before the first quiz exists |
-| 32 | P2-2 | Student UX bundle (S-2 to S-6 leftovers) | Low | Mixed | Polish; not blocking |
-| 33 | P2-3 | Teacher assignments: silent reassignment and cross-school checks | Low | Confirmed | Admin-only, low blast radius |
-| 34 | P2-4 | Superadmin admin/school updates: absent keys and cascades | Low | Verify | Superadmin-only; trusted users |
-| 35 | P2-5 | Pagination for enrollments and assignments; student-list cleanup | Low | Confirmed | Fine at school scale for now |
-| 36 | P2-6 | Regression test pack for every confirmed bug | Low | Mixed | Consolidates the tests asked for in each prompt |
-| 37 | P2-7 | Repository hygiene | Low | Confirmed | Housekeeping |
+| 1 | P0-6 | No workable way to give students their first password | Critical | Confirmed | Partially implemented | Without logins nothing else can be tested |
+| 2 | P0-7 | Environment and config traps | Critical | Confirmed | Not implemented | Local login breaks, media 404s, stale deploy file |
+| 3 | P0-2 | Expired attempts are never finalised | Critical | Confirmed | Implemented | Silent loss of unsubmitted answers |
+| 4 | P0-1 | Student result page shows "0 / N pts" on every question | Critical | Confirmed | Implemented | Wrong marks on every student result screen |
+| 5 | P0-3 | Legacy POST endpoints bypass exam rules | Critical | Confirmed | Partially implemented | Students can bypass section locks |
+| 6 | P0-5 | Login throttle can lock out a whole lab | Critical | Likely | Not implemented | Whole class can be locked out at exam start |
+| 7 | P0-4 | `urlencode` is not imported in `quiz_app/urls.py` | Critical | Confirmed | Implemented | 500 on old links (one-line fix) |
+| 8 | P0-8 | Started quiz shows "Completed" in the student list | Critical | Confirmed | Implemented | Confusing status; recoverable from the detail page |
+| 9 | P1-1 | Pass-mark rounding (Python and JavaScript) | High | Confirmed | Implemented | Wrong pass/fail decisions |
+| 10 | P1-2 | Analytics recomputed on every attempt save | High | Confirmed signal / Likely impact | Not implemented | Submit bursts slow down or time out |
+| 11 | P1-13 | No request timeout; save queue dead-ends on 401 | High | Confirmed | Partially implemented | Submit can hang; session expiry dead-ends |
+| 12 | P1-3 | Random and count-based IDs collide | High | Confirmed | Implemented | Quiz creation 500 after a delete; ID collisions |
+| 13 | P1-4 | Fill-in-blank editor eats spaces and `\|` | High | Confirmed | Implemented | Multi-word blank answers cannot be typed |
+| 14 | P1-6 | Grading screen wipes unsaved marks | High | Confirmed | Implemented | Teachers lose typed marks |
+| 15 | P1-5 | Fractional marks are silently truncated | High | Confirmed | Implemented | Half-marks silently altered |
+| 16 | P1-8 | Teacher views and export use live quiz values; students see the snapshot | High | Confirmed | Implemented | Teacher, export and student totals disagree |
+| 17 | P1-10 | Student import: Excel dates, timeouts, late errors | High | Likely | Partially implemented | Roster imports may fail or time out |
+| 18 | P1-7 | Results and grading lists silently truncated | Medium | Confirmed | Not implemented | Lists silently cut at 250 / 100 rows |
+| 19 | P1-21 | No session-expiry handling in the SPA | Medium | Confirmed | Partially implemented | Expired session leaves dead-end screens |
+| 20 | P1-9 | No regrade, and auto-graded answers can't be reviewed | Medium | Confirmed | Implemented | No fix path for a wrong answer key |
+| 21 | P1-11 | Publish checks bypassable via `PATCH`; question validity unchecked | Medium | Confirmed | Partially implemented | API-only publish bypass; unchecked question validity |
+| 22 | P1-12 | Raw exception text returned to students | Medium | Confirmed | Not implemented | Leaks internal error text to students |
+| 23 | P1-17 | CI does not mirror production | Medium | Confirmed | Partially implemented | CI misses production-only failures |
+| 24 | P1-14 | Hardening: NaN marks, quiz-password guessing | Medium | Confirmed | Not implemented | Hardening against bad input and password guessing |
+| 25 | P1-18 | Deployment hardening | Medium | Verify | Partially implemented | HTTPS, root container, cross-school fallbacks |
+| 26 | P1-15 | Settings page semantics and edit warnings | Medium | Confirmed | Partially implemented | Misleading results options; no edit warnings |
+| 27 | P1-22 | Two code paths set the current year/term differently | Medium | Likely | Not implemented | Current year/term can disagree between paths |
+| 28 | P1-20 | School-settings API footguns | Medium | Confirmed in the API; the UI sends safe values | Not implemented | API footguns (the UI itself is safe) |
+| 29 | P1-19 | No year-rollover / promotion workflow | Medium | Confirmed | Not implemented | Blocks year 2, not a pilot |
+| 30 | P1-16 | Export lacks per-section columns | Medium | Confirmed | Not implemented | Export convenience |
+| 31 | P2-1 | Admin setup checklist (onboarding order) | Low | Verify | Not implemented | Admins must create 9+ things in the right order before the first quiz exists |
+| 32 | P2-2 | Student UX bundle (S-2 to S-6 leftovers) | Low | Mixed | Partially implemented | Polish; not blocking |
+| 33 | P2-3 | Teacher assignments: silent reassignment and cross-school checks | Low | Confirmed | Partially implemented | Admin-only, low blast radius |
+| 34 | P2-4 | Superadmin admin/school updates: absent keys and cascades | Low | Verify | Partially implemented | Superadmin-only; trusted users |
+| 35 | P2-5 | Pagination for enrollments and assignments; student-list cleanup | Low | Confirmed | Partially implemented | Fine at school scale for now |
+| 36 | P2-6 | Regression test pack for every confirmed bug | Low | Mixed | Partially implemented | Consolidates the tests asked for in each prompt |
+| 37 | P2-7 | Repository hygiene | Low | Confirmed | Not implemented | Housekeeping |
 
 **Bands:** Critical = fix before any pilot · High = before a real exam · Medium = before wider rollout / year 2 · Low = cleanups and polish.
 
@@ -74,6 +76,8 @@ Do not change unrelated behaviour. At the end, list the files changed and the co
 # Band 1 — Critical: fix before any pilot
 
 ## Rank 1 · P0-6 — No workable way to give students their first password [Confirmed]
+
+**Implementation status: Partially implemented.** Temporary-password CSV generation, forced password change, and truthful email counts are present. The pilot runbook still says the bulk action does not exist.
 
 **Where:** `quiz_app/account_security.py` (`generate_account_setup_password`, `can_receive_password_setup_email`, `schedule_password_setup_email`), `quiz_app/directory_api_views.py` (`user_bulk_password_reset_api_view`), `quiz_app/services/directory_management.py`, `frontend/src/features/admin/UserList.tsx`.
 **Problem:**
@@ -113,6 +117,8 @@ Task:
 
 ## Rank 2 · P0-7 — Environment and config traps [Confirmed]
 
+**Implementation status: Not implemented.** The local Redis default still points to the Docker hostname; vercel.json and committed React build assets remain, and production media serving is not documented/configured as proposed.
+
 | Issue | Where | Fix |
 |---|---|---|
 | `.env.example` sets `DEBUG=True` and `REDIS_URL=redis://redis:6379/1`. Outside Docker the host `redis` doesn't resolve, so login throttling errors. | `.env.example`, `quiz_system/settings.py` | Use `redis://localhost:6379/1` for local; keep the Docker value in `docker-compose.yml`. Or fall back to a local-memory cache when `DEBUG` is on and Redis is unset. |
@@ -140,6 +146,8 @@ Tests/verification: docker compose config validates; python manage.py check --de
 ```
 
 ## Rank 3 · P0-2 — Expired attempts are never finalised [Confirmed]
+
+**Implementation status: Implemented.** Management command, 60-second Docker finaliser, lazy teacher/export finalisation, and untimed-attempt policy are present.
 
 **Where:** expiry is checked only inside the student take, save and section-submit API views (`quiz_app/api_views.py`) and the legacy views. There is no management command or job (`quiz_app/management/` does not exist). Teacher results, grading and export include only `is_submitted=True` attempts.
 **Problem:** a student who loses power or connection and never reopens the page has answers that are never graded, never exported, and block a new attempt. The student UI says "The server will finalise the attempt…", which is untrue today.
@@ -173,6 +181,8 @@ Task:
 
 ## Rank 4 · P0-1 — Student result page shows "0 / N pts" on every question [Confirmed]
 
+**Implementation status: Implemented.** Student result serialization reads marks_awarded; the result page and print UI consume marks_obtained.
+
 **Where:** `quiz_app/api_views.py` → `student_quiz_result_api_view`.
 **Problem:** it computes `marks_obtained = getattr(resp, "score", 0) or 0`. `QuizResponse` has `marks_awarded`, not `score`, so every question reports 0. The frontend tests mock `marks_obtained`, so they don't catch it. The print report (`QuizResultPrint.tsx`) uses the same field.
 **Fix:** read `marks_awarded` (default 0). Add a backend test that submits a correct answer and asserts `questions[i].marks_obtained == marks`.
@@ -191,6 +201,8 @@ value correctly.
 ```
 
 ## Rank 5 · P0-3 — Legacy POST endpoints bypass exam rules [Confirmed]
+
+**Implementation status: Partially implemented.** POST guards for start, save, and submit return 410. Dead code in the legacy GET handlers remains.
 
 **Where:** `quiz_app/urls.py` → `react_owned_page(...)` redirects only GET/HEAD; POSTs reach the legacy views in `quiz_app/views/student_quiz_management.py` (`student_quiz_save_view`, `student_quiz_start_view`, `student_quiz_submit_view`).
 **Problem:** the legacy save view has no section-lock, choose-N, or sequence checks. A student can POST answers to a locked or expired section from the browser console.
@@ -212,6 +224,8 @@ Tests: POST to each legacy route returns 410 and creates/changes no QuizResponse
 
 ## Rank 6 · P0-5 — Login throttle can lock out a whole lab [Likely]
 
+**Implementation status: Not implemented.** Login throttling still uses one IP-only limit (30 per 15 minutes), with no username+IP bucket or environment-configurable caps.
+
 **Where:** `quiz_app/rate_limiting.py` (≈30 failed logins per IP per 15 minutes) and `quiz_app/views/auth.py`.
 **Problem:** behind a school NAT, or Docker/LAN gateways where every request shares one source IP, 30 typos across a class lock everyone out at exam start.
 **Fix:** key failures by **username + IP** with a low cap (e.g. 8 per 15 min), keep a **high** IP-only cap (e.g. 300), and make both env-configurable. Verify the exact current numbers in `rate_limiting.py`.
@@ -230,6 +244,8 @@ Tests: 9th bad attempt for one username is blocked while another username from t
 
 ## Rank 7 · P0-4 — `urlencode` is not imported in `quiz_app/urls.py` [Confirmed]
 
+**Implementation status: Implemented.** urllib.parse.urlencode is imported in quiz_app/urls.py.
+
 **Problem:** `react_owned_page` calls `urlencode({'next': request.path})` but the module doesn't import it. A **logged-out** visitor to any old Django URL (e.g. a bookmarked `/quizzes/`) gets a 500 instead of the login redirect.
 
 **Prompt:**
@@ -241,6 +257,8 @@ react_owned_page redirects (302) to the login URL with a "next" parameter and ne
 ```
 
 ## Rank 8 · P0-8 — Started quiz shows "Completed" in the student list [Confirmed]
+
+**Implementation status: Implemented.** The student quiz list checks for an in-progress attempt before marking the quiz completed; remaining attempts count submitted attempts.
 
 **Where:** `quiz_app/api_views.py` → `student_quizzes_api_view`. The status checks `attempts_count >= max_attempts` **before** `in_prog`. With the default `max_attempts=1`, a started-but-unsubmitted quiz shows "Completed" and no Resume button in the list, and "1 of 1 attempts". Resume still works from the detail page.
 **Fix:** check `in_prog` first; count only submitted attempts for the "attempts used" figure (and `remaining_attempts` in the detail API).
@@ -263,6 +281,8 @@ in_progress_attempt_id; after submitting it returns "completed".
 
 ## Rank 9 · P1-1 — Pass-mark rounding (Python and JavaScript) [Confirmed]
 
+**Implementation status: Implemented.** Backend uses the shared Decimal ceiling helper and the teacher preview rounds up.
+
 **Where:** `Quiz.calculate_total_marks` in `quiz_app/models.py`, `save_quiz` in `quiz_app/services/assessment_management.py`, `Math.round` preview in `frontend/src/features/teacher/QuizSettings.tsx`.
 **Problem:** Python's `round()` rounds half to even. 50% of 25 marks → 12 (so 48% passes), while the JS preview says "13 of 25". Students see "Passing mark 12 (48%)". The teacher results list also computes `is_passed` from the live quiz, while students see the snapshot value.
 **Fix:** one shared helper using `Decimal` and ceiling; use it in both backend places and mirror it in the frontend preview.
@@ -284,6 +304,8 @@ Tests: 50% of 25 -> 13, 70% of 10 -> 7, 33% of 3 -> 1, 0% -> 0, 100% -> total.
 
 ## Rank 10 · P1-2 — Analytics recomputed on every attempt save [Confirmed signal / Likely impact]
 
+**Implementation status: Not implemented.** The QuizAttempt post_save signal still recalculates analytics for completed attempts.
+
 **Where:** the `post_save` receiver `update_quiz_analytics` on `QuizAttempt` in `quiz_app/models.py`, calling `QuizAnalytics.calculate_analytics()`.
 **Problem:** it fires whenever an attempt with `is_completed=True` is saved — twice per submit (`calculate_score` save, then the final `save()`), and again on every teacher grade. Each run issues several queries per question and loops over all attempts, and updates one analytics row per quiz inside the submit transaction. Submits for one quiz therefore likely queue behind each other. With a few hundred students and gunicorn's 120 s timeout, the last submits risk timing out.
 **Fix:** remove the signal from the submit path. Recompute on demand (cached, with a short TTL) or via `transaction.on_commit` plus a debounce or the finaliser command.
@@ -304,6 +326,8 @@ returns correct numbers; N concurrent submits for one quiz do not touch QuizAnal
 ```
 
 ## Rank 11 · P1-13 — No request timeout; save queue dead-ends on 401 [Confirmed]
+
+**Implementation status: Partially implemented.** The API client has a 20-second timeout and the save queue handles timeout/auth failures with a student banner. Submitted-attempt draft cleanup and end-to-end behavior still need confirmation.
 
 **Where:** `frontend/src/api/client.ts` (`fetch` with no `AbortController`); `frontend/src/features/student/StudentSaveQueue.ts`; `StudentQuizTake.tsx`.
 **Problems:**
@@ -335,6 +359,8 @@ TIME_EXPIRED; choose-N modal counts correctly.
 
 ## Rank 12 · P1-3 — Random and count-based IDs collide [Confirmed]
 
+**Implementation status: Implemented.** Unique-ID generation retries on IntegrityError; Quiz has an 8-digit generated ID and collision tests exist.
+
 **Where:**
 - `generate_unique_id` in `quiz_app/models.py`: 8 random digits for `question_id`, `response_id`, `attempt_id`, `quiz_id` fallback. Expect the first collision around ~12k rows.
 - Admission numbers: `ST-yy` + 5 random digits (100k/year), so large imports can collide.
@@ -361,6 +387,8 @@ create another successfully; creating 2000 attempts/responses in a test does not
 
 ## Rank 13 · P1-4 — Fill-in-blank editor eats spaces and `|` [Confirmed]
 
+**Implementation status: Implemented.** Fill-in-blank inputs retain raw drafts and parse on blur/save.
+
 **Where:** `frontend/src/features/teacher/QuestionEditor.tsx`, blank-answer input.
 **Problem:** the input is controlled by `blankGroups`; every keystroke splits on `|`, trims, filters empty strings, and re-joins. A trailing space or `|` disappears as you type, so "New York" becomes "NewYork" and alternatives can't be typed (pasting works).
 **Fix:** keep the raw text per blank in state; parse into groups on blur and on save.
@@ -380,6 +408,8 @@ one answer per blank.
 ```
 
 ## Rank 14 · P1-6 — Grading screen wipes unsaved marks [Confirmed]
+
+**Implementation status: Implemented.** The grading screen tracks dirty rows, protects navigation, and supports bulk saving without reloading away other edits.
 
 **Where:** `frontend/src/features/teacher/GradingAttempt.tsx`.
 **Problem:** saving one response calls `load()`, which resets `scores` and `notes` for **all** responses from the server. Marks typed into other cards are lost. The bulk endpoint `/grading/<id>/bulk/` exists but the UI doesn't use it.
@@ -401,6 +431,8 @@ bulk save sends only changed rows.
 
 ## Rank 15 · P1-5 — Fractional marks are silently truncated [Confirmed]
 
+**Implementation status: Implemented.** The API validates whole-number marks and the editor uses integer marks.
+
 **Where:** the editor allows `min="0.1" step="any"`; `save_question` does `marks = _int(data.get("marks"), "marks", 1) or 1`, and `_int(1.5)` → 1, `_int(0.5)` → 0 → `or 1` → 1.
 **Fix (simplest):** integer marks only. UI `min=1 step=1`; API rejects non-integers with a field error instead of truncating. (Decimal marks would need a model/migration change — only do that if you need half-marks.)
 
@@ -419,6 +451,8 @@ Tests for each case.
 
 ## Rank 16 · P1-8 — Teacher views and export use live quiz values; students see the snapshot [Confirmed]
 
+**Implementation status: Implemented.** Attempt snapshot total/pass marks are used in teacher, student, and export paths in the current working tree; regression coverage was added.
+
 **Where:** `teacher_results_api_view` (`a.quiz.total_marks`, `a.quiz.passing_marks`), `teacher_result_detail_api_view` (`attempt.quiz.total_marks`), `quiz_app/results_export_api.py`, student `past_attempts` and dashboard (`a.quiz.total_marks`).
 **Problem:** after a quiz is edited, scores, totals, and pass/fail disagree between teacher, export, and student views.
 **Fix:** add `QuizAttempt.snapshot_total_marks` and `snapshot_passing_marks` properties that read `configuration_snapshot["quiz"]` with a fallback, and use them everywhere.
@@ -436,6 +470,8 @@ still show the original total and the same pass/fail.
 ```
 
 ## Rank 17 · P1-10 — Student import: Excel dates, timeouts, late errors [Likely]
+
+**Implementation status: Partially implemented.** The import flow has preview and row validation, but Excel date normalization, dry-run import, chunk/progress handling, and admission-number CSV delivery are incomplete.
 
 **Where:** `quiz_app/utils/import_utils.py`, `quiz_app/services/directory_management.py` (`import_students`), `frontend/src/features/admin/StudentImportDialog.tsx`.
 **Problems:**
@@ -466,6 +502,8 @@ Tests: xlsx with real date cells imports; dd/mm/yyyy imports; dry run writes not
 
 ## Rank 18 · P1-7 — Results and grading lists silently truncated [Confirmed]
 
+**Implementation status: Not implemented.** Teacher results still cap at 250 and grading at 100 without pagination metadata.
+
 **Where:** `teacher_results_api_view` returns at most 250 rows, with `count=len(results)`; `teacher_grading_api_view` stops at 100. Neither tells the teacher. Per-row `get_current_class()` is N+1, and the grading list with `include_graded=1` scans every graded attempt.
 **Fix:** real pagination (`page`, `page_size`, `total`), UI "Showing X of Y", prefetch/annotate the class, and filter manual-grading attempts in SQL.
 
@@ -483,6 +521,8 @@ Tests: 300 attempts paginate correctly and count is 300; page_size is capped.
 ```
 
 ## Rank 19 · P1-21 — No session-expiry handling in the SPA [Confirmed]
+
+**Implementation status: Partially implemented.** The app shows a sign-in gate when initial auth loading returns 401, but there is no global handler for later API 401s.
 
 **Where:** `frontend/src/api/client.ts`, `frontend/src/auth/AuthContext.tsx`, `frontend/src/auth/RoleGuard.tsx`.
 **Problem:** `apiClient` throws an `ApiError` on 401 and nothing handles it globally. `AuthContext` calls `/me` once at mount and, on failure, just stores the error. If a session ends while a tab is open (idle teacher, logout in another tab, server restart clearing sessions), each screen shows its own error. A freshly loaded unauthenticated state renders "Access Restricted — Your current role (anonymous)…" with a "Go to My Portal" button that links to `/admin/dashboard`, which fails the same way. Nothing tells the user to sign in again.
@@ -507,6 +547,8 @@ user redirects; a valid user with the wrong role still sees the restricted messa
 
 ## Rank 20 · P1-9 — No regrade, and auto-graded answers can't be reviewed [Confirmed]
 
+**Implementation status: Implemented.** Teachers can review auto-graded responses and regrade a question across attempts with explicit confirmation and grading-history entries.
+
 **Where:** `get_manual_grading_responses` (only manual-type questions), grading UI, snapshots.
 **Problem:** if a teacher discovers a wrong answer key mid-exam, nothing re-runs existing attempts (snapshots protect them); short answers match only after trim and case-fold, so "wrong" short answers can't be reviewed in the queue. `grade_response` itself already allows overriding any response.
 **Fix:** (1) "Review all responses" mode in the grading screen (incl. auto-graded) using the existing override endpoint; (2) a regrade action per question: update the key in the **snapshot** of unsubmitted or all attempts (explicit confirmation), recompute scores, and write an audit entry in `grading_history`.
@@ -529,6 +571,8 @@ responses untouched.
 
 ## Rank 21 · P1-11 — Publish checks bypassable via `PATCH`; question validity unchecked [Confirmed]
 
+**Implementation status: Partially implemented.** Question configuration is validated on save, but direct quiz updates can set published status without the full publish validation path.
+
 **Where:** `save_quiz` accepts `status` directly (the UI uses the status endpoint, so only direct API calls bypass the checks). `update_quiz_status` checks sections, questions and classes but not that each question is valid (e.g. a multiple-choice with no correct choice becomes manual-grading and leaves attempts "Pending grading"). The editor and import already block this, so it's an API-only gap.
 
 **Prompt:**
@@ -546,6 +590,8 @@ number; valid quiz still publishes.
 
 ## Rank 22 · P1-12 — Raw exception text returned to students [Confirmed]
 
+**Implementation status: Not implemented.** Student start/save/section-submit handlers still return str(e) in 500 responses.
+
 **Where:** the `except Exception as e: return JsonResponse({"message": str(e)}, status=500)` handlers in `student_quiz_start_api_view`, `student_quiz_save_api_view`, `student_quiz_section_submit_api_view` (`quiz_app/api_views.py`).
 
 **Prompt:**
@@ -559,6 +605,8 @@ retryable). Test: force an exception (mock) and assert the response body contain
 ```
 
 ## Rank 23 · P1-17 — CI does not mirror production [Confirmed]
+
+**Implementation status: Partially implemented.** CI now runs frontend typecheck/tests/build and Django checks/tests, but Django CI still uses SQLite with DEBUG enabled rather than mirroring production.
 
 **Where:** `.github/workflows/django-tests.yml` (SQLite, `DEBUG=True`, no lint), `playwright-tests.yml` (one module).
 
@@ -574,6 +622,8 @@ npm run typecheck, npm test, npm run build. Add a docker job that builds the ima
 ```
 
 ## Rank 24 · P1-14 — Hardening: NaN marks, quiz-password guessing [Confirmed]
+
+**Implementation status: Not implemented.** Assessment float parsing still accepts NaN/Infinity, and quiz-password attempts have no dedicated throttle.
 
 **Where:** `_float` in `assessment_management.py` accepts `nan`/`inf` (a teacher could break an attempt's scoring); `student_quiz_start_api_view` has no throttle on quiz-password attempts; quiz passwords are plaintext (R16).
 
@@ -592,6 +642,8 @@ Tests for each.
 ```
 
 ## Rank 25 · P1-18 — Deployment hardening [Verify]
+
+**Implementation status: Partially implemented.** Docker has health checks, proxy/security settings, and WhiteNoise for static files; non-root container, production media serving, and cross-school fallback review remain.
 
 | Item | Where | Fix |
 |---|---|---|
@@ -615,6 +667,8 @@ two siblings with the same parent email. Report any caller you could not safely 
 
 ## Rank 26 · P1-15 — Settings page semantics and edit warnings [Confirmed]
 
+**Implementation status: Partially implemented.** Quiz/question editors warn about unsaved changes, but the results-option semantics and warning coverage for edits to live quizzes remain incomplete.
+
 **Where:** `frontend/src/features/teacher/QuizSettings.tsx`, `QuestionEditor.tsx`, `QuizDetail.tsx`.
 **Problems:**
 - "Hide until I release them" saves `allow_review=true` and `show_correct_answers=false`; after release students see their answers but never the keys, which the copy doesn't say.
@@ -637,6 +691,8 @@ Tests: payload mapping for each results choice; banner visibility.
 
 ## Rank 27 · P1-22 — Two code paths set the current year/term differently [Likely]
 
+**Implementation status: Not implemented.** School-admin and superadmin paths still update current academic year/term separately; no shared service was found.
+
 **Where:** `school_settings_api_view` (school admin) updates `school.current_academic_year`/`current_term` **and** the `is_current` flags on every `AcademicYear` and `Term`. `_apply_school_form_data` (superadmin create/update in `superadmin_school_detail_api_view`) updates only the school's two foreign keys.
 **Problem:** after a superadmin edit, `school.current_*` and the `is_current` flags can disagree. Code that reads the school's FKs (quiz creation context, dashboards) and code that filters on `is_current` (the `get_current_term` / `get_current_academic_year` class methods) then see different "current" values. The superadmin form also uses full-replace semantics, so omitted fields are cleared.
 **Fix:** one service function that sets the school's current year/term and the flags together, used by both views; the superadmin update should only touch year/term when they're in the payload.
@@ -657,6 +713,8 @@ Tests: superadmin change updates flags; mismatched legacy data is reported and r
 ```
 
 ## Rank 28 · P1-20 — School-settings API footguns [Confirmed in the API; the UI sends safe values]
+
+**Implementation status: Not implemented.** The settings API still accepts the unsafe value handling described in this item; UI constraints alone do not address it.
 
 **Where:** `school_settings_api_view` in `quiz_app/api_views.py`, `frontend/src/features/admin/SchoolSettingsView.tsx`.
 **Problems:**
@@ -680,6 +738,8 @@ returns a 400 field error.
 ```
 
 ## Rank 29 · P1-19 — No year-rollover / promotion workflow [Confirmed]
+
+**Implementation status: Not implemented.** Cross-year enrollment is still rejected; no preview/confirm promotion workflow was found.
 
 **Where:** `enrollments_api_view`, `enrollments_bulk_api_view`, `enrollment_detail_api_view` and `_student_crosses_academic_year` in `quiz_app/api_views.py`.
 **Problem:** every enrollment path rejects a move into a class of a different academic year with "Cross-year promotion is not available until the school defines promotion eligibility and approval rules." Students only see quizzes through their **active enrollment**, so at the start of the next academic year an admin cannot move existing students into the new year's classes. The only workaround is creating new student records. This doesn't affect a single-year pilot, but it blocks the school's second year.
@@ -707,6 +767,8 @@ and same-year targets rejected; capacity overflow reported.
 
 ## Rank 30 · P1-16 — Export lacks per-section columns [Confirmed]
 
+**Implementation status: Not implemented.** Exports include total score/marks but no per-section score columns.
+
 **Where:** `quiz_app/results_export_api.py`. The plan called for per-section scores; the export has only the total. It also takes `total_marks` from the live quiz (see P1-8) and decides "pending" only for `question_type == "essay"` rather than via `get_manual_grading_responses`.
 
 **Prompt:**
@@ -724,6 +786,8 @@ columns and correct values; a pending short-answer-without-key shows "Pending gr
 # Band 4 — Low: cleanups and polish
 
 ## Rank 31 · P2-1 — Admin setup checklist (onboarding order) [Verify]
+
+**Implementation status: Not implemented.** No admin onboarding checklist or setup-readiness view was found.
 **Problem:** a school needs academic year, terms, current period, structure, classes, subjects, allocations, teacher assignments, students and enrollments before a teacher can publish a quiz. Nothing tells the admin what is missing.
 
 **Prompt:**
@@ -741,6 +805,8 @@ Tests: a new school returns all steps not done in the right order; counts are sc
 ```
 
 ## Rank 32 · P2-2 — Student UX bundle (S-2 to S-6 leftovers) [Mixed]
+
+**Implementation status: Partially implemented.** Several student usability/accessibility improvements exist, but the full S-2 to S-6 bundle has not been completed.
 - Flag for review and a review summary before submit; Submit in the header; six crowded mobile tabs and duplicate icons; "available" count includes quizzes with no attempts left; dashboard in-progress time uses the live limit, not the snapshot; unchanged ordering list counts as unanswered; student list runs about 6 queries per quiz.
 
 **Prompt:**
@@ -757,6 +823,8 @@ Keep existing tests green and add tests for the new behaviour.
 ```
 
 ## Rank 33 · P2-3 — Teacher assignments: silent reassignment and cross-school checks [Confirmed]
+
+**Implementation status: Partially implemented.** Assignment endpoints include school scoping and integrity handling, but silent reassignment behavior still needs explicit review and verification.
 Assigning a different teacher to an existing subject/class/year silently reassigns it, and the message doesn't say so. Superadmin calls with no school filter don't verify that teacher, subject and year belong to the same school as the class.
 
 **Prompt:**
@@ -774,6 +842,8 @@ combinations are rejected.
 ```
 
 ## Rank 34 · P2-4 — Superadmin admin/school updates: absent keys and cascades [Verify]
+
+**Implementation status: Partially implemented.** Superadmin update paths exist, but absent-key update semantics and related cascades are not fully addressed.
 `superadmin_admin_detail_api_view` sets `is_active` to False when the key is absent and uses `set_password` without validators. Hard-deleting an admin or school may cascade; verify `created_by` / `assigned_by` foreign keys are `SET_NULL`.
 
 **Prompt:**
@@ -791,6 +861,8 @@ the records it created; school with a quiz cannot be deleted.
 ```
 
 ## Rank 35 · P2-5 — Pagination for enrollments and assignments; student-list cleanup [Confirmed]
+
+**Implementation status: Partially implemented.** Admin tables paginate locally and student/teacher directories paginate on the API; enrollment/assignment APIs and student-list cleanup remain.
 Enrollments and teacher assignments return everything with `count=len(data)`. `students_api_view` repeats the `status` filter block.
 
 **Prompt:**
@@ -805,6 +877,8 @@ Tests: 120 rows paginate correctly; filters combine with pagination; existing fi
 ```
 
 ## Rank 36 · P2-6 — Regression test pack for every confirmed bug [Mixed]
+
+**Implementation status: Partially implemented.** Regression tests exist for several reported issues, including finalisation, ID collisions, and snapshot exports; there is not a regression test for every confirmed item.
 The 17 existing backend test modules don't cover most of the bugs in this plan.
 
 **Prompt:**
@@ -819,6 +893,8 @@ Do not modify application code in this task.
 ```
 
 ## Rank 37 · P2-7 — Repository hygiene [Confirmed]
+
+**Implementation status: Not implemented.** Tracked compiled React assets and stale deployment configuration remain in the repository.
 Add a root `README.md`; refresh or delete the stale plan `.md` in the repo root; remove `.vite` and `.vscode` folders if committed; delete dead legacy code after the 410s land; remove the committed compiled bundle (see P0-7).
 
 **Prompt:**

@@ -4,6 +4,7 @@ import type {
   StudentEnrollmentInput,
   BulkEnrollmentInput,
   EnrollmentLookups,
+  PromotionResult,
   TeacherAssignment,
   TeacherAssignmentInput,
   BulkTeacherAssignmentInput,
@@ -62,6 +63,18 @@ export const allocationsApi = {
     message: string;
   }> => {
     return apiClient('/api/v1/enrollments/bulk/', {
+      method: 'POST',
+      body: data,
+    });
+  },
+
+  promoteClass: async (data: {
+    source_class_id: number;
+    target_class_id: number;
+    exclude_student_ids: number[];
+    dry_run: boolean;
+  }): Promise<PromotionResult> => {
+    return apiClient('/api/v1/admin/enrollments/promote/', {
       method: 'POST',
       body: data,
     });

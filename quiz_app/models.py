@@ -2507,9 +2507,62 @@ class Question(models.Model):
                 self.answer_choices.count() >= 2
                 and self.answer_choices.filter(is_correct=True).exists()
             )
-        elif self.question_type in ["short_answer", "fill_blank"]:
-            return bool(self.correct_answer_text and self.correct_answer_text.strip())
-        return True  # Essay questions don't need validation
+        if self.question_type == "essay":
+            return True
+
+        config = self.config if isinstance(self.config, dict) else {}
+        legacy_answer = self.correct_answer_text or ""
+        try:
+            from .question_types import get_question_type
+
+            question_type = get_question_type(self.question_type)
+            if self.question_type in {"short_answer", "fill_blank"}:
+                config = question_type.validate_config(config)
+                if self.question_type == "fill_blank" and config.get("blanks"):
+                    return True
+                answers = config.get("accepted_answers", [])
+                if any(answer.strip() for answer in answers):
+                    return True
+                return any(answer.strip() for answer in legacy_answer.split(";"))
+
+            if self.question_type == "matching":
+                pairs = config.get("pairs")
+                if pairs:
+                    return len(question_type.validate_config(config)["pairs"]) >= 2
+                legacy_pairs = [
+                    {
+                        "id": f"legacy-{index}",
+                        "left": left.strip(),
+                        "right": right.strip(),
+                    }
+                    for index, pair in enumerate(legacy_answer.split(";"))
+                    if "=" in pair
+                    for left, right in [pair.split("=", 1)]
+                ]
+                if not legacy_pairs:
+                    return False
+                normalized_pairs = question_type.validate_config(
+                    {"pairs": legacy_pairs}
+                )["pairs"]
+                return len(normalized_pairs) >= 2
+
+            if self.question_type == "ordering":
+                items = config.get("items")
+                if items:
+                    items = question_type.validate_config(config)["items"]
+                else:
+                    items = [
+                        item.strip()
+                        for item in legacy_answer.split(";")
+                        if item.strip()
+                    ]
+                if not items:
+                    return False
+                normalized = question_type.validate_config({"items": items})["items"]
+                return len(normalized) >= 2
+        except (TypeError, ValueError):
+            return False
+        return False
 
 
 class AnswerChoice(models.Model):
@@ -3067,7 +3120,7 @@ class QuizAttempt(models.Model):
             or response._selected_choice_ids_for_score
         }
         self.unanswered = max(0, self.total_questions - len(answered_question_ids))
-        snapshot_total_marks = quiz_snapshot.get("total_marks", self.quiz.total_marks)
+        snapshot_total_marks = self.snapshot_total_marks
         self.percentage = (
             float(
                 (rounded_score / Decimal(str(snapshot_total_marks)) * 100).quantize(
@@ -3110,12 +3163,45 @@ class QuizAttempt(models.Model):
         else:
             return "F"
 
+    @property
+    def snapshot_total_marks(self):
+        """Total marks from configuration snapshot with fallback to live quiz."""
+        snapshot = (
+            self.configuration_snapshot
+            if isinstance(self.configuration_snapshot, dict)
+            else {}
+        )
+        quiz_data = (
+            snapshot.get("quiz")
+            if isinstance(snapshot.get("quiz"), dict)
+            else {}
+        )
+        val = quiz_data.get("total_marks")
+        if val is not None:
+            return val
+        return self.quiz.total_marks if self.quiz else 0
+
+    @property
+    def snapshot_passing_marks(self):
+        """Passing marks from configuration snapshot with fallback to live quiz."""
+        snapshot = (
+            self.configuration_snapshot
+            if isinstance(self.configuration_snapshot, dict)
+            else {}
+        )
+        quiz_data = (
+            snapshot.get("quiz")
+            if isinstance(snapshot.get("quiz"), dict)
+            else {}
+        )
+        val = quiz_data.get("passing_marks")
+        if val is not None:
+            return val
+        return self.quiz.passing_marks if self.quiz else 0
+
     def is_passed(self):
         """Check if student passed the quiz"""
-        passing_marks = self.configuration_snapshot.get("quiz", {}).get(
-            "passing_marks", self.quiz.passing_marks
-        )
-        return self.score >= passing_marks
+        return self.score >= self.snapshot_passing_marks
 
     def get_time_remaining(self):
         """Get remaining time for the quiz"""

@@ -631,12 +631,13 @@ Teacher and school-admin quiz, question, assignment, and grading writes use the 
 | Method | URL | Behaviour |
 |---|---|---|
 | `POST` | `/api/v1/teacher/quizzes/` | Create a draft quiz (`title`, `subject`, `teacher` for admins, optional settings); academic year and term default to the school's current values |
-| `PATCH` | `/api/v1/teacher/quizzes/{id}/` | Update quiz metadata and settings; `pass_percentage` is authoritative and `passing_marks` is rounded from the current `total_marks` |
+| `PATCH` | `/api/v1/teacher/quizzes/{id}/` | Update quiz metadata and settings; status changes must use the status endpoint (`status` in this payload is ignored); `pass_percentage` is authoritative and `passing_marks` is rounded from the current `total_marks` |
 | `DELETE` | `/api/v1/teacher/quizzes/{id}/` | Delete a quiz; `409 QUIZ_HAS_ATTEMPTS` when attempts exist |
-| `POST` | `/api/v1/teacher/quizzes/{id}/status/` | Set `draft`, `published`, or `archived`. Publishing requires questions, assigned classes, valid availability dates, and a non-negative time limit; refusals use a specific `409` code and standard `fields` envelope |
+| `POST` | `/api/v1/teacher/quizzes/{id}/status/` | Set `draft`, `published`, or `archived`. Publishing requires questions with valid answer keys, assigned classes, valid availability dates, and a non-negative time limit; invalid questions return `409 QUESTION_INVALID` with question numbers in `fields`; other refusals use a specific `409` code and standard `fields` envelope |
 | `POST` | `/api/v1/teacher/quizzes/{id}/release-results/` | Set `results_released_at` for a published quiz with delayed results |
 | `POST` | `/api/v1/teacher/quizzes/{id}/questions/` | Create a question (`question_text`, `question_type`, optional `choices`/`config`) |
 | `PATCH` | `/api/v1/teacher/quizzes/{id}/questions/{question_id}/` | Update a question; `409 CHOICE_HAS_ATTEMPTS` if a used choice is removed |
+| `POST` | `/api/v1/teacher/quizzes/{id}/questions/{question_id}/regrade/` | Require `{ "confirmed": true, "new_key_payload": { ... } }`; update the live answer key and every attempt snapshot, recalculate automatic responses and scores, preserve manual overrides, and append response grading-history entries |
 | `DELETE` | `/api/v1/teacher/quizzes/{id}/questions/{question_id}/` | Delete a question; `409 QUESTION_HAS_ATTEMPTS` when the quiz has attempts |
 | `POST` | `/api/v1/teacher/quizzes/{id}/questions/{question_id}/duplicate/` | Duplicate a question |
 | `POST` | `/api/v1/teacher/quizzes/{id}/questions/reorder/` | Reorder with `{ "question_ids": [3, 1, 2] }` |
@@ -656,12 +657,13 @@ Teacher and school-admin quiz, question, assignment, and grading writes use the 
 | `POST` | `/api/v1/teacher/responses/{response_id}/grade/` | Grade one response; marks cannot exceed the question's marks |
 | `POST` | `/api/v1/teacher/grading/{attempt_id}/bulk/` | Bulk grade `{ "grades": [{ "response_id", "marks_awarded", "grading_notes" }] }` |
 | `GET` | `/api/v1/teacher/grading/{attempt_id}/` | Read submitted responses requiring manual grading, with question type, attempt-snapshot marks, and the student's answer |
+| `GET` | `/api/v1/teacher/grading/{attempt_id}/?include_auto=1` | Include all responses with `auto_marks_awarded` and an `overridden` flag, allowing teachers to review or override auto-graded answers |
 
 Manual grading includes essays and responses whose attempt snapshot has no usable answer key. Matching, ordering, choice, short-answer, and fill-blank questions with valid keys remain automatically graded and do not enter the queue.
 
 When `show_results_immediately` is false and `results_released_at` is null, results stay hidden until explicitly released, except that an individual attempt becomes visible to its student once all its manual responses have been graded. Pending manual attempts and automatically graded attempts remain hidden until the teacher releases results. Student attempt lists, quiz summaries, submission responses, and progress metrics follow the same per-attempt visibility. Releasing results sets the timestamp once. Changing the immediate-results setting clears that timestamp. `show_correct_answers` and `allow_review` continue to determine which details are available after results are visible. `pass_percentage` remains the write contract; a total-mark recalculation keeps `passing_marks` synchronized.
 
-Quiz `total_marks` is recalculated after question create, update, delete, duplicate, import, and section-rule updates. A Choose-N section requires at least N questions with equal marks and contributes `N × question marks` to the quiz total. Each attempt snapshots section rules, stimulus, question membership, and question configuration; edits do not change existing attempts. Per-section scores are calculated from the attempt's responses and are not stored separately.
+Quiz `total_marks` is recalculated after question create, update, delete, duplicate, import, and section-rule updates. A Choose-N section requires at least N questions with equal marks and contributes `N × question marks` to the quiz total. Each attempt snapshots section rules, stimulus, question membership, and question configuration; ordinary edits do not change existing attempts. The explicitly confirmed question regrade endpoint is the exception: it updates that question's snapshot in every attempt and recalculates attempt scores. Per-section scores are calculated from the attempt's responses and are not stored separately.
 
 #### Question import preview and confirmation
 - `POST /api/v1/teacher/quizzes/{id}/questions/import/` accepts multipart fields `import_file` (CSV or XLSX, maximum 5 MB), optional `dry_run=true`, and optional `skip_invalid=true`. Files are limited to 5,000 data rows and 64 columns.
@@ -1165,15 +1167,19 @@ state.
       ```
   - `POST /api/v1/enrollments/`:
     - Request: `{"student_id": 25, "class_id": 4}`
-    - Logic: Validates active student/class, school ownership, available capacity, and academic-year eligibility. Same-year transfers deactivate the previous row and create a new active `StudentClass`; history is retained. Cross-year promotions are rejected until eligibility rules exist. Repeating the current assignment is idempotent.
+    - Logic: Validates active student/class, school ownership, available capacity, and academic-year eligibility. Same-year transfers deactivate the previous row and create a new active `StudentClass`; history is retained. Cross-year moves are handled only by the explicit promotion endpoint below. Repeating the current assignment is idempotent.
     - Response `201 Created`: `{"success": true, "message": "...", "enrollment": {...}}`
   - `POST /api/v1/enrollments/bulk/`:
     - Request: `{"student_ids": [25, 26, 27], "class_id": 4}`
     - Logic: Processes each student independently, skipping same-class assignments and returning per-student errors for capacity, cross-year, or validation failures. Existing enrollment history is retained.
     - Response `200 OK`: includes `created`/`enrolled_count`, `skipped`/`skipped_count`, `errors`, and `error_count`.
+  - `POST /api/v1/admin/enrollments/promote/`:
+    - Request: `{"source_class_id": 4, "target_class_id": 8, "exclude_student_ids": [25], "dry_run": true}`. `exclude_student_ids` can be empty.
+    - Logic: Admin/superadmin only. Source and target must be active classes in the same school, and the target academic year must start later. Only active students with active source-class enrollments are eligible; excluded repeaters are skipped. The target's remaining capacity determines which students move, with additional eligible students reported as overflow. Preview is write-free; confirmation atomically deactivates the old enrollments and creates new ones while retaining history.
+    - Response `200 OK`: `{"success": true, "dry_run": true, "will_move": [{"id": 25, "full_name": "Harry Potter", "admission_number": "STD-007"}], "skipped": [{"student": {"id": 26, "full_name": "Hermione Granger", "admission_number": "STD-008"}, "reason": "Excluded as a repeater."}], "capacity_overflow": []}`. Confirm with the same request and `dry_run: false`; the response reports the students actually moved and any overflow.
   - `PUT /api/v1/enrollments/<int:enrollment_id>/`:
     - Request: `{"class_id": 5, "is_active": true}`
-    - Logic: Deactivation soft-archives the row. A transfer creates a new enrollment row rather than mutating the old class assignment; cross-year promotions are rejected.
+    - Logic: Deactivation soft-archives the row. A transfer creates a new enrollment row rather than mutating the old class assignment; cross-year promotions must use the explicit promotion endpoint.
     - Response `200 OK`: `{"success": true, "message": "...", "enrollment": {...}}`
   - `DELETE /api/v1/enrollments/<int:enrollment_id>/`:
     - Logic: Soft-deactivates the enrollment; the row remains as history.
@@ -1251,6 +1257,6 @@ The React screen is `/app/admin/enrollments`. Legacy `/enrollments/`, `/enrollme
 
 ### 7.3 Allocation Lookups
 - `GET /api/v1/enrollments/lookups/`:
-  - Returns `{ "classes": [...], "students": [...] }` with capacity and current enrollment statuses; superadmins may filter by `school_id` and receive active school choices.
+  - Returns `{ "classes": [...], "students": [...] }` with capacity and current enrollment statuses. Each class includes `academic_year_id` and `academic_year_start_date` to identify later-year targets; superadmins may filter by `school_id` and receive active school choices.
 - `GET /api/v1/teacher-assignments/lookups/`:
   - Returns `{ "teachers": [...], "classes": [...], "academic_years": [...] }`.

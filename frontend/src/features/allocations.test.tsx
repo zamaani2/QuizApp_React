@@ -186,6 +186,108 @@ describe('Academic Allocations Feature Components', () => {
       expect(within(drawer).getByText(/Select Students/i)).toBeInTheDocument();
     });
 
+    it('previews a class promotion before confirming it', async () => {
+      const sourceClass = {
+        ...mockLookups.classes[0],
+        school_id: 1,
+        academic_year_id: 1,
+        academic_year_start_date: '2026-01-10',
+      };
+      const targetClass = {
+        ...mockLookups.classes[0],
+        id: 103,
+        class_id: 'CLS-11A',
+        name: 'Grade 11-A',
+        academic_year_name: '2027/2028',
+        academic_year_id: 2,
+        academic_year_start_date: '2027-01-10',
+        school_id: 1,
+      };
+      const promotionStudent = {
+        id: 201,
+        full_name: 'Alice Johnson',
+        admission_number: 'ADM-001',
+      };
+      global.fetch = vi.fn().mockImplementation((url: string, options?: RequestInit) => {
+        if (url.includes('/api/v1/enrollments/lookups/')) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              ...mockLookups,
+              classes: [sourceClass, targetClass],
+            }),
+          });
+        }
+        if (url === '/api/v1/admin/enrollments/promote/') {
+          const requestBody = JSON.parse(String(options?.body));
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              success: true,
+              dry_run: requestBody.dry_run,
+              will_move: [promotionStudent],
+              skipped: [],
+              capacity_overflow: [],
+            }),
+          });
+        }
+        if (url.includes('/api/v1/enrollments/')) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => mockEnrollments,
+          });
+        }
+        return Promise.reject(new Error(`Unhandled URL: ${url}`));
+      });
+
+      render(
+        <BrowserRouter>
+          <StudentEnrollmentsManager />
+        </BrowserRouter>
+      );
+
+      fireEvent.click(await screen.findByRole('button', { name: /Promote class/i }));
+      const drawer = await screen.findByRole('dialog', {
+        name: 'Promote class to a new academic year',
+      });
+      fireEvent.change(within(drawer).getByLabelText('Source class'), {
+        target: { value: '101' },
+      });
+      fireEvent.change(within(drawer).getByLabelText('Target class in a later year'), {
+        target: { value: '103' },
+      });
+      fireEvent.click(within(drawer).getByRole('button', { name: 'Preview promotion' }));
+
+      expect(await within(drawer).findByText(/1 student\(s\) can be promoted/)).toBeInTheDocument();
+      expect(within(drawer).getByText('Alice Johnson (ADM-001)')).toBeInTheDocument();
+      const previewCall = vi.mocked(global.fetch).mock.calls.find(
+        ([url, options]) =>
+          url === '/api/v1/admin/enrollments/promote/'
+          && JSON.parse(String(options?.body)).dry_run === true,
+      );
+      expect(previewCall).toBeDefined();
+
+      fireEvent.click(within(drawer).getByRole('button', { name: 'Confirm promotion' }));
+      const confirmation = await screen.findByRole('dialog', {
+        name: 'Confirm class promotion',
+      });
+      fireEvent.click(within(confirmation).getByRole('button', { name: 'Promote students' }));
+
+      await waitFor(() => {
+        expect(
+          vi.mocked(global.fetch).mock.calls.some(
+            ([url, options]) =>
+              url === '/api/v1/admin/enrollments/promote/'
+              && JSON.parse(String(options?.body)).dry_run === false,
+          ),
+        ).toBe(true);
+      });
+      expect(await screen.findByText('Promoted 1 student(s).')).toBeInTheDocument();
+    });
+
     it('shows individual failures when a bulk enrollment has partial results', async () => {
       global.fetch = vi.fn().mockImplementation((url: string) => {
         if (url === '/api/v1/enrollments/bulk/') {

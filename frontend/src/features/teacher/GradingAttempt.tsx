@@ -55,6 +55,7 @@ export const GradingAttempt: React.FC = () => {
   const [savingId, setSavingId] = useState<number | null>(null);
   const [bulkSaving, setBulkSaving] = useState(false);
   const [savingNext, setSavingNext] = useState(false);
+  const [includeAutoResponses, setIncludeAutoResponses] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
   const [message, setMessage] = useState<string | null>(null);
@@ -71,7 +72,7 @@ export const GradingAttempt: React.FC = () => {
     setError(null);
     setRowErrors({});
     try {
-      const data = await fetchGradingAttempt(id);
+      const data = await fetchGradingAttempt(id, includeAutoResponses);
       setAttempt(data);
       setScores(Object.fromEntries(data.responses.map((response) => [response.id, String(response.marks_awarded)])));
       setNotes(Object.fromEntries(data.responses.map((response) => [response.id, response.grading_notes || ''])));
@@ -80,7 +81,7 @@ export const GradingAttempt: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, includeAutoResponses]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -154,6 +155,8 @@ export const GradingAttempt: React.FC = () => {
               marks_awarded: savedMarks,
               grading_notes: currentNotes,
               is_graded: true,
+              overridden: resp.auto_marks_awarded !== undefined
+                && resp.auto_marks_awarded !== null,
             };
           }
           return resp;
@@ -231,6 +234,8 @@ export const GradingAttempt: React.FC = () => {
                 marks_awarded: Number(scores[resp.id]),
                 grading_notes: notes[resp.id] ?? '',
                 is_graded: true,
+                overridden: resp.auto_marks_awarded !== undefined
+                  && resp.auto_marks_awarded !== null,
               };
             }
             return resp;
@@ -339,14 +344,39 @@ export const GradingAttempt: React.FC = () => {
       {error && <Alert variant="danger" dismissible onDismiss={() => setError(null)}>{error}</Alert>}
       {message && <Alert variant="success" dismissible onDismiss={() => setMessage(null)}>{message}</Alert>}
 
+      {attempt && (
+        <label className="core-field__check core-space--margin-bottom-3">
+          <input
+            className="core-field__check-input"
+            type="checkbox"
+            checked={includeAutoResponses}
+            onChange={(event) => setIncludeAutoResponses(event.target.checked)}
+          />
+          <span className="core-field__check-label">Show auto-graded answers</span>
+        </label>
+      )}
+
       {attempt && (attempt.responses.length ? attempt.responses.map((response, index) => (
         <section className="core-card core-shadow--sm core-border--none core-space--margin-bottom-3" key={response.id}>
           <div className="core-card__header core-surface--white core-display-flex core-layout--justify-between">
             <strong>{formatQuestionType(response.question_type)} response {index + 1}</strong>
-            <span className="core-badge core-surface--secondary">{response.is_graded ? 'Graded' : 'Needs grading'}</span>
+            <span className="core-badge core-surface--secondary">
+              {response.overridden
+                ? 'Overridden'
+                : response.is_graded
+                  ? 'Graded'
+                  : response.auto_marks_awarded !== undefined && response.auto_marks_awarded !== null
+                    ? 'Auto-graded'
+                    : 'Needs grading'}
+            </span>
           </div>
           <div className="core-card__body">
             <p className="core-type--weight-semibold">{response.question_text}</p>
+            {response.auto_marks_awarded !== undefined && response.auto_marks_awarded !== null && (
+              <p className="core-text--muted">
+                Auto score: {response.auto_marks_awarded}/{response.question_marks}
+              </p>
+            )}
             <pre className="core-surface--light core-radius core-space--padding-3 core-space--margin-bottom-3" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontFamily: 'inherit' }}>
               {formatStudentAnswer(response.student_answer, response.text_answer)}
             </pre>
@@ -401,7 +431,11 @@ export const GradingAttempt: React.FC = () => {
             </Button>
           </div>
         </section>
-      )) : <Alert variant="info">There are no responses requiring manual grading in this submission.</Alert>)}
+      )) : <Alert variant="info">
+        {includeAutoResponses
+          ? 'There are no responses in this submission.'
+          : 'There are no responses requiring manual grading in this submission.'}
+      </Alert>)}
 
       {attempt && attempt.responses.length > 1 && (
         <div className="core-display-flex core-layout--justify-end core-layout--gap-2 core-space--margin-top-3">
