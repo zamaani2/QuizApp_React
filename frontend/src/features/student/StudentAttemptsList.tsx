@@ -4,7 +4,8 @@ import { Link } from 'react-router-dom';
 import { studentApi } from '../../api/student';
 import type { StudentAttemptsData } from '../../types/student';
 import { Alert } from '../../components/common/Alert';
-import { LoadingSpinner } from '../../components/common/LoadingSpinner';
+import { ResultsPanelSkeleton } from '../../components/common/Skeleton';
+import { EmptyState } from '../../components/common/EmptyState';
 import { formatStudentDate } from '../../utils/studentDate';
 import './student.css';
 
@@ -43,8 +44,8 @@ export const StudentAttemptsList: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="core-display-flex core-layout--justify-center core-space--padding-y-5" data-testid="student-attempts-loading">
-        <LoadingSpinner size="lg" message="Loading your results..." />
+      <div className="stu-card-list" data-testid="student-attempts-loading" aria-busy="true">
+        <ResultsPanelSkeleton />
       </div>
     );
   }
@@ -169,20 +170,21 @@ export const StudentAttemptsList: React.FC = () => {
 
       {/* 4. Results List */}
       {filteredAttempts.length === 0 ? (
-        <div className="stu-card core-text--center core-space--padding-y-5" data-testid="results-empty">
-          <AppIcon name="award" className="core-text--muted stu-card__icon-lg" aria-hidden="true" />
-          <h2 className="stu-card__title core-space--margin-top-3 core-space--margin-bottom-1 stu-card__title--md">
-            No results found
-          </h2>
-          <p className="core-text--muted core-space--margin-bottom-3 stu-text-secondary">
-            {statusFilter === 'all'
+        <EmptyState
+          title="No results found"
+          description={
+            statusFilter === 'all'
               ? 'You have not attempted any assessments yet.'
-              : `No assessments found matching the "${FILTER_TABS.find((t) => t.value === statusFilter)?.label}" filter.`}
-          </p>
-          <Link to="/student/quizzes" className="stu-btn-primary">
-            Explore Quizzes →
-          </Link>
-        </div>
+              : `No assessments found matching the "${FILTER_TABS.find((t) => t.value === statusFilter)?.label}" filter.`
+          }
+          icon={<AppIcon name="award" aria-hidden="true" />}
+          action={
+            <Link to="/student/quizzes" className="stu-btn-primary">
+              Explore Quizzes
+            </Link>
+          }
+          className="stu-card"
+        />
       ) : (
         <div className="stu-card-list" data-testid="results-cards-list">
           {filteredAttempts.map((att) => (

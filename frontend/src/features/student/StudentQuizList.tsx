@@ -4,7 +4,9 @@ import { Link } from 'react-router-dom';
 import { studentApi } from '../../api/student';
 import type { StudentQuiz } from '../../types/student';
 import { Alert } from '../../components/common/Alert';
-import { LoadingSpinner } from '../../components/common/LoadingSpinner';
+import { AssessmentCardSkeleton } from '../../components/common/Skeleton';
+import { EmptyState } from '../../components/common/EmptyState';
+import { Badge } from '../../components/common/Badge';
 import { formatClosingInfo, formatStudentDate, getOpeningRelativeHint } from '../../utils/studentDate';
 import './student.css';
 
@@ -193,25 +195,26 @@ export const StudentQuizList: React.FC = () => {
       )}
 
       {loading ? (
-        <div className="core-display-flex core-layout--justify-center core-space--padding-y-5">
-          <LoadingSpinner size="lg" message="Loading quizzes..." />
+        <div className="stu-card-list" aria-busy="true" data-testid="quiz-list-loading">
+          <AssessmentCardSkeleton />
+          <AssessmentCardSkeleton />
+          <AssessmentCardSkeleton />
         </div>
       ) : filteredQuizzes.length === 0 ? (
-        <div className="stu-card core-text--center core-space--padding-y-5" data-testid="quiz-list-empty">
-          <AppIcon name="clipboardCheck" className="core-text--muted stu-card__icon-lg" aria-hidden="true" />
-          <h2 className="stu-card__title core-space--margin-top-3 core-space--margin-bottom-1 stu-card__title--md">
-            No quizzes found
-          </h2>
-          <p className="core-text--muted core-space--margin-bottom-0 stu-text-secondary">
-            {searchTerm
+        <EmptyState
+          title="No quizzes found"
+          description={
+            searchTerm
               ? 'No quizzes match your search filter.'
               : activeTab === 'todo'
               ? 'You have no quizzes to do right now.'
               : activeTab === 'done'
               ? 'You have not completed any quizzes yet.'
-              : 'No expired quizzes found.'}
-          </p>
-        </div>
+              : 'No expired quizzes found.'
+          }
+          icon={<AppIcon name="clipboardCheck" aria-hidden="true" />}
+          className="stu-card"
+        />
       ) : (
         /* Mobile-First Card List */
         <div className="stu-card-list" data-testid="quiz-cards-list">
@@ -236,6 +239,19 @@ export const StudentQuizList: React.FC = () => {
                         By {quiz.teacher_name}
                       </span>
                     </div>
+                  </div>
+                  <div className="stu-quiz-card__status-wrap">
+                    {quiz.status === 'in_progress' ? (
+                      <Badge variant="warning" className="stu-badge" data-testid={`quiz-status-${quiz.id}`}>In progress</Badge>
+                    ) : quiz.status === 'upcoming' ? (
+                      <Badge variant="default" className="stu-badge" data-testid={`quiz-status-${quiz.id}`}>Upcoming</Badge>
+                    ) : quiz.status === 'completed' ? (
+                      <Badge variant="success" className="stu-badge" data-testid={`quiz-status-${quiz.id}`}>Completed</Badge>
+                    ) : quiz.status === 'expired' ? (
+                      <Badge variant="danger" className="stu-badge" data-testid={`quiz-status-${quiz.id}`}>Expired</Badge>
+                    ) : (
+                      <Badge variant="success" className="stu-badge" data-testid={`quiz-status-${quiz.id}`}>Available</Badge>
+                    )}
                   </div>
                 </div>
 

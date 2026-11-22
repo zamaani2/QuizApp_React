@@ -14,9 +14,11 @@ import type { TeacherImportResult } from '../../api/admin';
 import { academicApi } from '../../api/academic';
 import { DataTable, type Column } from '../../components/table/DataTable';
 import { Alert } from '../../components/common/Alert';
+import { Badge } from '../../components/common/Badge';
 import { Button } from '../../components/common/Button';
 import { Modal } from '../../components/common/Modal';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
+import { Input, SelectInput } from '../../components/form/FormField';
 import { TeacherImportDialog } from './TeacherImportDialog';
 import { useAuth } from '../../auth/AuthContext';
 import { downloadAuthenticatedFile, saveDownloadedFile, EXPORT_TIMEOUT_MS } from '../../api/client';
@@ -289,9 +291,9 @@ export const TeacherList: React.FC = () => {
       sortable: true,
       align: 'center',
       accessor: (row) => (
-        <span className="directory-tag directory-tag--neutral">
+        <Badge variant="outline" className="directory-tag directory-tag--neutral">
           {row.gender === 'M' ? 'Male' : row.gender === 'F' ? 'Female' : row.gender || '—'}
-        </span>
+        </Badge>
       ),
     },
     {
@@ -299,9 +301,9 @@ export const TeacherList: React.FC = () => {
       header: 'Department',
       sortable: true,
       accessor: (row) => (
-        <span className="directory-tag directory-tag--department">
+        <Badge variant="info" className="directory-tag">
           {row.department_name || 'Unassigned'}
-        </span>
+        </Badge>
       ),
     },
     {
@@ -310,9 +312,9 @@ export const TeacherList: React.FC = () => {
       sortable: true,
       align: 'center',
       accessor: (row) => (
-        <span className="directory-tag directory-tag--classes">
+        <Badge variant="primary" className="directory-tag">
           {row.assigned_classes_count} classes
-        </span>
+        </Badge>
       ),
     },
     {
@@ -331,9 +333,9 @@ export const TeacherList: React.FC = () => {
       sortable: true,
       align: 'center',
       accessor: (row) => (
-        <span className={`directory-tag ${row.is_active ? 'directory-tag--active' : 'directory-tag--inactive'}`}>
+        <Badge variant={row.is_active ? 'success' : 'danger'} className="directory-tag">
           {row.is_active ? 'Active' : 'Inactive'}
-        </span>
+        </Badge>
       ),
     },
     {
@@ -382,10 +384,10 @@ export const TeacherList: React.FC = () => {
           {isSuperadmin && (
             <label className="core-field">
               <span className="core-field__label">School</span>
-              <select className="core-select" value={selectedSchoolId} onChange={(event) => setSelectedSchoolId(event.target.value ? Number(event.target.value) : 'all')}>
+              <SelectInput value={selectedSchoolId} onChange={(event) => setSelectedSchoolId(event.target.value ? Number(event.target.value) : 'all')}>
                 <option value="all">All schools</option>
                 {schools.map((school) => <option key={school.id} value={school.id}>{school.name}</option>)}
-              </select>
+              </SelectInput>
             </label>
           )}
           <Button
@@ -416,8 +418,7 @@ export const TeacherList: React.FC = () => {
         </div>
         <label className="core-field">
           <span className="core-field__label">Department</span>
-          <select
-            className="core-select"
+          <SelectInput
             value={departmentFilter}
             onChange={(event) => setDepartmentFilter(event.target.value ? Number(event.target.value) : 'all')}
           >
@@ -425,7 +426,7 @@ export const TeacherList: React.FC = () => {
             {(lookups?.departments || []).map((department) => (
               <option key={department.id} value={department.id}>{department.name}</option>
             ))}
-          </select>
+          </SelectInput>
         </label>
         <span className="directory-record-count">{totalCount} {statusFilter} records</span>
         <Button
@@ -467,12 +468,12 @@ export const TeacherList: React.FC = () => {
       >
         <form id="teacher-admin-form" className="directory-form" onSubmit={handleFormSubmit}>
           {formError && <Alert variant="danger" className="directory-form__error">{formError}</Alert>}
-          <label className="core-field"><span className="core-field__label">Full name *</span><input className="core-input" required value={formData.full_name} onChange={(event) => setFormData({ ...formData, full_name: event.target.value })} /></label>
+          <label className="core-field"><span className="core-field__label">Full name *</span><Input required value={formData.full_name} onChange={(event) => setFormData({ ...formData, full_name: event.target.value })} /></label>
           <div className="directory-form__grid">
-            <label className="core-field"><span className="core-field__label">Gender</span><select className="core-select" value={formData.gender} onChange={(event) => setFormData({ ...formData, gender: event.target.value })}><option value="">Not specified</option><option value="F">Female</option><option value="M">Male</option></select></label>
-            <label className="core-field"><span className="core-field__label">Contact number *</span><input className="core-input" required value={formData.contact_number} onChange={(event) => setFormData({ ...formData, contact_number: event.target.value })} /></label>
-            <label className="core-field"><span className="core-field__label">Email</span><input className="core-input" type="email" value={formData.email} onChange={(event) => setFormData({ ...formData, email: event.target.value })} /></label>
-            <label className="core-field"><span className="core-field__label">Department</span><select className="core-select" value={formData.department} onChange={(event) => setFormData({ ...formData, department: event.target.value ? Number(event.target.value) : '' })}><option value="">No department</option>{(lookups?.departments || []).map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}</select></label>
+            <label className="core-field"><span className="core-field__label">Gender</span><SelectInput value={formData.gender} onChange={(event) => setFormData({ ...formData, gender: event.target.value })}><option value="">Not specified</option><option value="F">Female</option><option value="M">Male</option></SelectInput></label>
+            <label className="core-field"><span className="core-field__label">Contact number *</span><Input required value={formData.contact_number} onChange={(event) => setFormData({ ...formData, contact_number: event.target.value })} /></label>
+            <label className="core-field"><span className="core-field__label">Email</span><Input type="email" value={formData.email} onChange={(event) => setFormData({ ...formData, email: event.target.value })} /></label>
+            <label className="core-field"><span className="core-field__label">Department</span><SelectInput value={formData.department} onChange={(event) => setFormData({ ...formData, department: event.target.value ? Number(event.target.value) : '' })}><option value="">No department</option>{(lookups?.departments || []).map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}</SelectInput></label>
           </div>
         </form>
       </Modal>

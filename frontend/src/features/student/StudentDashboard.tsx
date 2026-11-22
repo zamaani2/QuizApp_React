@@ -3,8 +3,10 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { studentApi } from '../../api/student';
 import type { StudentDashboardData } from '../../types/student';
-import { LoadingSpinner } from '../../components/common/LoadingSpinner';
+import { Badge } from '../../components/common/Badge';
+import { StatCard } from '../../components/common/StatCard';
 import { Alert } from '../../components/common/Alert';
+import { MetricCardSkeleton, AssessmentCardSkeleton, DashboardPanelSkeleton } from '../../components/common/Skeleton';
 import { formatClosingInfo, formatStudentDate, getOpeningRelativeHint } from '../../utils/studentDate';
 import './student.css';
 
@@ -48,8 +50,16 @@ export const StudentDashboard: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="core-display-flex core-layout--justify-center core-space--padding-y-5" data-testid="student-dashboard-loading">
-        <LoadingSpinner size="lg" message="Loading your dashboard..." />
+      <div className="stu-dashboard" data-testid="student-dashboard-loading" aria-busy="true">
+        <div className="stu-stats-grid core-space--margin-bottom-5">
+          <MetricCardSkeleton />
+          <MetricCardSkeleton />
+          <MetricCardSkeleton />
+        </div>
+        <div className="stu-dashboard__panels-grid">
+          <AssessmentCardSkeleton />
+          <DashboardPanelSkeleton rows={3} />
+        </div>
       </div>
     );
   }
@@ -252,6 +262,26 @@ export const StudentDashboard: React.FC = () => {
         </p>
       </div>
 
+      {/* 1.5 Academic Statistics */}
+      <div className="stu-stats-grid stu-stats-grid--4 core-space--margin-bottom-4" data-testid="dashboard-stats-grid">
+        <div data-testid="stat-available">
+          <StatCard label="Available" value={data.total_available ?? 0} className="h-full p-3 text-center" />
+        </div>
+        <div data-testid="stat-in-progress">
+          <StatCard label="In Progress" value={data.total_in_progress ?? 0} className="h-full p-3 text-center" />
+        </div>
+        <div data-testid="stat-completed">
+          <StatCard label="Completed" value={data.total_completed ?? 0} className="h-full p-3 text-center" />
+        </div>
+        <div data-testid="stat-avg-score">
+          <StatCard
+            label="Avg. Score"
+            value={data.avg_score != null ? `${Math.round(data.avg_score)}%` : '—'}
+            className="h-full p-3 text-center"
+          />
+        </div>
+      </div>
+
       {/* 2. ONE 'Up next' Card */}
       <div className="stu-section-head core-space--margin-bottom-2">
         <div className="stu-section-head__title-group">
@@ -267,13 +297,13 @@ export const StudentDashboard: React.FC = () => {
               {upNext.subjectName}
             </span>
             {upNext.type === 'in_progress' ? (
-              <span className="stu-badge stu-badge--warning">
+              <Badge variant="warning" className="stu-badge">
                 In progress{upNext.timeLeftSeconds != null ? ` • ${formatSecondsLeft(upNext.timeLeftSeconds)}` : ''}
-              </span>
+              </Badge>
             ) : upNext.type === 'upcoming' ? (
-              <span className="stu-badge stu-badge--neutral">Upcoming</span>
+              <Badge variant="default" className="stu-badge">Upcoming</Badge>
             ) : (
-              <span className="stu-badge stu-badge--success">Available</span>
+              <Badge variant="success" className="stu-badge">Available</Badge>
             )}
           </div>
 
@@ -351,11 +381,11 @@ export const StudentDashboard: React.FC = () => {
                   <span className="stu-badge stu-badge--sky">{item.subjectName}</span>
                 </div>
                 {item.status === 'in_progress' ? (
-                  <span className="stu-badge stu-badge--warning" data-testid={`status-chip-${idx}`}>In progress</span>
+                  <Badge variant="warning" className="stu-badge" data-testid={`status-chip-${idx}`}>In progress</Badge>
                 ) : item.status === 'upcoming' ? (
-                  <span className="stu-badge stu-badge--neutral" data-testid={`status-chip-${idx}`}>Upcoming</span>
+                  <Badge variant="default" className="stu-badge" data-testid={`status-chip-${idx}`}>Upcoming</Badge>
                 ) : (
-                  <span className="stu-badge stu-badge--success" data-testid={`status-chip-${idx}`}>Available</span>
+                  <Badge variant="success" className="stu-badge" data-testid={`status-chip-${idx}`}>Available</Badge>
                 )}
               </div>
 

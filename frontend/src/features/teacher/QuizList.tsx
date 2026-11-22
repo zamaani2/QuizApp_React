@@ -4,7 +4,8 @@ import { fetchTeacherQuizzes, updateQuizStatus, deleteQuiz } from '../../api/tea
 import type { QuizListItem } from '../../types';
 import { Alert } from '../../components/common/Alert';
 import { Button } from '../../components/common/Button';
-import { LoadingSpinner } from '../../components/common/LoadingSpinner';
+import { AssessmentCardSkeleton } from '../../components/common/Skeleton';
+import { EmptyState } from '../../components/common/EmptyState';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import '../../components/table/DataTable.css';
 
@@ -171,23 +172,25 @@ export const QuizList: React.FC = () => {
       </div>
 
       {loading && quizzes.length === 0 ? (
-        <div className="core-display-flex core-layout--justify-center core-space--padding-y-5">
-          <LoadingSpinner size="lg" message="Loading quizzes..." />
+        <div className="core-display-grid core-layout--gap-3" aria-busy="true" data-testid="quiz-list-loading">
+          <AssessmentCardSkeleton />
+          <AssessmentCardSkeleton />
+          <AssessmentCardSkeleton />
         </div>
       ) : filteredQuizzes.length === 0 ? (
-        <div className="core-card core-shadow--sm core-border--none core-surface--white core-space--padding-5 core-text--center">
-          <div className="core-type--heading-5 core-type--weight-bold core-text--dark core-space--margin-bottom-2">
-            No Quizzes Found
-          </div>
-          <p className="core-text--muted core-space--margin-bottom-3">
-            {searchQuery
+        <EmptyState
+          title="No Quizzes Found"
+          description={
+            searchQuery
               ? `No quizzes matched "${searchQuery}".`
-              : `There are no ${statusFilter !== 'all' ? statusFilter : ''} quizzes yet.`}
-          </p>
-          <Link to="/teacher/quizzes/new" className="core-button core-button--primary core-button--sm">
-            Create a New Quiz
-          </Link>
-        </div>
+              : `There are no ${statusFilter !== 'all' ? statusFilter : ''} quizzes yet.`
+          }
+          action={
+            <Link to="/teacher/quizzes/new" className="core-button core-button--primary core-button--sm">
+              Create a New Quiz
+            </Link>
+          }
+        />
       ) : (
         <>
           {/* Desktop Table View */}

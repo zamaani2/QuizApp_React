@@ -17,19 +17,20 @@
   gap: 0.55rem;
   min-width: 0;
   padding: 0.75rem;
-  border-bottom: 3px solid #dce3e8;
-  color: #61717c;
+  border-bottom: 3px solid var(--qa-border, #e2e8f0);
+  color: var(--qa-text-muted, #64748b);
   font-weight: 600;
+  font-family: var(--qa-font-sans);
 }
 
 .question-import-steps li.is-current {
-  border-color: #1d5d72;
-  color: #1d5d72;
+  border-color: var(--qa-sky, #0284c7);
+  color: var(--qa-sky, #0284c7);
 }
 
 .question-import-steps li.is-complete {
-  border-color: #44835c;
-  color: #326844;
+  border-color: var(--qa-success-border, #bbf7d0);
+  color: var(--qa-success, #16a34a);
 }
 
 .question-import-steps__number {
@@ -40,11 +41,14 @@
   place-items: center;
   border: 1px solid currentColor;
   border-radius: 50%;
+  font-size: 0.8125rem;
 }
 
 .question-import-card {
-  border: 1px solid #dce3e8;
-  border-radius: 0.75rem;
+  border: 1px solid var(--qa-border, #e2e8f0);
+  border-radius: var(--qa-radius-lg, 0.75rem);
+  background: var(--qa-surface, #ffffff);
+  box-shadow: var(--qa-shadow-xs);
 }
 
 .question-import-card .core-card__body {
@@ -57,7 +61,8 @@
 
 .question-import-format > summary {
   padding: 0.8rem 0;
-  font-weight: 650;
+  font-weight: 600;
+  color: var(--qa-text-main, #0f2942);
   cursor: pointer;
 }
 
@@ -68,11 +73,12 @@
 .question-import-format-type h3 {
   margin: 0 0 0.4rem;
   font-size: 0.95rem;
+  color: var(--qa-navy, #0f2942);
 }
 
 .question-import-format-type p {
   margin: 0.4rem 0 0;
-  color: #61717c;
+  color: var(--qa-text-muted, #64748b);
   font-size: 0.875rem;
 }
 
@@ -112,7 +118,7 @@
 }
 
 .question-import-file-input:focus-visible + .question-import-dropzone {
-  outline: 3px solid #1d5d72;
+  outline: 3px solid var(--qa-sky, #0284c7);
   outline-offset: 3px;
 }
 
@@ -124,18 +130,19 @@
   gap: 0.55rem;
   margin: 1rem 0;
   padding: 1.25rem;
-  border: 2px dashed #91a6b0;
-  border-radius: 0.75rem;
-  color: #263c46;
-  background: #f7fafb;
+  border: 2px dashed var(--qa-border, #e2e8f0);
+  border-radius: var(--qa-radius-lg, 0.75rem);
+  color: var(--qa-text-main, #0f2942);
+  background: var(--qa-surface-alt, #f8fafc);
   text-align: center;
   cursor: pointer;
+  transition: all 0.15s ease;
 }
 
 .question-import-dropzone:hover,
 .question-import-dropzone:focus-visible {
-  border-color: #1d5d72;
-  background: #f0f7f9;
+  border-color: var(--qa-sky, #0284c7);
+  background: var(--qa-sky-subtle, #f0f9ff);
 }
 
 .question-import-dropzone:disabled {
@@ -144,7 +151,7 @@
 }
 
 .question-import-dropzone > span:not(.core-button) {
-  color: #61717c;
+  color: var(--qa-text-muted, #64748b);
   font-size: 0.875rem;
 }
 
@@ -155,7 +162,7 @@
 .question-import-preview {
   margin-top: 1.5rem;
   padding-top: 1.25rem;
-  border-top: 1px solid #dce3e8;
+  border-top: 1px solid var(--qa-border, #e2e8f0);
 }
 
 .question-import-preview__heading {
@@ -173,42 +180,45 @@
 
 .question-import-counts {
   margin-top: 0.35rem;
-  color: #61717c;
+  color: var(--qa-text-muted, #64748b);
 }
 
 .question-import-status {
   display: inline-block;
   padding: 0.2rem 0.5rem;
-  border-radius: 999px;
+  border-radius: var(--qa-radius-pill, 9999px);
   font-size: 0.8rem;
-  font-weight: 650;
+  font-weight: 600;
   text-transform: capitalize;
 }
 
 .question-import-status--valid {
-  color: #275b35;
-  background: #e7f4e9;
+  color: var(--qa-success, #16a34a);
+  background: var(--qa-success-bg, #f0fdf4);
+  border: 1px solid var(--qa-success-border, #bbf7d0);
 }
 
 .question-import-status--invalid {
-  color: #8d2923;
-  background: #fbe9e7;
+  color: var(--qa-danger, #dc2626);
+  background: var(--qa-danger-bg, #fef2f2);
+  border: 1px solid var(--qa-danger-border, #fecaca);
 }
 
 .question-import-row-errors {
   min-width: 14rem;
   margin: 0.5rem 0 0;
   padding-left: 1rem;
-  color: #8d2923;
+  color: var(--qa-danger, #dc2626);
   font-size: 0.85rem;
 }
 
 .question-import-skip {
   margin: 1rem 0;
   padding: 0.85rem;
-  border: 1px solid #e6c891;
-  border-radius: 0.6rem;
-  background: #fffaf0;
+  border: 1px solid var(--qa-warning-border, #fde68a);
+  border-radius: var(--qa-radius-md, 0.5rem);
+  background: var(--qa-warning-bg, #fffbeb);
+  color: var(--qa-text-main, #0f2942);
 }
 
 .question-import-sr-status {

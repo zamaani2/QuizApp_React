@@ -140,6 +140,8 @@ describe('S-2: Exam Screen Specification', () => {
       const timerPill = screen.getByTestId('quiz-timer');
       expect(timerPill).toBeInTheDocument();
       expect(timerPill).toHaveTextContent(/Time left 24:10/);
+      expect(timerPill).toHaveAttribute('role', 'timer');
+      expect(timerPill).toHaveAttribute('aria-label', 'Time remaining: 24:10');
 
       // Row 2: Question count and S-1 sync status
       expect(screen.getByText('Question 1 of 2')).toBeInTheDocument();
@@ -181,6 +183,7 @@ describe('S-2: Exam Screen Specification', () => {
       // ONE timer pill displays section title and time
       const timerPill = screen.getByTestId('quiz-timer');
       expect(timerPill).toHaveTextContent(/Section A.*12:41/);
+      expect(timerPill).toHaveAttribute('role', 'timer');
 
       // Overall time is small text beside it
       const overallTimer = screen.getByTestId('overall-timer');

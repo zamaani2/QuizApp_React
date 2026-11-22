@@ -12,7 +12,7 @@
   width: min(100%, 38rem);
   height: 100%;
   flex-direction: column;
-  background: #fff;
+  background: var(--qa-surface, #fff);
   box-shadow: -0.5rem 0 2rem rgb(0 0 0 / 16%);
 }
 
@@ -113,7 +113,7 @@
   margin-bottom: 0.65rem;
   border: 1px solid #e3e8ec;
   border-radius: 0.5rem;
-  background: #fff;
+  background: var(--qa-surface, #fff);
 }
 
 .quiz-section-drawer__add > summary,
@@ -198,7 +198,7 @@
 
 .quiz-section-drawer__footer {
   border-top: 1px solid #e8ebee;
-  background: #fff;
+  background: var(--qa-surface, #fff);
 }
 
 .quiz-section-drawer__footer span {

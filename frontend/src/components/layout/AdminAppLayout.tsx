@@ -25,7 +25,9 @@ import {
 import { useAuth } from '../../auth/AuthContext';
 import { SignOutForm } from '../SignOutForm';
 import { ErrorBoundary } from '../common/ErrorBoundary';
+import { ThemeSelector } from './ThemeSelector';
 import './portal-shell.css';
+import './core-shell.css';
 
 export interface AdminNavItem {
   id: string;
@@ -348,6 +350,11 @@ export const AdminAppLayout: FC<AdminAppLayoutProps> = ({ children }) => {
       className={`portal-shell ${isCollapsed ? 'portal-shell--collapsed' : 'portal-shell--expanded'}`}
       data-testid="admin-app-layout"
     >
+      {/* Skip to Main Content Link for Keyboard Accessibility */}
+      <a href="#main-content" className="portal-skip-link core-skip-link">
+        Skip to main content
+      </a>
+
       {/* Desktop Collapsible Left Sidebar (>= 1024px) */}
       <aside
         className={`portal-sidebar ${isCollapsed ? 'portal-sidebar--collapsed' : 'portal-sidebar--expanded'}`}
@@ -392,6 +399,7 @@ export const AdminAppLayout: FC<AdminAppLayoutProps> = ({ children }) => {
                     className={`portal-sidebar__link ${active ? 'portal-sidebar__link--active' : ''}`}
                     title={item.label}
                     aria-label={item.label}
+                    aria-current={active ? 'page' : undefined}
                   >
                     <span className="portal-sidebar__link-icon" aria-hidden="true">
                       <Icon size={18} />
@@ -437,8 +445,14 @@ export const AdminAppLayout: FC<AdminAppLayoutProps> = ({ children }) => {
           </div>
 
           <div className="portal-header__right">
-          <Link to="/account" className="portal-header__btn" aria-label="Account settings">
-            Account
+            <ThemeSelector />
+            <Link
+              to="/account"
+            className="portal-header__btn portal-header__btn--icon"
+            aria-label="Account settings"
+            title="Account settings"
+          >
+            <Settings size={18} aria-hidden="true" />
           </Link>
             <div className="portal-header__user">
               <div className="portal-avatar-pill" title={user?.full_name || user?.username || 'User'}>
@@ -546,6 +560,7 @@ export const AdminAppLayout: FC<AdminAppLayoutProps> = ({ children }) => {
                     key={item.id}
                     to={item.to}
                     className={`portal-more-sheet__item ${active ? 'portal-more-sheet__item--active' : ''}`}
+                    aria-current={active ? 'page' : undefined}
                     onClick={() => setIsMoreOpen(false)}
                   >
                     <Icon size={18} />

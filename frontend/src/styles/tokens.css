@@ -25,7 +25,7 @@
   --qa-text-body: #334155;
   --qa-text-muted: #475569;
   --qa-text-secondary: #475569;
-  --qa-font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --qa-font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --qa-font-mono: 'Cascadia Code', Consolas, 'SF Mono', Menlo, monospace;
 
   /* Status Colors */
@@ -107,4 +107,85 @@
   --core-text: var(--qa-navy);
   --core-text-muted: var(--qa-text-muted);
   --core-bg: var(--qa-bg);
+}
+
+/* ==========================================================================
+   Dark Mode Palette & Overrides
+   Activated via `.dark` class or `[data-theme='dark']` on root element.
+   ========================================================================== */
+:root.dark,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Brand Palette (Inverted for Dark Mode) */
+  --qa-navy: #f8fafc;
+  --qa-navy-dark: #cbd5e1;
+  --qa-navy-light: #94a3b8;
+  --qa-bg: #0a1b2d;
+  --qa-surface: #0f2942;
+  --qa-surface-alt: #162a42;
+  --qa-border: #1e3a5f;
+  --qa-border-light: #24436c;
+
+  /* Typography & Ink */
+  --qa-text-main: #f8fafc;
+  --qa-text-body: #cbd5e1;
+  --qa-text-muted: #94a3b8;
+  --qa-text-secondary: #94a3b8;
+
+  /* Accents & Sky */
+  --qa-sky-light: #1e3a5f;
+  --qa-sky-subtle: #162a42;
+  --qa-sky-border: #0284c7;
+
+  /* Status Colors (Dark-tuned) */
+  --qa-success: #4ade80;
+  --qa-success-bg: #052e16;
+  --qa-success-border: #166534;
+  --qa-warning: #fbbf24;
+  --qa-warning-bg: #422006;
+  --qa-warning-border: #854d0e;
+  --qa-danger: #f87171;
+  --qa-danger-bg: #450a0a;
+  --qa-danger-border: #991b1b;
+  --qa-info: #38bdf8;
+  --qa-info-bg: #082f49;
+  --qa-info-border: #075985;
+
+  /* Shadows (Deeper in Dark Mode) */
+  --qa-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.2);
+  --qa-shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.25);
+  --qa-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  --qa-shadow-md: 0 6px 18px rgba(0, 0, 0, 0.35);
+  --qa-shadow-lg: 0 12px 28px rgba(0, 0, 0, 0.45);
+
+  /* Student Specific Aliases for dark mode */
+  --stu-navy: var(--qa-navy);
+  --stu-bg: var(--qa-bg);
+  --stu-surface: var(--qa-surface);
+  --stu-surface-alt: var(--qa-surface-alt);
+  --stu-border: var(--qa-border);
+  --stu-border-light: var(--qa-border-light);
+  --stu-text-main: var(--qa-text-main);
+  --stu-text-body: var(--qa-text-body);
+  --stu-text-muted: var(--qa-text-muted);
+  --stu-sky-light: var(--qa-sky-light);
+  --stu-sky-subtle: var(--qa-sky-subtle);
+
+  /* Core Shell Tokens Aliases for dark mode */
+  --core-ink: #f8fafc;
+  --core-ink-soft: #cbd5e1;
+  --core-canvas: #0a1b2d;
+  --core-surface: #0f2942;
+  --core-line: #1e3a5f;
+  --core-muted: #94a3b8;
+  --core-danger: #f87171;
+  --core-warning: #fbbf24;
+  --core-info: #38bdf8;
+  --core-success: #4ade80;
+  --core-primary: #38bdf8;
+  --core-border: #1e3a5f;
+  --core-text: #f8fafc;
+  --core-text-muted: #94a3b8;
+  --core-bg: #0a1b2d;
 }

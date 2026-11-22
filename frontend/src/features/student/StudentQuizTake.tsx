@@ -8,6 +8,7 @@ import type {
   StudentQuestionResponse,
 } from '../../types/student';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
+import { TimerPill } from '../../components/common/TimerPill';
 import { Alert } from '../../components/common/Alert';
 import { Button } from '../../components/common/Button';
 import { Modal } from '../../components/common/Modal';
@@ -1038,7 +1039,7 @@ export const StudentQuizTake: React.FC = () => {
 
             <button
               type="button"
-              className="stu-btn-primary"
+              className="stu-exam-header-submit stu-btn-outline"
               onClick={() => setShowReviewModal(true)}
               data-testid="header-submit-button"
             >
@@ -1048,7 +1049,7 @@ export const StudentQuizTake: React.FC = () => {
             <div className="stu-exam-top-bar__timer-container">
               {data.section_timing_enabled && currentSection?.time_limit_minutes !== null && sectionSecondsRemaining !== null ? (
                 <>
-                  <div
+                  <TimerPill
                     className={`stu-exam-timer-badge ${
                       sectionSecondsRemaining < 60
                         ? 'stu-exam-timer-badge--critical'
@@ -1056,12 +1057,18 @@ export const StudentQuizTake: React.FC = () => {
                         ? 'stu-exam-timer-badge--warning'
                         : ''
                     }`}
-                    data-testid="quiz-timer"
+                    value={`${currentSection?.title || 'Section'}  ${formatTime(sectionSecondsRemaining)}`}
+                    label="Section time remaining"
                     aria-label={`Section time remaining: ${formatTime(sectionSecondsRemaining)}`}
-                  >
-                    <AppIcon name="clock" aria-hidden="true" />
-                    <span>{currentSection?.title || 'Section'}  {formatTime(sectionSecondsRemaining)}</span>
-                  </div>
+                    status={
+                      sectionSecondsRemaining < 60
+                        ? 'critical'
+                        : sectionSecondsRemaining < 300
+                          ? 'warning'
+                          : 'normal'
+                    }
+                    data-testid="quiz-timer"
+                  />
                   {secondsRemaining !== null && (
                     <span
                       className="stu-exam-overall-time"
@@ -1073,7 +1080,7 @@ export const StudentQuizTake: React.FC = () => {
                   )}
                 </>
               ) : secondsRemaining !== null ? (
-                <div
+                <TimerPill
                   className={`stu-exam-timer-badge ${
                     secondsRemaining < 60
                       ? 'stu-exam-timer-badge--critical'
@@ -1081,12 +1088,18 @@ export const StudentQuizTake: React.FC = () => {
                       ? 'stu-exam-timer-badge--warning'
                       : ''
                   }`}
-                  data-testid="quiz-timer"
+                  value={`Time left ${formatTime(secondsRemaining)}`}
+                  label="Time remaining"
                   aria-label={`Time remaining: ${formatTime(secondsRemaining)}`}
-                >
-                  <AppIcon name="clock" aria-hidden="true" />
-                  <span>Time left {formatTime(secondsRemaining)}</span>
-                </div>
+                  status={
+                    secondsRemaining < 60
+                      ? 'critical'
+                      : secondsRemaining < 300
+                        ? 'warning'
+                        : 'normal'
+                  }
+                  data-testid="quiz-timer"
+                />
               ) : (
                 <div
                   className="stu-exam-timer-badge"

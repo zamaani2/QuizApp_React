@@ -1,0 +1,37 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { Avatar } from './Avatar';
+import { OptionCard } from './OptionCard';
+import { Progress } from './Progress';
+
+describe('shared UI primitives', () => {
+  it('renders an accessible initials fallback after an avatar image fails', () => {
+    render(<Avatar src="/missing-avatar.png" name="Ada Lovelace" />);
+
+    const avatar = screen.getByRole('img', { name: 'Ada Lovelace' });
+    fireEvent.error(avatar.querySelector('img')!);
+
+    expect(screen.getByText('AL')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Ada Lovelace' })).toBeInTheDocument();
+  });
+
+  it('clamps determinate progress to its accessible maximum', () => {
+    render(<Progress label="Quiz completion" value={120} max={100} />);
+
+    expect(screen.getByRole('progressbar', { name: 'Quiz completion' })).toHaveAttribute(
+      'aria-valuenow',
+      '100',
+    );
+  });
+
+  it('exposes selected and disabled option-card states', () => {
+    render(
+      <OptionCard selected disabled>
+        Option A
+      </OptionCard>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Option A' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Option A' })).toBeDisabled();
+  });
+});

@@ -23,6 +23,20 @@ const COLUMNS: Column<StudentItem>[] = [
 ];
 
 describe('DataTable Primitive', () => {
+  it('renders a table skeleton while loading', () => {
+    const { container } = render(
+      <DataTable
+        columns={COLUMNS}
+        data={[]}
+        keyExtractor={(item) => item.id}
+        loading
+      />
+    );
+
+    expect(container.querySelector('[aria-hidden="true"]')).toBeInTheDocument();
+    expect(container.querySelector('.data-table__loading-skeleton')).toBeInTheDocument();
+  });
+
   it('renders table headers and rows', () => {
     render(
       <DataTable
@@ -89,5 +103,13 @@ describe('DataTable Primitive', () => {
     const rowsDesc = screen.getAllByRole('row');
     // Row 1 should now be Diana
     expect(rowsDesc[1]).toHaveTextContent('Diana Prince');
+  });
+
+  it('announces the active sort direction on the column header', () => {
+    render(<DataTable columns={COLUMNS} data={TEST_DATA} keyExtractor={(item) => item.id} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Name' }));
+
+    expect(screen.getByRole('columnheader', { name: /name/i })).toHaveAttribute('aria-sort', 'ascending');
   });
 });

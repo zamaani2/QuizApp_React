@@ -10,6 +10,7 @@ import type { GradingAttemptData, GradingQueueItem, GradingResponse } from '../.
 import { Alert } from '../../components/common/Alert';
 import { Button } from '../../components/common/Button';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
+import './teacher.css';
 
 function formatQuestionType(questionType?: string): string {
   if (!questionType) return 'Manual';
@@ -310,18 +311,18 @@ export const GradingAttempt: React.FC = () => {
 
   if (loading && !attempt) return <LoadingSpinner size="lg" message="Loading submission..." />;
   return (
-    <div className="assessment-page core-container core-space--padding-y-4">
+    <div className="assessment-page core-container core-space--padding-y-4 teacher-grading-page">
       <div className="core-space--margin-bottom-3"><Link to="/teacher/grading">&larr; Back to grading queue</Link></div>
       <div className="core-display-flex core-layout--wrap core-layout--justify-between core-layout--align-center core-space--margin-bottom-3 core-layout--gap-2">
         <div>
           <h1 className="core-type--heading-3 core-space--margin-bottom-1">{attempt?.student_name ?? 'Submission'}</h1>
           {attempt && (
-            <p className="core-text--muted core-space--margin-bottom-0">
+            <p className="core-text--muted core-space--margin-bottom-0 teacher-grade-summary">
               {attempt.quiz_title} · {attempt.admission_number} · Current score {attempt.score}/{attempt.total_marks}
             </p>
           )}
         </div>
-        <div className="core-display-flex core-layout--gap-2">
+        <div className="core-display-flex core-layout--gap-2 teacher-grade-actions">
           <Button
             variant="outline-primary"
             onClick={() => void handleSaveAll()}
@@ -357,10 +358,10 @@ export const GradingAttempt: React.FC = () => {
       )}
 
       {attempt && (attempt.responses.length ? attempt.responses.map((response, index) => (
-        <section className="core-card core-shadow--sm core-border--none core-space--margin-bottom-3" key={response.id}>
-          <div className="core-card__header core-surface--white core-display-flex core-layout--justify-between">
+        <section className="core-card core-shadow--sm core-border--none core-space--margin-bottom-3 teacher-grade-card" key={response.id}>
+          <div className="core-card__header core-surface--white core-display-flex core-layout--justify-between teacher-grade-card__header">
             <strong>{formatQuestionType(response.question_type)} response {index + 1}</strong>
-            <span className="core-badge core-surface--secondary">
+            <span className="core-badge core-surface--secondary teacher-status-badge teacher-status-badge--grading">
               {response.overridden
                 ? 'Overridden'
                 : response.is_graded
@@ -377,7 +378,7 @@ export const GradingAttempt: React.FC = () => {
                 Auto score: {response.auto_marks_awarded}/{response.question_marks}
               </p>
             )}
-            <pre className="core-surface--light core-radius core-space--padding-3 core-space--margin-bottom-3" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontFamily: 'inherit' }}>
+            <pre className="core-surface--light core-radius core-space--padding-3 core-space--margin-bottom-3 teacher-answer-surface" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontFamily: 'inherit' }}>
               {formatStudentAnswer(response.student_answer, response.text_answer)}
             </pre>
             <div className="core-grid core-grid--gap-3">
@@ -421,7 +422,7 @@ export const GradingAttempt: React.FC = () => {
               </div>
             </div>
           </div>
-          <div className="core-card__footer core-surface--white core-text--end">
+          <div className="core-card__footer core-surface--white core-text--end teacher-grade-card__footer">
             <Button
               onClick={() => void submitGrade(response.id)}
               loading={savingId === response.id}
@@ -438,7 +439,7 @@ export const GradingAttempt: React.FC = () => {
       </Alert>)}
 
       {attempt && attempt.responses.length > 1 && (
-        <div className="core-display-flex core-layout--justify-end core-layout--gap-2 core-space--margin-top-3">
+        <div className="core-display-flex core-layout--justify-end core-layout--gap-2 core-space--margin-top-3 teacher-grade-actions">
           <Button
             variant="outline-primary"
             onClick={() => void handleSaveAll()}

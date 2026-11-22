@@ -1,6 +1,7 @@
 /// <reference types="vitest" />
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 import path from 'path';
 
 const djangoProxy = () => ({
@@ -27,7 +28,12 @@ const authCoreDevRoute: Plugin = {
 };
 
 export default defineConfig({
-  plugins: [authCoreDevRoute, react()],
+  plugins: [authCoreDevRoute, react(), tailwindcss()],
+  resolve: {
+    alias: {
+      '@': path.resolve(__dirname, './src'),
+    },
+  },
   base: process.env.NODE_ENV === 'production' ? '/static/react/' : '/',
   build: {
     outDir: path.resolve(__dirname, '../quiz_app/static/react'),

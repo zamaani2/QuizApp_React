@@ -1,9 +1,11 @@
+@import './core-shell.css';
+
 /* ==========================================================================
    QuizApp React - Portal App Shell (Teacher & Admin Portals)
    Desktop-first, data-capable, fully responsive layout consuming shared tokens.
    ========================================================================== */
 
-@import '../../styles/tokens.css';
+
 
 .portal-shell {
   min-height: 100vh;
@@ -77,8 +79,8 @@
   width: 32px;
   height: 32px;
   border-radius: var(--qa-radius-sm, 8px);
-  background-color: var(--qa-navy, #0f2942);
-  color: #ffffff;
+  background-color: var(--primary);
+  color: var(--primary-foreground);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -308,8 +310,8 @@ button.portal-sidebar__link {
   width: 34px;
   height: 34px;
   border-radius: var(--qa-radius-pill, 9999px);
-  background-color: var(--qa-navy, #0f2942);
-  color: #ffffff;
+  background-color: var(--primary);
+  color: var(--primary-foreground);
   font-weight: 700;
   font-size: 0.9rem;
   display: flex;
@@ -344,17 +346,20 @@ button.portal-sidebar__link {
 }
 
 .portal-header__btn {
-  width: 34px;
+  min-width: 34px;
   height: 34px;
+  padding: 0 0.65rem;
   border-radius: var(--qa-radius-sm, 8px);
   border: 1px solid var(--qa-border, #e0eef8);
   background-color: var(--qa-surface-alt, #f8fafc);
   color: var(--qa-text-muted, #64748b);
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   text-decoration: none;
+  font-size: 0.8125rem;
+  font-weight: 500;
   transition: all 0.15s ease;
 }
 

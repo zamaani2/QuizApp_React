@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { useState } from 'react';
 import { Modal } from './Modal';
 
 describe('Modal Primitive', () => {
@@ -44,5 +45,35 @@ describe('Modal Primitive', () => {
     );
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(handleClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('traps focus and returns it to the opener when closed', () => {
+    const ModalHarness = () => {
+      const [isOpen, setIsOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setIsOpen(true)}>Open modal</button>
+          <Modal isOpen={isOpen} onClose={() => setIsOpen(false)} title="Accessible modal" footer={<button type="button">Save</button>}>
+            Modal body
+          </Modal>
+        </>
+      );
+    };
+
+    render(<ModalHarness />);
+    const opener = screen.getByRole('button', { name: 'Open modal' });
+    opener.focus();
+    fireEvent.click(opener);
+
+    const closeButton = screen.getByRole('button', { name: 'Close' });
+    const saveButton = screen.getByRole('button', { name: 'Save' });
+    expect(document.activeElement).toBe(closeButton);
+
+    saveButton.focus();
+    fireEvent.keyDown(saveButton, { key: 'Tab' });
+    expect(document.activeElement).toBe(closeButton);
+
+    fireEvent.click(closeButton);
+    expect(document.activeElement).toBe(opener);
   });
 });

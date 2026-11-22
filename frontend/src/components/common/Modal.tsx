@@ -1,4 +1,6 @@
-import { useEffect, type FC, type ReactNode } from 'react';
+import { X } from 'lucide-react';
+import { useEffect, useId, useRef, type FC, type ReactNode } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 
 export interface ModalProps {
   isOpen: boolean;
@@ -19,62 +21,106 @@ export const Modal: FC<ModalProps> = ({
   size = 'md',
   closeOnBackdrop = true,
 }) => {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  const previouslyFocusedRef = useRef<HTMLElement | null>(null);
+  const titleId = useId();
+  const shouldReduceMotion = useReducedMotion();
+  onCloseRef.current = onClose;
+
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
-        onClose();
+    if (!isOpen) return;
+
+    previouslyFocusedRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    document.body.classList.add('core-modal-open');
+
+    const focusableSelector =
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const focusableElements = () =>
+      Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(focusableSelector) ?? []);
+
+    focusableElements()[0]?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onCloseRef.current();
+        return;
+      }
+
+      if (event.key !== 'Tab') return;
+
+      const elements = focusableElements();
+      const first = elements[0];
+      const last = elements[elements.length - 1];
+      if (!first || !last) {
+        event.preventDefault();
+        dialogRef.current?.focus();
+      } else if (event.shiftKey && (document.activeElement === first || !dialogRef.current?.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
       }
     };
-    if (isOpen) {
-      document.body.classList.add('core-modal-open');
-      document.addEventListener('keydown', handleKeyDown);
-    } else {
-      document.body.classList.remove('core-modal-open');
-    }
+
+    document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.body.classList.remove('core-modal-open');
       document.removeEventListener('keydown', handleKeyDown);
+      previouslyFocusedRef.current?.focus();
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
-  if (!isOpen) {
-    return null;
-  }
+  if (!isOpen) return null;
 
   const sizeClass = size === 'md' ? '' : `core-modal__dialog--${size}`;
 
   return (
-    <>
-      <div
-        className="core-modal"
+    <motion.div
+      className="core-modal"
+      tabIndex={-1}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: shouldReduceMotion ? 0 : 0.15 }}
+      onClick={(event) => {
+        if (closeOnBackdrop && event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+    >
+      <motion.div
+        ref={dialogRef}
+        className={`core-modal__dialog ${sizeClass}`.trim()}
+        role="document"
         tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="modal-title"
-        onClick={(e) => {
-          if (closeOnBackdrop && e.target === e.currentTarget) {
-            onClose();
-          }
-        }}
+        initial={{ opacity: 0, scale: shouldReduceMotion ? 1 : 0.97, y: shouldReduceMotion ? 0 : 8 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: shouldReduceMotion ? 0 : 0.18, ease: 'easeOut' }}
       >
-        <div className={`core-modal__dialog ${sizeClass}`} role="document">
-          <div className="core-modal__panel">
-            <header className="core-modal__header">
-              <h2 id="modal-title">
-                {title}
-              </h2>
-              <button
-                type="button"
-                className="core-modal__close"
-                aria-label="Close"
-                onClick={onClose}
-              ><span aria-hidden="true">&times;</span></button>
-            </header>
-            <div className="core-modal__body">{children}</div>
-            {footer && <footer className="core-modal__footer">{footer}</footer>}
-          </div>
+        <div className="core-modal__panel">
+          <header className="core-modal__header">
+            <h2 id={titleId}>{title}</h2>
+            <button
+              type="button"
+              className="core-modal__close"
+              aria-label="Close"
+              onClick={onClose}
+            >
+              <X aria-hidden="true" size={18} />
+            </button>
+          </header>
+          <div className="core-modal__body">{children}</div>
+          {footer && <footer className="core-modal__footer">{footer}</footer>}
         </div>
-      </div>
-    </>
+      </motion.div>
+    </motion.div>
   );
 };
+
+export type DialogProps = ModalProps;
+export const Dialog = Modal;

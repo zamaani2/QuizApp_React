@@ -5,6 +5,7 @@ import type { GradingQueueItem } from '../../types';
 import { DataTable, type Column } from '../../components/table/DataTable';
 import { Alert } from '../../components/common/Alert';
 import { Button } from '../../components/common/Button';
+import './teacher.css';
 
 export const GradingQueue: React.FC = () => {
   const [items, setItems] = useState<GradingQueueItem[]>([]);
@@ -94,7 +95,7 @@ export const GradingQueue: React.FC = () => {
   ];
 
   return (
-    <div className="assessment-page core-container core-space--padding-y-4" data-testid="teacher-grading-queue">
+    <div className="assessment-page core-container core-space--padding-y-4 teacher-grading-page" data-testid="teacher-grading-queue">
       <div className="core-display-flex core-layout--wrap core-layout--justify-between core-layout--align-center core-space--margin-bottom-4 core-layout--gap-3">
         <div>
           <h2 className="core-type--heading-3 core-type--weight-bold core-text--dark core-space--margin-bottom-1">
@@ -133,20 +134,20 @@ export const GradingQueue: React.FC = () => {
       {/* Metrics */}
       <div className="core-grid core-grid--gap-3 core-space--margin-bottom-4">
         <div className="core-grid__span-12 core-grid__span-sm-6">
-          <div className="core-card core-shadow--sm core-border--none core-border--start core-border--warning core-border--width-4">
+          <div className="teacher-stat-card teacher-stat-card--warning">
             <div className="core-card__body">
-              <div className="core-text--muted core-type--small core-text--uppercase core-type--weight-bold">
+              <div className="teacher-stat-card__label">
                 {showCompleted ? 'Completed Attempts' : 'Attempts to Grade'}
               </div>
-              <div className="core-type--heading-3 core-type--weight-bold core-text--dark core-space--margin-top-2 core-space--margin-bottom-0">{totalCount}</div>
+              <div className="teacher-stat-card__val">{totalCount}</div>
             </div>
           </div>
         </div>
         <div className="core-grid__span-12 core-grid__span-sm-6">
-          <div className="core-card core-shadow--sm core-border--none core-border--start core-border--primary core-border--width-4">
+          <div className="teacher-stat-card teacher-stat-card--primary">
             <div className="core-card__body">
-              <div className="core-text--muted core-type--small core-text--uppercase core-type--weight-bold">Affected Quizzes</div>
-              <div className="core-type--heading-3 core-type--weight-bold core-text--dark core-space--margin-top-2 core-space--margin-bottom-0">{uniqueQuizzesCount}</div>
+              <div className="teacher-stat-card__label">Affected Quizzes</div>
+              <div className="teacher-stat-card__val">{uniqueQuizzesCount}</div>
             </div>
           </div>
         </div>

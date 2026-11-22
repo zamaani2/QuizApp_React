@@ -6,6 +6,7 @@ import { Alert } from '../../components/common/Alert';
 import { Button } from '../../components/common/Button';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 import { QUIZ_PRESETS, type QuizPresetType } from './quizPresets';
+import './teacher.css';
 
 export const QuizCreate: React.FC = () => {
   const navigate = useNavigate();
@@ -108,7 +109,7 @@ export const QuizCreate: React.FC = () => {
   }
 
   return (
-    <div className="assessment-page core-container core-space--padding-y-4" data-testid="teacher-quiz-create">
+    <div className="assessment-page core-container core-space--padding-y-4 teacher-create-page" data-testid="teacher-quiz-create">
       <div className="core-space--margin-bottom-3">
         <Link to="/teacher/quizzes" className="core-text--decoration-none core-type--small core-text--muted">
           &larr; Back to Quizzes
@@ -130,9 +131,9 @@ export const QuizCreate: React.FC = () => {
         </Alert>
       )}
 
-      <form onSubmit={handleSubmit} noValidate>
+      <form className="teacher-create-form" onSubmit={handleSubmit} noValidate>
         {/* Core fields card */}
-        <div className="core-card core-shadow--sm core-border--none core-space--margin-bottom-4">
+        <div className="core-card core-shadow--sm core-border--none core-space--margin-bottom-4 teacher-form-card">
           <div className="core-card__body">
             <div className="core-grid core-grid--gap-3">
               <div className="core-grid__span-12">
@@ -225,42 +226,35 @@ export const QuizCreate: React.FC = () => {
                         setSelectedPreset(key);
                       }
                     }}
-                    className={`core-card core-shadow--sm core-border core-radius--lg core-cursor--pointer ${
-                      isSelected
-                        ? 'core-border--primary core-surface--primary-subtle'
-                        : 'core-border--light core-surface--white'
+                    className={`teacher-preset-card ${
+                      isSelected ? 'teacher-preset-card--selected' : ''
                     }`}
-                    style={{ outline: isSelected ? '2px solid var(--core-primary, #0d6efd)' : 'none' }}
                   >
-                    <div className="core-card__body">
-                      <div className="core-display-flex core-layout--justify-between core-layout--align-center core-space--margin-bottom-2">
-                        <span className="core-type--weight-bold core-type--heading-5 core-text--dark">
+                    <div>
+                      <div className="teacher-preset-header">
+                        <span className="teacher-preset-title">
                           {preset.title}
                         </span>
-                        <span
-                          className={`core-badge ${
-                            isSelected ? 'core-surface--primary core-text--white' : 'core-surface--secondary-subtle'
-                          }`}
-                        >
+                        <span className="teacher-preset-tag">
                           {preset.tagline}
                         </span>
                       </div>
-                      <p className="core-type--small core-text--muted core-space--margin-bottom-3">
+                      <p className="teacher-preset-desc">
                         {preset.description}
                       </p>
-                      <div className="core-list core-list--flush core-type--small core-space--margin-bottom-0">
-                        <div className="core-space--padding-y-1 core-border--top core-display-flex core-layout--justify-between">
-                          <span className="core-text--muted">Timer</span>
-                          <span className="core-type--weight-semibold core-text--dark">{preset.timerLabel}</span>
-                        </div>
-                        <div className="core-space--padding-y-1 core-border--top core-display-flex core-layout--justify-between">
-                          <span className="core-text--muted">Attempts</span>
-                          <span className="core-type--weight-semibold core-text--dark">{preset.attemptsLabel}</span>
-                        </div>
-                        <div className="core-space--padding-y-1 core-border--top core-display-flex core-layout--justify-between">
-                          <span className="core-text--muted">Results</span>
-                          <span className="core-type--weight-semibold core-text--dark">{preset.resultsLabel}</span>
-                        </div>
+                    </div>
+                    <div className="teacher-preset-meta">
+                      <div className="teacher-preset-meta-row">
+                        <span>Timer</span>
+                        <span>{preset.timerLabel}</span>
+                      </div>
+                      <div className="teacher-preset-meta-row">
+                        <span>Attempts</span>
+                        <span>{preset.attemptsLabel}</span>
+                      </div>
+                      <div className="teacher-preset-meta-row">
+                        <span>Results</span>
+                        <span>{preset.resultsLabel}</span>
                       </div>
                     </div>
                   </div>
@@ -292,7 +286,7 @@ export const QuizCreate: React.FC = () => {
         </div>
 
         {/* Action buttons */}
-        <div className="core-display-flex core-layout--justify-end core-layout--gap-2">
+        <div className="core-display-flex core-layout--justify-end core-layout--gap-2 teacher-form-actions">
           <Link to="/teacher/quizzes" className="core-button core-button--outline-secondary">
             Cancel
           </Link>

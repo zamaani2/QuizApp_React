@@ -15,7 +15,9 @@ import {
 import { useAuth } from '../../auth/AuthContext';
 import { ErrorBoundary } from '../common/ErrorBoundary';
 import { SignOutForm } from '../SignOutForm';
+import { ThemeSelector } from './ThemeSelector';
 import '../../features/student/student.css';
+import './core-shell.css';
 
 export interface StudentNavItem {
   id: string;
@@ -149,6 +151,7 @@ export const StudentAppLayout: FC<StudentAppLayoutProps> = ({ children }) => {
                 className={`stu-sidebar__link ${active ? 'stu-sidebar__link--active' : ''}`}
                 title={item.label}
                 aria-label={item.label}
+                aria-current={active ? 'page' : undefined}
               >
                 <span className="stu-sidebar__link-icon" aria-hidden="true">
                   <Icon size={19} />
@@ -213,6 +216,7 @@ export const StudentAppLayout: FC<StudentAppLayoutProps> = ({ children }) => {
 
           {/* Header Action Icons */}
           <div className="stu-header__actions">
+            <ThemeSelector />
             <Link
               to="/account"
               className="stu-icon-btn"
@@ -261,6 +265,7 @@ export const StudentAppLayout: FC<StudentAppLayoutProps> = ({ children }) => {
                 to={item.to}
                 className={`stu-bottom-tab ${active ? 'stu-bottom-tab--active' : ''}`}
                 aria-label={item.label}
+                aria-current={active ? 'page' : undefined}
               >
                 <Icon className="app-icon" size={20} aria-hidden="true" />
                 <span>{item.label}</span>

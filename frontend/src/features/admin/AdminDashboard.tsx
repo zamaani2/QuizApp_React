@@ -4,7 +4,10 @@ import { Link } from 'react-router-dom';
 import { fetchAdminDashboard } from '../../api/admin';
 import type { AdminDashboardOverview } from '../../types';
 import { Alert } from '../../components/common/Alert';
-import { LoadingSpinner } from '../../components/common/LoadingSpinner';
+import { Badge } from '../../components/common/Badge';
+import { Card } from '../../components/common/Card';
+import { StatCard } from '../../components/common/StatCard';
+import { MetricCardSkeleton, DashboardPanelSkeleton } from '../../components/common/Skeleton';
 import './AdminDashboard.css';
 
 export const AdminDashboard: React.FC = () => {
@@ -36,8 +39,16 @@ export const AdminDashboard: React.FC = () => {
     { label: 'Quizzes', detail: 'Assessments', value: data?.total_quizzes ?? 0, icon: 'badgeHelp', tone: 'quizzes' },
   ] as const;
 
+  const totalStudents = data?.total_students ?? 0;
+  const totalTeachers = data?.total_teachers ?? 0;
+  const totalClasses = data?.total_classes ?? 0;
+  const totalQuizzes = data?.total_quizzes ?? 0;
+  const totalPeople = totalStudents + totalTeachers;
+  const pctStudents = totalPeople > 0 ? Math.round((totalStudents / totalPeople) * 100) : 0;
+  const pctTeachers = totalPeople > 0 ? 100 - pctStudents : 0;
+
   return (
-    <div className="admin-dashboard" data-testid="admin-dashboard">
+    <div className="admin-dashboard" data-testid={!loading || data ? 'admin-dashboard' : undefined}>
       <header className="admin-dashboard__heading">
         <div className="admin-dashboard__title-group">
           <p className="admin-dashboard__eyebrow"><span aria-hidden="true" /> SCHOOL ADMINISTRATION</p>
@@ -78,8 +89,17 @@ export const AdminDashboard: React.FC = () => {
       )}
 
       {loading && !data ? (
-        <div className="admin-dashboard__loading">
-          <LoadingSpinner size="lg" message="Loading dashboard metrics..." />
+        <div className="admin-dashboard__loading" aria-busy="true">
+          <div className="admin-dashboard__grid">
+            <MetricCardSkeleton />
+            <MetricCardSkeleton />
+            <MetricCardSkeleton />
+            <MetricCardSkeleton />
+          </div>
+          <div className="admin-dashboard__panels-grid core-space--margin-top-4">
+            <DashboardPanelSkeleton rows={3} />
+            <DashboardPanelSkeleton rows={3} />
+          </div>
         </div>
       ) : (
         <>
@@ -103,12 +123,12 @@ export const AdminDashboard: React.FC = () => {
           </div>
 
           {/* Primary Action Card */}
-          <div className="core-card core-shadow--sm core-border--none core-space--margin-bottom-4 core-space--padding-4" style={{ background: 'linear-gradient(135deg, #0f2942 0%, #1e3a5f 100%)', color: '#ffffff', borderRadius: '12px' }}>
+          <div className="admin-dashboard__hero">
             <div className="core-display-flex core-layout--wrap core-layout--justify-between core-layout--align-center core-layout--gap-3">
               <div>
-                <span className="core-badge core-surface--info core-text--dark core-radius--pill core-space--padding-x-3 core-space--padding-y-1 core-space--margin-bottom-2 core-type--weight-semibold">Academic Workspace</span>
+                <Badge variant="info" className="admin-dashboard__hero-badge">Academic Workspace</Badge>
                 <h3 className="core-type--heading-4 core-type--weight-bold core-text--white core-space--margin-bottom-1">Manage School Allocations & Cohorts</h3>
-                <p className="core-space--margin-bottom-0 core-text--white-50" style={{ maxWidth: '650px' }}>
+                <p className="admin-dashboard__hero-description">
                   Assign subject teachers to classes, verify student enrollments, and configure the active academic term.
                 </p>
               </div>
@@ -125,15 +145,96 @@ export const AdminDashboard: React.FC = () => {
 
           <section className="admin-dashboard__metrics" aria-label="School overview metrics">
             {metrics.map((metric) => (
-              <article className={`admin-metric admin-metric--${metric.tone}`} key={metric.label}>
-                <div className="admin-metric__label">
-                  <span className="admin-metric__icon"><AppIcon name={metric.icon} /></span>
-                  <h3>{metric.label}</h3>
-                </div>
-                <p className="admin-metric__value">{new Intl.NumberFormat().format(metric.value)}</p>
-                <p className="admin-metric__detail">{metric.detail}</p>
-              </article>
+              <StatCard
+                key={metric.label}
+                label={metric.label}
+                value={new Intl.NumberFormat().format(metric.value)}
+                description={metric.detail}
+                icon={<AppIcon name={metric.icon} aria-hidden="true" />}
+                className={`admin-metric admin-metric--${metric.tone}`}
+              />
             ))}
+          </section>
+
+          {/* Institutional Balance & Capacity Overview */}
+          <section className="admin-dashboard__analytics" aria-labelledby="admin-analytics-title">
+            <Card className="admin-analytics-card">
+              <div className="admin-analytics-card__header">
+                <div>
+                  <p className="admin-dashboard__eyebrow"><span aria-hidden="true" /> INSTITUTIONAL INSIGHTS</p>
+                  <h3 id="admin-analytics-title" className="admin-analytics-card__title">School Balance &amp; Cohort Density</h3>
+                </div>
+                <Badge variant="info" className="admin-analytics-card__badge">Live Metrics</Badge>
+              </div>
+
+              <div className="admin-analytics-grid">
+                <div className="admin-analytics-stat">
+                  <span className="admin-analytics-stat__label">Student-to-Teacher Ratio</span>
+                  <strong className="admin-analytics-stat__value">
+                    {totalTeachers > 0 ? `${(totalStudents / totalTeachers).toFixed(1)} : 1` : '—'}
+                  </strong>
+                  <span className="admin-analytics-stat__subtext">Target benchmark: 15–25 : 1</span>
+                </div>
+
+                <div className="admin-analytics-stat">
+                  <span className="admin-analytics-stat__label">Average Class Density</span>
+                  <strong className="admin-analytics-stat__value">
+                    {totalClasses > 0 ? `~${Math.round(totalStudents / totalClasses)} per class` : '—'}
+                  </strong>
+                  <span className="admin-analytics-stat__subtext">Across {totalClasses} active {totalClasses === 1 ? 'class' : 'classes'}</span>
+                </div>
+
+                <div className="admin-analytics-stat">
+                  <span className="admin-analytics-stat__label">Assessment Footprint</span>
+                  <strong className="admin-analytics-stat__value">
+                    {totalClasses > 0 ? `${(totalQuizzes / totalClasses).toFixed(1)} / class` : '—'}
+                  </strong>
+                  <span className="admin-analytics-stat__subtext">Across active curriculum</span>
+                </div>
+              </div>
+
+              {/* Composition horizontal distribution track */}
+              {totalPeople > 0 && (
+                <div className="admin-composition">
+                  <div className="admin-composition__header">
+                    <span className="admin-composition__title">Campus Population Composition</span>
+                    <span className="admin-composition__total">
+                      {new Intl.NumberFormat().format(totalPeople)} active members
+                    </span>
+                  </div>
+                  <div
+                    className="admin-composition__bar"
+                    role="img"
+                    aria-label={`${totalStudents} students and ${totalTeachers} teachers`}
+                  >
+                    <div
+                      className="admin-composition__segment admin-composition__segment--students"
+                      style={{
+                        width: `${pctStudents}%`,
+                      }}
+                      aria-hidden="true"
+                    />
+                    <div
+                      className="admin-composition__segment admin-composition__segment--teachers"
+                      style={{
+                        width: `${pctTeachers}%`,
+                      }}
+                      aria-hidden="true"
+                    />
+                  </div>
+                  <div className="admin-composition__legend">
+                    <div className="admin-composition__legend-item">
+                      <span className="admin-composition__dot admin-composition__dot--students" />
+                      <span>Students ({pctStudents}%)</span>
+                    </div>
+                    <div className="admin-composition__legend-item">
+                      <span className="admin-composition__dot admin-composition__dot--teachers" />
+                      <span>Teaching Staff ({pctTeachers}%)</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </Card>
           </section>
 
           <section className="admin-dashboard__workflows" aria-labelledby="admin-workflows-title">

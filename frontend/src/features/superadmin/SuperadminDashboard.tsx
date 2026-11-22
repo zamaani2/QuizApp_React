@@ -7,7 +7,8 @@ import type {
 } from '../../types';
 import { Alert } from '../../components/common/Alert';
 import { Button } from '../../components/common/Button';
-import { LoadingSpinner } from '../../components/common/LoadingSpinner';
+import { AppIcon } from '../../components/common/AppIcon';
+import { MetricCardSkeleton, DashboardPanelSkeleton } from '../../components/common/Skeleton';
 import './SuperadminDashboard.css';
 
 const metricLabels: Array<{ key: keyof SuperadminDashboardResponse['stats']; label: string }> = [
@@ -87,7 +88,7 @@ export const SuperadminDashboard = () => {
           <p>Monitor schools, accounts, assessments, and platform activity.</p>
         </div>
         <Button variant="secondary" onClick={loadDashboard} disabled={loading}>
-          Refresh overview
+          <AppIcon name={loading ? 'refresh' : 'rotateClockwise'} aria-hidden="true" /> Refresh overview
         </Button>
       </header>
 
@@ -98,8 +99,17 @@ export const SuperadminDashboard = () => {
       )}
 
       {loading && !data ? (
-        <div className="superadmin-dashboard__loading">
-          <LoadingSpinner size="lg" message="Loading system overview..." />
+        <div className="superadmin-dashboard__loading" aria-busy="true">
+          <section className="superadmin-dashboard__metrics">
+            <MetricCardSkeleton />
+            <MetricCardSkeleton />
+            <MetricCardSkeleton />
+            <MetricCardSkeleton />
+          </section>
+          <div className="superadmin-dashboard__columns core-space--margin-top-4">
+            <DashboardPanelSkeleton rows={4} />
+            <DashboardPanelSkeleton rows={4} />
+          </div>
         </div>
       ) : data ? (
         <>
@@ -118,10 +128,18 @@ export const SuperadminDashboard = () => {
               <p>Go directly to common platform management tasks.</p>
             </div>
             <nav aria-label="Superadmin quick actions">
-              <Link to="/superadmin/schools/new">Add a school</Link>
-              <Link to="/superadmin/schools">Manage schools</Link>
-              <Link to="/superadmin/admins">Manage administrators</Link>
-              <Link to="/superadmin/users">Manage users</Link>
+              <Link to="/superadmin/schools/new">
+                <AppIcon name="plus" aria-hidden="true" /> Add a school
+              </Link>
+              <Link to="/superadmin/schools">
+                <AppIcon name="building" aria-hidden="true" /> Manage schools
+              </Link>
+              <Link to="/superadmin/admins">
+                <AppIcon name="shield" aria-hidden="true" /> Manage administrators
+              </Link>
+              <Link to="/superadmin/users">
+                <AppIcon name="users" aria-hidden="true" /> Manage users
+              </Link>
             </nav>
           </section>
 

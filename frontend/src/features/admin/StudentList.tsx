@@ -14,9 +14,11 @@ import { academicApi } from '../../api/academic';
 import { useAuth } from '../../auth/AuthContext';
 import { DataTable, type Column } from '../../components/table/DataTable';
 import { Alert } from '../../components/common/Alert';
+import { Badge } from '../../components/common/Badge';
 import { Button } from '../../components/common/Button';
 import { Modal } from '../../components/common/Modal';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
+import { Input, SelectInput } from '../../components/form/FormField';
 import { StudentImportDialog } from './StudentImportDialog';
 import { downloadAuthenticatedFile, saveDownloadedFile, EXPORT_TIMEOUT_MS } from '../../api/client';
 import './AdminDirectory.css';
@@ -313,9 +315,9 @@ export const StudentList: React.FC = () => {
       sortable: true,
       align: 'center',
       accessor: (row) => (
-        <span className="directory-tag directory-tag--neutral">
+        <Badge variant="outline" className="directory-tag directory-tag--neutral">
           {row.gender === 'M' ? 'Male' : row.gender === 'F' ? 'Female' : row.gender || '—'}
-        </span>
+        </Badge>
       ),
     },
     {
@@ -353,9 +355,9 @@ export const StudentList: React.FC = () => {
       sortable: true,
       align: 'center',
       accessor: (row) => (
-        <span className={`directory-tag ${row.is_active ? 'directory-tag--active' : 'directory-tag--inactive'}`}>
+        <Badge variant={row.is_active ? 'success' : 'danger'} className="directory-tag">
           {row.is_active ? 'Active' : 'Inactive'}
-        </span>
+        </Badge>
       ),
     },
     {
@@ -396,14 +398,13 @@ export const StudentList: React.FC = () => {
           {isSuperadmin && (
             <label className="directory-page__scope">
               <span>School</span>
-              <select
-                className="core-select"
+              <SelectInput
                 value={selectedSchoolId}
                 onChange={(event) => setSelectedSchoolId(event.target.value === 'all' ? 'all' : Number(event.target.value))}
               >
                 <option value="all">All schools</option>
                 {schools.map((school) => <option key={school.id} value={school.id}>{school.name}</option>)}
-              </select>
+              </SelectInput>
             </label>
           )}
           <button className="directory-page__action" type="button" onClick={loadStudents} disabled={loading}>
@@ -453,10 +454,10 @@ export const StudentList: React.FC = () => {
       </div>
 
       <div className="directory-filters" aria-label="Student filters">
-        <label><span>Form</span><select className="core-select" value={formFilterId} onChange={(event) => setFormFilterId(event.target.value === 'all' ? 'all' : Number(event.target.value))}><option value="all">All forms</option>{lookups?.forms?.map((form) => <option key={form.id} value={form.id}>{form.name}</option>)}</select></label>
-        <label><span>Learning area</span><select className="core-select" value={learningAreaFilterId} onChange={(event) => setLearningAreaFilterId(event.target.value === 'all' ? 'all' : Number(event.target.value))}><option value="all">All areas</option>{lookups?.learning_areas?.map((area) => <option key={area.id} value={area.id}>{area.name}</option>)}</select></label>
-        <label><span>Demographic</span><select className="core-select" value={genderFilter} onChange={(event) => setGenderFilter(event.target.value)}><option value="all">All</option><option value="F">Female only</option><option value="M">Male only</option></select></label>
-        <label><span>Class</span><select className="core-select" value={classFilterId} onChange={(event) => setClassFilterId(event.target.value === 'all' ? 'all' : Number(event.target.value))}><option value="all">All classes</option>{lookups?.classes?.map((classItem) => <option key={classItem.id} value={classItem.id}>{classItem.name}</option>)}</select></label>
+        <label><span>Form</span><SelectInput value={formFilterId} onChange={(event) => setFormFilterId(event.target.value === 'all' ? 'all' : Number(event.target.value))}><option value="all">All forms</option>{lookups?.forms?.map((form) => <option key={form.id} value={form.id}>{form.name}</option>)}</SelectInput></label>
+        <label><span>Learning area</span><SelectInput value={learningAreaFilterId} onChange={(event) => setLearningAreaFilterId(event.target.value === 'all' ? 'all' : Number(event.target.value))}><option value="all">All areas</option>{lookups?.learning_areas?.map((area) => <option key={area.id} value={area.id}>{area.name}</option>)}</SelectInput></label>
+        <label><span>Demographic</span><SelectInput value={genderFilter} onChange={(event) => setGenderFilter(event.target.value)}><option value="all">All</option><option value="F">Female only</option><option value="M">Male only</option></SelectInput></label>
+        <label><span>Class</span><SelectInput value={classFilterId} onChange={(event) => setClassFilterId(event.target.value === 'all' ? 'all' : Number(event.target.value))}><option value="all">All classes</option>{lookups?.classes?.map((classItem) => <option key={classItem.id} value={classItem.id}>{classItem.name}</option>)}</SelectInput></label>
       </div>
 
       <DataTable<StudentListItem>
@@ -511,15 +512,15 @@ export const StudentList: React.FC = () => {
       >
         <form id="student-admin-form" className="directory-form" onSubmit={handleFormSubmit}>
           {formError && <Alert variant="danger" className="directory-form__error">{formError}</Alert>}
-          <label className="core-field"><span className="core-field__label">Full name *</span><input className="core-input" required value={formData.full_name} onChange={(event) => setFormData({ ...formData, full_name: event.target.value })} /></label>
+          <label className="core-field"><span className="core-field__label">Full name *</span><Input required value={formData.full_name} onChange={(event) => setFormData({ ...formData, full_name: event.target.value })} /></label>
           <div className="directory-form__grid">
-            <label className="core-field"><span className="core-field__label">Date of birth *</span><input className="core-input" type="date" required value={formData.date_of_birth} onChange={(event) => setFormData({ ...formData, date_of_birth: event.target.value })} /></label>
-            <label className="core-field"><span className="core-field__label">Admission date *</span><input className="core-input" type="date" required value={formData.admission_date} onChange={(event) => setFormData({ ...formData, admission_date: event.target.value })} /></label>
-            <label className="core-field"><span className="core-field__label">Gender *</span><select className="core-select" required value={formData.gender} onChange={(event) => setFormData({ ...formData, gender: event.target.value })}><option value="">Select gender</option><option value="F">Female</option><option value="M">Male</option></select></label>
-            <label className="core-field"><span className="core-field__label">Parent contact *</span><input className="core-input" required value={formData.parent_contact} onChange={(event) => setFormData({ ...formData, parent_contact: event.target.value })} /></label>
-            <label className="core-field"><span className="core-field__label">Email</span><input className="core-input" type="email" value={formData.email} onChange={(event) => setFormData({ ...formData, email: event.target.value })} /></label>
-            <label className="core-field"><span className="core-field__label">Form</span><select className="core-select" value={formData.form} onChange={(event) => setFormData({ ...formData, form: event.target.value ? Number(event.target.value) : '' })}><option value="">No form</option>{lookups?.forms?.map((form) => <option key={form.id} value={form.id}>{form.name}</option>)}</select></label>
-            <label className="core-field"><span className="core-field__label">Learning area</span><select className="core-select" value={formData.learning_area} onChange={(event) => setFormData({ ...formData, learning_area: event.target.value ? Number(event.target.value) : '' })}><option value="">No learning area</option>{lookups?.learning_areas?.map((area) => <option key={area.id} value={area.id}>{area.name}</option>)}</select></label>
+            <label className="core-field"><span className="core-field__label">Date of birth *</span><Input type="date" required value={formData.date_of_birth} onChange={(event) => setFormData({ ...formData, date_of_birth: event.target.value })} /></label>
+            <label className="core-field"><span className="core-field__label">Admission date *</span><Input type="date" required value={formData.admission_date} onChange={(event) => setFormData({ ...formData, admission_date: event.target.value })} /></label>
+            <label className="core-field"><span className="core-field__label">Gender *</span><SelectInput required value={formData.gender} onChange={(event) => setFormData({ ...formData, gender: event.target.value })}><option value="">Select gender</option><option value="F">Female</option><option value="M">Male</option></SelectInput></label>
+            <label className="core-field"><span className="core-field__label">Parent contact *</span><Input required value={formData.parent_contact} onChange={(event) => setFormData({ ...formData, parent_contact: event.target.value })} /></label>
+            <label className="core-field"><span className="core-field__label">Email</span><Input type="email" value={formData.email} onChange={(event) => setFormData({ ...formData, email: event.target.value })} /></label>
+            <label className="core-field"><span className="core-field__label">Form</span><SelectInput value={formData.form} onChange={(event) => setFormData({ ...formData, form: event.target.value ? Number(event.target.value) : '' })}><option value="">No form</option>{lookups?.forms?.map((form) => <option key={form.id} value={form.id}>{form.name}</option>)}</SelectInput></label>
+            <label className="core-field"><span className="core-field__label">Learning area</span><SelectInput value={formData.learning_area} onChange={(event) => setFormData({ ...formData, learning_area: event.target.value ? Number(event.target.value) : '' })}><option value="">No learning area</option>{lookups?.learning_areas?.map((area) => <option key={area.id} value={area.id}>{area.name}</option>)}</SelectInput></label>
           </div>
         </form>
       </Modal>
@@ -536,14 +537,13 @@ export const StudentList: React.FC = () => {
             {statusFilter === 'all' && (
               <label className="core-field">
                 <span className="core-field__label">Action</span>
-                <select
-                  className="core-select"
+                <SelectInput
                   value={bulkAction}
                   onChange={(event) => setBulkAction(event.target.value as 'archive' | 'restore')}
                 >
                   <option value="archive">Archive selected</option>
                   <option value="restore">Restore selected</option>
-                </select>
+                </SelectInput>
               </label>
             )}
             <div className="core-space--margin-top-2">

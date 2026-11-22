@@ -6,6 +6,7 @@ import { Alert } from '../../components/common/Alert';
 import { Button } from '../../components/common/Button';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 import { getQuestionType } from '../../question-types';
+import './teacher.css';
 
 export const QuizResultDetail: React.FC = () => {
   const { attemptId } = useParams<{ attemptId: string }>();
@@ -30,7 +31,7 @@ export const QuizResultDetail: React.FC = () => {
   if (loading && !result) return <LoadingSpinner size="lg" message="Loading result..." />;
 
   return (
-    <div className="assessment-page core-container core-space--padding-y-4">
+    <div className="assessment-page core-container core-space--padding-y-4 teacher-result-detail-page">
       <div className="core-display-flex core-layout--justify-between core-layout--align-center core-space--margin-bottom-3">
         <Link to="/teacher/results">&larr; Back to results</Link>
         <div className="core-display-flex core-layout--gap-2">
@@ -43,11 +44,22 @@ export const QuizResultDetail: React.FC = () => {
         <>
           <h1 className="core-type--heading-3">{result.quiz_title}</h1>
           <p className="core-text--muted">{result.student_name} · {result.admission_number} · Submitted {result.submitted_at ? new Date(result.submitted_at).toLocaleString() : '—'}</p>
-          <div className="core-card core-shadow--sm core-border--none core-space--margin-bottom-4">
-            <div className="core-card__body core-display-flex core-layout--wrap core-layout--gap-4">
-              <div><div className="core-type--small core-text--muted">Score</div><strong>{result.score}/{result.total_marks}</strong></div>
-              <div><div className="core-type--small core-text--muted">Percentage</div><strong>{result.percentage}%</strong></div>
-              <div><div className="core-type--small core-text--muted">Grading</div><strong>{result.is_graded ? 'Complete' : 'Pending'}</strong></div>
+          <div className="core-card core-shadow--sm core-border--none core-space--margin-bottom-4 teacher-result-summary">
+            <div className="core-card__body teacher-result-summary__grid">
+              <div className="teacher-result-summary__item">
+                <div className="core-type--small core-text--muted">Score</div>
+                <strong className="teacher-result-summary__value">{result.score}/{result.total_marks}</strong>
+              </div>
+              <div className="teacher-result-summary__item">
+                <div className="core-type--small core-text--muted">Percentage</div>
+                <strong className="teacher-result-summary__value">{result.percentage}%</strong>
+              </div>
+              <div className="teacher-result-summary__item">
+                <div className="core-type--small core-text--muted">Grading</div>
+                <span className={`teacher-status-badge ${result.is_graded ? 'teacher-status-badge--complete' : 'teacher-status-badge--pending'}`}>
+                  {result.is_graded ? 'Complete' : 'Pending'}
+                </span>
+              </div>
             </div>
           </div>
           {result.section_scores && result.section_scores.length > 0 && (
@@ -55,7 +67,7 @@ export const QuizResultDetail: React.FC = () => {
               <div className="core-card__body">
                 <h2 className="core-type--heading-5">Section scores</h2>
                 {result.section_scores.map((section) => (
-                  <div key={section.section_id} className="core-display-flex core-layout--justify-between core-border-bottom core-space--padding-y-2">
+                  <div key={section.section_id} className="core-display-flex core-layout--justify-between core-border-bottom core-space--padding-y-2 teacher-section-score">
                     <span>{section.title}</span>
                     <strong>{section.score} / {section.total_marks}</strong>
                   </div>
@@ -64,10 +76,10 @@ export const QuizResultDetail: React.FC = () => {
             </section>
           )}
           {result.responses.map((response, index) => (
-            <section className="core-card core-shadow--sm core-border--none core-space--margin-bottom-3" key={response.id}>
-              <div className="core-card__header core-surface--white core-display-flex core-layout--justify-between">
+            <section className="core-card core-shadow--sm core-border--none core-space--margin-bottom-3 teacher-result-question" key={response.id}>
+              <div className="core-card__header core-surface--white core-display-flex core-layout--justify-between teacher-result-question__header">
                 <strong>Question {index + 1}</strong>
-                <span>{response.marks_awarded}/{response.marks} marks</span>
+                <span className="teacher-result-score">{response.marks_awarded}/{response.marks} marks</span>
               </div>
               <div className="core-card__body">
                 <p className="question-review__question-title">{response.question_text}</p>
@@ -87,7 +99,7 @@ export const QuizResultDetail: React.FC = () => {
                     />
                   );
                 })()}
-                <p className={`core-space--margin-bottom-1 ${response.is_correct ? 'core-text--success' : 'core-text--danger'}`}>{response.is_correct ? 'Correct' : 'Incorrect'}</p>
+                <p className={`teacher-status-badge ${response.is_correct ? 'teacher-status-badge--passed' : 'teacher-status-badge--failed'}`}>{response.is_correct ? 'Correct' : 'Incorrect'}</p>
                 {response.grading_notes && <p className="core-text--muted core-space--margin-bottom-0"><strong>Grading notes: </strong>{response.grading_notes}</p>}
               </div>
             </section>

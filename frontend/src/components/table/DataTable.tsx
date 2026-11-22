@@ -1,7 +1,9 @@
 import { AppIcon } from '../common/AppIcon';
 import { Fragment, useState, useMemo, type ReactNode } from 'react';
 import { EmptyState } from '../common/EmptyState';
-import { LoadingSpinner } from '../common/LoadingSpinner';
+import { DataTableSkeleton } from '../common/Skeleton';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { cn } from '../../lib/utils';
 import './DataTable.css';
 
 export interface Column<T> {
@@ -116,7 +118,7 @@ export function DataTable<T>({
   };
 
   return (
-    <div className={`data-table-container ${className}`.trim()}>
+    <div className={cn('data-table-container', className)}>
       {/* Top search & controls */}
       {searchable && (
         <div className="data-table__toolbar">
@@ -172,15 +174,25 @@ export function DataTable<T>({
                     scope="col"
                     style={{ width: col.width, cursor: col.sortable ? 'pointer' : 'default' }}
                     data-align={col.align || 'left'}
+                    aria-sort={
+                      isSorted
+                        ? sortDirection === 'asc'
+                          ? 'ascending'
+                          : 'descending'
+                        : undefined
+                    }
                   >
                     {col.sortable ? (
-                      <button className="data-table__sort" type="button" onClick={() => handleSort(col.id, col.sortable)}>
+                      <button
+                        className="data-table__sort"
+                        type="button"
+                        onClick={() => handleSort(col.id, col.sortable)}
+                      >
                         <span>{col.header}</span>
                         <AppIcon
                           name={isSorted ? sortDirection === 'asc' ? 'arrowUp' : 'arrowDown' : 'arrowDownUp'}
                           className="data-table__sort-icon"
-                          aria-label={isSorted ? `Sorted ${sortDirection === 'asc' ? 'ascending' : 'descending'}` : undefined}
-                          aria-hidden={isSorted ? undefined : true}
+                          aria-hidden="true"
                         />
                       </button>
                     ) : col.header}
@@ -193,7 +205,12 @@ export function DataTable<T>({
             {loading ? (
               <tr>
                 <td colSpan={columns.length} className="data-table__state">
-                  <LoadingSpinner message="Loading records..." />
+                  <DataTableSkeleton
+                    rows={Math.min(pageSize, 5)}
+                    columns={columns.length}
+                    searchable={false}
+                    className="data-table__loading-skeleton"
+                  />
                 </td>
               </tr>
             ) : paginatedData.length === 0 ? (
@@ -249,7 +266,7 @@ export function DataTable<T>({
                   disabled={currentPage === 1}
                   aria-label="Previous page"
                 >
-                  &laquo;
+                  <ChevronLeft aria-hidden="true" size={16} />
                 </button>
               </li>
               {Array.from({ length: totalPages }, (_, i) => i + 1)
@@ -287,7 +304,7 @@ export function DataTable<T>({
                   disabled={currentPage === totalPages}
                   aria-label="Next page"
                 >
-                  &raquo;
+                  <ChevronRight aria-hidden="true" size={16} />
                 </button>
               </li>
             </ul>

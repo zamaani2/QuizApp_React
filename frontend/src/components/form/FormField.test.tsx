@@ -34,5 +34,6 @@ describe('FormField Primitive', () => {
     const errorEl = screen.getByRole('alert');
     expect(errorEl).toHaveTextContent('Invalid email address');
     expect(screen.getByRole('textbox')).toHaveClass('core-input--invalid');
+    expect(screen.getByRole('textbox')).toHaveAttribute('aria-invalid', 'true');
   });
 });

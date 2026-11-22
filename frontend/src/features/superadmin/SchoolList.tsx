@@ -5,6 +5,7 @@ import type { SuperadminSchool } from '../../types';
 import { DataTable, type Column } from '../../components/table/DataTable';
 import { Alert } from '../../components/common/Alert';
 import { Button } from '../../components/common/Button';
+import { AppIcon } from '../../components/common/AppIcon';
 
 export const SchoolList: React.FC = () => {
   const [schools, setSchools] = useState<SuperadminSchool[]>([]);
@@ -164,10 +165,10 @@ export const SchoolList: React.FC = () => {
         </div>
         <div className="core-display-flex core-layout--gap-2">
           <Button variant="secondary" size="sm" onClick={loadSchools} disabled={loading}>
-            Refresh
+            <AppIcon name={loading ? 'refresh' : 'rotateClockwise'} aria-hidden="true" /> Refresh
           </Button>
           <Link to="/superadmin/schools/new" className="core-button core-button--sm core-button--primary">
-            Add School
+            <AppIcon name="plus" aria-hidden="true" /> Add School
           </Link>
         </div>
       </div>
@@ -181,7 +182,7 @@ export const SchoolList: React.FC = () => {
       {/* Overview Cards */}
       <div className="core-grid core-grid--gap-3 core-space--margin-bottom-4">
         <div className="core-grid__span-12 core-grid__span-sm-6 core-grid__span-md-3">
-          <div className="core-card core-shadow--sm core-border--none core-border--start core-border--primary core-border--width-4">
+          <div className="core-card core-shadow--sm core-border--none core-border--start core-border--primary core-border--width-4" style={{ borderRadius: '12px' }}>
             <div className="core-card__body">
               <div className="core-text--muted core-type--small core-text--uppercase core-type--weight-bold">Total Schools</div>
               <div className="core-type--heading-3 core-type--weight-bold core-text--dark core-space--margin-top-2 core-space--margin-bottom-0">{schools.length}</div>
@@ -189,7 +190,7 @@ export const SchoolList: React.FC = () => {
           </div>
         </div>
         <div className="core-grid__span-12 core-grid__span-sm-6 core-grid__span-md-3">
-          <div className="core-card core-shadow--sm core-border--none core-border--start core-border--success core-border--width-4">
+          <div className="core-card core-shadow--sm core-border--none core-border--start core-border--success core-border--width-4" style={{ borderRadius: '12px' }}>
             <div className="core-card__body">
               <div className="core-text--muted core-type--small core-text--uppercase core-type--weight-bold">Active Schools</div>
               <div className="core-type--heading-3 core-type--weight-bold core-text--dark core-space--margin-top-2 core-space--margin-bottom-0">{activeCount}</div>
@@ -226,7 +227,7 @@ export const SchoolList: React.FC = () => {
         </Button>
       </div>
 
-      <div className="core-card core-shadow--sm core-border--none">
+      <div className="core-card core-shadow--sm core-border--none" style={{ borderRadius: '12px', overflow: 'hidden' }}>
         <div className="core-card__body core-space--padding-0">
           <DataTable<SuperadminSchool>
             columns={columns}

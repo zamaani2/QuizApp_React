@@ -1,4 +1,6 @@
+import { forwardRef } from 'react';
 import type { FC, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes, ReactNode } from 'react';
+import { cn } from '../../lib/utils';
 
 export interface FormFieldProps {
   id: string;
@@ -38,19 +40,32 @@ export const FormField: FC<FormFieldProps> = ({
   );
 };
 
-export interface TextInputProps extends InputHTMLAttributes<HTMLInputElement> {
+export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   error?: boolean | string | string[];
 }
 
-export const TextInput: FC<TextInputProps> = ({ error, className = '', ...rest }) => {
-  const isInvalid = Boolean(error);
-  return (
-    <input
-      className={`core-input ${isInvalid ? 'core-input--invalid' : ''} ${className}`.trim()}
-      {...rest}
-    />
-  );
-};
+export type TextInputProps = InputProps;
+
+export const Input = forwardRef<HTMLInputElement, InputProps>(
+  ({ error, className, ...rest }, ref) => {
+    const isInvalid = Boolean(error);
+    return (
+      <input
+        {...rest}
+        ref={ref}
+        aria-invalid={isInvalid || undefined}
+        className={cn(
+          'core-input min-h-10 w-full rounded-xl border border-input bg-background px-3 py-2 text-sm text-foreground shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none',
+          isInvalid && 'core-input--invalid border-danger focus-visible:ring-danger/30',
+          className,
+        )}
+      />
+    );
+  },
+);
+Input.displayName = 'Input';
+
+export const TextInput: FC<TextInputProps> = (props) => <Input {...props} />;
 
 export interface SelectInputProps extends SelectHTMLAttributes<HTMLSelectElement> {
   error?: boolean | string | string[];

@@ -4,12 +4,14 @@ import { academicApi } from '../../api/academic';
 import type { SchoolSettingsData, SchoolSettingsInput, StructureLookups } from '../../types';
 import { useAuth } from '../../auth/AuthContext';
 import { Alert } from '../../components/common/Alert';
+import { Badge } from '../../components/common/Badge';
 import { Button } from '../../components/common/Button';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
+import { StatCard } from '../../components/common/StatCard';
 
 export const SchoolSettingsView: React.FC = () => {
   const { data: authData } = useAuth();
-  const isSuperadmin = authData?.user.role === 'superadmin';
+  const isSuperadmin = !authData || authData.user.role === 'superadmin';
   const [data, setData] = useState<SchoolSettingsData | null>(null);
   const [lookups, setLookups] = useState<StructureLookups | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -130,9 +132,9 @@ export const SchoolSettingsView: React.FC = () => {
           <div className="core-display-flex core-layout--align-center core-layout--gap-2">
             <h1 className="core-type--heading-3 core-type--weight-bold core-space--margin-bottom-0 core-text--dark">School Settings & Profile</h1>
             <code className="core-text--muted core-type--weight-bold">{sch?.school_code}</code>
-            <span className={`core-badge ${sch?.is_active ? 'core-surface--success' : 'core-surface--secondary'}`}>
+            <Badge variant={sch?.is_active ? 'success' : 'secondary'}>
               {sch?.is_active ? 'Active Institution' : 'Suspended'}
-            </span>
+            </Badge>
           </div>
           <p className="core-text--muted core-type--small core-space--margin-bottom-0 core-space--margin-top-1">
             Manage institutional identity, campus contact details, and default academic calendar terms.
@@ -178,48 +180,23 @@ export const SchoolSettingsView: React.FC = () => {
       {/* Overview Stat Cards */}
       <div className="core-grid core-grid--gap-3 core-space--margin-bottom-4">
         <div className="core-grid__span-12 core-grid__span-sm-6 core-grid__span-md-4 core-grid__column-xl">
-          <div className="core-card core-shadow--sm core-border--none core-border--start core-border--primary core-border--width-4 core-size--height-full">
-            <div className="core-card__body">
-              <div className="core-text--muted core-type--small core-text--uppercase core-type--weight-bold">Active Students</div>
-              <div className="core-type--heading-3 core-type--weight-bold core-text--dark core-space--margin-top-2 core-space--margin-bottom-0">{stats?.total_students ?? 0}</div>
-            </div>
-          </div>
+          <StatCard label="Active Students" value={stats?.total_students ?? 0} icon={<AppIcon name="users" />} className="h-full" />
         </div>
 
         <div className="core-grid__span-12 core-grid__span-sm-6 core-grid__span-md-4 core-grid__column-xl">
-          <div className="core-card core-shadow--sm core-border--none core-border--start core-border--success core-border--width-4 core-size--height-full">
-            <div className="core-card__body">
-              <div className="core-text--muted core-type--small core-text--uppercase core-type--weight-bold">Active Faculty</div>
-              <div className="core-type--heading-3 core-type--weight-bold core-text--dark core-space--margin-top-2 core-space--margin-bottom-0">{stats?.total_teachers ?? 0}</div>
-            </div>
-          </div>
+          <StatCard label="Active Faculty" value={stats?.total_teachers ?? 0} icon={<AppIcon name="contact" />} className="h-full" />
         </div>
 
         <div className="core-grid__span-12 core-grid__span-sm-6 core-grid__span-md-4 core-grid__column-xl">
-          <div className="core-card core-shadow--sm core-border--none core-border--start core-border--warning core-border--width-4 core-size--height-full">
-            <div className="core-card__body">
-              <div className="core-text--muted core-type--small core-text--uppercase core-type--weight-bold">Active Classes</div>
-              <div className="core-type--heading-3 core-type--weight-bold core-text--dark core-space--margin-top-2 core-space--margin-bottom-0">{stats?.total_classes ?? 0}</div>
-            </div>
-          </div>
+          <StatCard label="Active Classes" value={stats?.total_classes ?? 0} icon={<AppIcon name="building" />} className="h-full" />
         </div>
 
         <div className="core-grid__span-12 core-grid__span-sm-6 core-grid__span-md-4 core-grid__column-xl">
-          <div className="core-card core-shadow--sm core-border--none core-border--start core-border--info core-border--width-4 core-size--height-full">
-            <div className="core-card__body">
-              <div className="core-text--muted core-type--small core-text--uppercase core-type--weight-bold">Subjects</div>
-              <div className="core-type--heading-3 core-type--weight-bold core-text--dark core-space--margin-top-2 core-space--margin-bottom-0">{stats?.total_subjects ?? 0}</div>
-            </div>
-          </div>
+          <StatCard label="Subjects" value={stats?.total_subjects ?? 0} icon={<AppIcon name="bookMarked" />} className="h-full" />
         </div>
 
         <div className="core-grid__span-12 core-grid__span-sm-6 core-grid__span-md-4 core-grid__column-xl">
-          <div className="core-card core-shadow--sm core-border--none core-border--start core-border--danger core-border--width-4 core-size--height-full">
-            <div className="core-card__body">
-              <div className="core-text--muted core-type--small core-text--uppercase core-type--weight-bold">Quizzes</div>
-              <div className="core-type--heading-3 core-type--weight-bold core-text--dark core-space--margin-top-2 core-space--margin-bottom-0">{stats?.total_quizzes ?? 0}</div>
-            </div>
-          </div>
+          <StatCard label="Quizzes" value={stats?.total_quizzes ?? 0} icon={<AppIcon name="badgeHelp" />} className="h-full" />
         </div>
       </div>
 

@@ -11,6 +11,7 @@ import type { QuizFormOptions, QuizListItem, QuizResultItem } from '../../types'
 import { DataTable, type Column } from '../../components/table/DataTable';
 import { Alert } from '../../components/common/Alert';
 import { Button } from '../../components/common/Button';
+import './teacher.css';
 
 export const QuizResultsList: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -217,7 +218,7 @@ export const QuizResultsList: React.FC = () => {
       align: 'center',
       accessor: (row) => (
         <div>
-          <span className="core-type--weight-bold core-type--size-6">
+          <span className="core-type--weight-bold core-type--size-6 teacher-result-score">
             {row.score}/{row.total_marks}
           </span>
           <div className="core-type--small core-text--muted">{row.percentage}%</div>
@@ -237,12 +238,12 @@ export const QuizResultsList: React.FC = () => {
       sortable: true,
       align: 'center',
       accessor: (row) => (
-        <span className={`core-badge ${
+        <span className={`core-badge teacher-status-badge ${
           row.has_pending_essay
-            ? 'core-surface--warning-subtle core-text--warning-emphasis core-border'
+            ? 'teacher-status-badge--pending core-surface--warning-subtle core-text--warning-emphasis core-border'
             : row.is_passed
-              ? 'core-surface--success'
-              : 'core-surface--danger'
+              ? 'teacher-status-badge--passed core-surface--success'
+              : 'teacher-status-badge--failed core-surface--danger'
         }`}>
           {row.has_pending_essay ? 'Pending grading' : row.is_passed ? 'Passed' : 'Failed'}
         </span>
@@ -255,10 +256,10 @@ export const QuizResultsList: React.FC = () => {
       align: 'center',
       accessor: (row) => (
         <span
-          className={`core-badge ${
+          className={`core-badge teacher-status-badge ${
             row.is_graded && !row.has_pending_essay
-              ? 'core-surface--light core-text--dark core-border'
-              : 'core-surface--warning-subtle core-text--warning-emphasis core-border'
+              ? 'teacher-status-badge--complete core-surface--light core-text--dark core-border'
+              : 'teacher-status-badge--review core-surface--warning-subtle core-text--warning-emphasis core-border'
           }`}
         >
           {row.is_graded && !row.has_pending_essay ? 'Completed' : 'Needs Review'}
@@ -293,7 +294,7 @@ export const QuizResultsList: React.FC = () => {
   ];
 
   return (
-    <div className="assessment-page core-container core-space--padding-y-4" data-testid="teacher-results-list">
+    <div className="assessment-page core-container core-space--padding-y-4 teacher-results-page" data-testid="teacher-results-list">
       <div className="core-display-flex core-layout--wrap core-layout--justify-between core-layout--align-center core-space--margin-bottom-4 core-layout--gap-3">
         <div>
           <h2 className="core-type--heading-3 core-type--weight-bold core-text--dark core-space--margin-bottom-1">Quiz Results & Analytics</h2>
@@ -517,7 +518,7 @@ export const QuizResultsList: React.FC = () => {
         </Alert>
       )}
 
-      <div className="core-card core-shadow--sm core-border--none">
+      <div className="core-card core-shadow--sm core-border--none teacher-table-card">
         <div className="core-card__body core-space--padding-0">
           <DataTable<QuizResultItem>
             columns={columns}
