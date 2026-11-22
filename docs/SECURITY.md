@@ -15,8 +15,8 @@ Removing the environment files from the current Git index does not erase their
 contents from earlier commits. Coordinate a history rewrite and remote update
 before treating repository history as purged; rotate credentials regardless.
 
-For Vercel, keep `DEBUG` disabled and configure any custom production hostnames
-as deployment environment variables. `VERCEL_URL` is also allowed by Django
-when the platform supplies it. Do not use wildcard hosts. Keep local secrets in
+Vercel is not a supported deployment target. Use the documented Docker Compose
+deployment, which provides the persistent database and shared Redis cache
+required by the application. Do not use wildcard hosts. Keep local secrets in
 an ignored `.env` file and configure only explicit local or LAN hostnames in
 `ALLOWED_HOSTS`.

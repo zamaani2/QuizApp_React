@@ -15,6 +15,10 @@ export const StudentEnrollmentsManager: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [page, setPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(50);
+  const [totalCount, setTotalCount] = useState<number>(0);
+  const [search, setSearch] = useState<string>('');
 
   // Filters
   const [selectedSchoolId, setSelectedSchoolId] = useState<number | 'all'>('all');
@@ -72,20 +76,26 @@ export const StudentEnrollmentsManager: React.FC = () => {
           selectedSchoolId === 'all' ? undefined : selectedSchoolId,
         ),
         allocationsApi.getEnrollments({
+          search,
           class_id: selectedClassId === 'all' ? undefined : selectedClassId,
           student_id: selectedStudentId === 'all' ? undefined : selectedStudentId,
           is_active: activeFilter === 'true' ? true : activeFilter === 'false' ? false : undefined,
           school_id: selectedSchoolId === 'all' ? undefined : selectedSchoolId,
+          page,
+          page_size: pageSize,
         }),
       ]);
       setLookups(lookupRes);
       setEnrollments(enrRes.enrollments);
+      setTotalCount(typeof enrRes.count === 'number' ? enrRes.count : enrRes.enrollments.length);
+      setPage(enrRes.page ?? page);
+      setPageSize(enrRes.page_size ?? pageSize);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load enrollment records.');
     } finally {
       setLoading(false);
     }
-  }, [selectedSchoolId, selectedClassId, selectedStudentId, activeFilter]);
+  }, [selectedSchoolId, selectedClassId, selectedStudentId, activeFilter, search, page, pageSize]);
 
   useEffect(() => {
     loadData();
@@ -502,7 +512,7 @@ export const StudentEnrollmentsManager: React.FC = () => {
           <div className="core-display-flex core-layout--align-center core-layout--gap-2">
             <h1>Student Class Enrollments</h1>
             <span className="enrollment-admin__record-count">
-              {enrollments.length} Records
+              {totalCount} Records
             </span>
           </div>
           <p className="enrollment-admin__description">
@@ -569,6 +579,7 @@ export const StudentEnrollmentsManager: React.FC = () => {
                     setSelectedClassId('all');
                     setSelectedStudentId('all');
                     setSelectedEnrollmentIds([]);
+                    setPage(1);
                   }}
                 >
                   <option value="all">All schools</option>
@@ -585,9 +596,10 @@ export const StudentEnrollmentsManager: React.FC = () => {
                 id="filter-class"
                 className="core-field__select core-field__select--sm"
                 value={selectedClassId}
-                onChange={(e) =>
-                  setSelectedClassId(e.target.value === 'all' ? 'all' : Number(e.target.value))
-                }
+                onChange={(e) => {
+                  setSelectedClassId(e.target.value === 'all' ? 'all' : Number(e.target.value));
+                  setPage(1);
+                }}
               >
                 <option value="all">All Classes</option>
                 {lookups?.classes.map((c) => (
@@ -607,6 +619,7 @@ export const StudentEnrollmentsManager: React.FC = () => {
                 onChange={(event) => {
                   setSelectedStudentId(event.target.value === 'all' ? 'all' : Number(event.target.value));
                   setSelectedEnrollmentIds([]);
+                  setPage(1);
                 }}
               >
                 <option value="all">All students</option>
@@ -625,21 +638,30 @@ export const StudentEnrollmentsManager: React.FC = () => {
                 <button
                   type="button"
                   className={`core-button ${activeFilter === 'true' ? 'core-button--primary' : 'core-button--outline-secondary'}`}
-                  onClick={() => setActiveFilter('true')}
+                  onClick={() => {
+                    setActiveFilter('true');
+                    setPage(1);
+                  }}
                 >
                   Active Only
                 </button>
                 <button
                   type="button"
                   className={`core-button ${activeFilter === 'false' ? 'core-button--primary' : 'core-button--outline-secondary'}`}
-                  onClick={() => setActiveFilter('false')}
+                  onClick={() => {
+                    setActiveFilter('false');
+                    setPage(1);
+                  }}
                 >
                   Inactive / Past
                 </button>
                 <button
                   type="button"
                   className={`core-button ${activeFilter === 'all' ? 'core-button--primary' : 'core-button--outline-secondary'}`}
-                  onClick={() => setActiveFilter('all')}
+                  onClick={() => {
+                    setActiveFilter('all');
+                    setPage(1);
+                  }}
                 >
                   All
                 </button>
@@ -668,7 +690,45 @@ export const StudentEnrollmentsManager: React.FC = () => {
             loading={loading}
             emptyTitle="No student enrollments found."
             searchPlaceholder="Search enrollments by student name, admission number, or class..."
+            onSearchChange={(query) => {
+              setSearch(query);
+              setPage(1);
+            }}
+            onPageSizeChange={(nextPageSize) => {
+              setPageSize(nextPageSize);
+              setPage(1);
+            }}
+            defaultPageSize={pageSize}
+            hidePagination
           />
+          <div className="data-table__pagination-bar core-space--padding-3">
+            <span className="data-table__range">
+              Showing {totalCount > 0 ? (page - 1) * pageSize + 1 : 0}–{Math.min(page * pageSize, totalCount)} of {totalCount}
+            </span>
+            <div className="data-table__pagination">
+              <Button
+                variant="outline-secondary"
+                size="sm"
+                disabled={page <= 1 || loading}
+                onClick={() => setPage((current) => Math.max(1, current - 1))}
+                aria-label="Previous page"
+              >
+                Previous
+              </Button>
+              <span className="core-type--small core-text--muted core-space--padding-x-2">
+                Page {page} of {Math.max(1, Math.ceil(totalCount / pageSize))}
+              </span>
+              <Button
+                variant="outline-secondary"
+                size="sm"
+                disabled={page >= Math.ceil(totalCount / pageSize) || loading}
+                onClick={() => setPage((current) => Math.min(Math.ceil(totalCount / pageSize), current + 1))}
+                aria-label="Next page"
+              >
+                Next
+              </Button>
+            </div>
+          </div>
         </div>
       </div>
 

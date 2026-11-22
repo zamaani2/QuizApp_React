@@ -68,6 +68,8 @@ export const QuizSettings: React.FC = () => {
   const [randomizeAnswers, setRandomizeAnswers] = useState(false);
 
   const [requirePassword, setRequirePassword] = useState(false);
+  const [passwordSet, setPasswordSet] = useState(false);
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [quizPassword, setQuizPassword] = useState('');
   const [showPasswordText, setShowPasswordText] = useState(false);
 
@@ -132,7 +134,9 @@ export const QuizSettings: React.FC = () => {
     setRandomizeAnswers(Boolean(quiz.randomize_answers));
 
     setRequirePassword(Boolean(quiz.require_password));
-    setQuizPassword(quiz.quiz_password || '');
+    setPasswordSet(Boolean(quiz.password_set || quiz.quiz_password));
+    setIsChangingPassword(false);
+    setQuizPassword('');
 
     setAcademicYearId(quiz.academic_year_id ?? null);
     setTermId(quiz.term_id ?? null);
@@ -204,7 +208,14 @@ export const QuizSettings: React.FC = () => {
     if (randomizeAnswers !== Boolean(initialQuiz.randomize_answers)) return true;
 
     if (requirePassword !== Boolean(initialQuiz.require_password)) return true;
-    if (requirePassword && quizPassword !== (initialQuiz.quiz_password || '')) return true;
+    if (requirePassword) {
+      const initialHasPassword = Boolean(initialQuiz.password_set || initialQuiz.quiz_password);
+      if (initialHasPassword) {
+        if (isChangingPassword && quizPassword.trim().length > 0) return true;
+      } else {
+        if (quizPassword.trim().length > 0) return true;
+      }
+    }
 
     if (academicYearId !== (initialQuiz.academic_year_id ?? null)) return true;
     if (termId !== (initialQuiz.term_id ?? null)) return true;
@@ -229,6 +240,7 @@ export const QuizSettings: React.FC = () => {
     randomizeQuestions,
     randomizeAnswers,
     requirePassword,
+    isChangingPassword,
     quizPassword,
     academicYearId,
     termId,
@@ -305,7 +317,7 @@ export const QuizSettings: React.FC = () => {
       }
     }
 
-    if (requirePassword && !quizPassword.trim()) {
+    if (requirePassword && (!passwordSet || isChangingPassword) && !quizPassword.trim()) {
       setError('Password is required when password protection is enabled.');
       return;
     }
@@ -332,7 +344,7 @@ export const QuizSettings: React.FC = () => {
       randomize_questions: randomizeQuestions,
       randomize_answers: randomizeAnswers,
       require_password: requirePassword,
-      quiz_password: requirePassword ? quizPassword.trim() : null,
+      quiz_password: requirePassword ? (quizPassword.trim() || undefined) : null,
       academic_year_id: academicYearId,
       term_id: termId,
     };
@@ -979,7 +991,14 @@ export const QuizSettings: React.FC = () => {
                   type="checkbox"
                   className="core-field__check-input"
                   checked={requirePassword}
-                  onChange={(e) => setRequirePassword(e.target.checked)}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setRequirePassword(checked);
+                    if (!checked) {
+                      setIsChangingPassword(false);
+                      setQuizPassword('');
+                    }
+                  }}
                 />
                 <span className="core-field__check-label core-type--weight-semibold">
                   Require password to access quiz
@@ -992,25 +1011,58 @@ export const QuizSettings: React.FC = () => {
                     <label className="core-field__label" htmlFor="settings-password">
                       Quiz Password *
                     </label>
-                    <div className="core-display-flex core-layout--gap-2">
-                      <input
-                        id="settings-password"
-                        type={showPasswordText ? 'text' : 'password'}
-                        className="core-field__input"
-                        placeholder="Enter quiz password..."
-                        value={quizPassword}
-                        onChange={(e) => setQuizPassword(e.target.value)}
-                        required={requirePassword}
-                      />
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => setShowPasswordText(!showPasswordText)}
-                      >
-                        {showPasswordText ? 'Hide' : 'Show'}
-                      </Button>
-                    </div>
+                    {passwordSet && !isChangingPassword ? (
+                      <div className="core-display-flex core-layout--align-center core-layout--gap-2">
+                        <span className="core-badge core-badge--success" data-testid="password-set-badge">
+                          Password set
+                        </span>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          data-testid="change-password-button"
+                          onClick={() => {
+                            setIsChangingPassword(true);
+                            setQuizPassword('');
+                          }}
+                        >
+                          Change
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="core-display-flex core-layout--gap-2">
+                        <input
+                          id="settings-password"
+                          type={showPasswordText ? 'text' : 'password'}
+                          className="core-field__input"
+                          placeholder={passwordSet ? 'Enter new quiz password...' : 'Enter quiz password...'}
+                          value={quizPassword}
+                          onChange={(e) => setQuizPassword(e.target.value)}
+                          required={requirePassword && (!passwordSet || isChangingPassword)}
+                        />
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setShowPasswordText(!showPasswordText)}
+                        >
+                          {showPasswordText ? 'Hide' : 'Show'}
+                        </Button>
+                        {passwordSet && (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => {
+                              setIsChangingPassword(false);
+                              setQuizPassword('');
+                            }}
+                          >
+                            Cancel
+                          </Button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               )}

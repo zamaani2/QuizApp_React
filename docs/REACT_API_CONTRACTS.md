@@ -1141,7 +1141,7 @@ state.
 - **Permissions:** `role in ["admin", "superadmin"]`, scoped to user's school.
 - **Methods:**
   - `GET /api/v1/enrollments/`:
-    - Query Parameters: `search` (student name, admission number, or class name), `class_id`, `student_id`, `is_active` (`true`/`false`), and superadmin-only `school_id`.
+    - Query Parameters: `search` (student name, admission number, or class name), `class_id`, `student_id`, `is_active` (`true`/`false`), superadmin-only `school_id`, and pagination via `page` (1-based) and `page_size` (default `50`, maximum `200`).
     - Response `200 OK`:
       ```json
       {
@@ -1162,9 +1162,29 @@ state.
             "school_name": "Springfield High"
           }
         ],
-        "count": 1
+        "count": 1,
+        "page": 1,
+        "page_size": 50,
+        "results": [
+          {
+            "id": 142,
+            "student_id": 25,
+            "student_name": "Harry Potter",
+            "admission_number": "STD-007",
+            "gender": "M",
+            "assigned_class_id": 4,
+            "class_name": "Form 4 Gryffindor",
+            "academic_year_name": "2026/2027",
+            "date_assigned": "2026-11-01T08:00:00Z",
+            "is_active": true,
+            "assigned_by_name": "Admin Minerva",
+            "school_id": 1,
+            "school_name": "Springfield High"
+          }
+        ]
       }
       ```
+    - `count` is the total after filtering. `results` contains the current page; the existing `enrollments` key remains available for compatibility.
   - `POST /api/v1/enrollments/`:
     - Request: `{"student_id": 25, "class_id": 4}`
     - Logic: Validates active student/class, school ownership, available capacity, and academic-year eligibility. Same-year transfers deactivate the previous row and create a new active `StudentClass`; history is retained. Cross-year moves are handled only by the explicit promotion endpoint below. Repeating the current assignment is idempotent.
@@ -1196,7 +1216,7 @@ The React screen is `/app/admin/enrollments`. Legacy `/enrollments/`, `/enrollme
 - **Permissions:** `role in ["admin", "superadmin"]`, scoped to user's school.
 - **Methods:**
   - `GET /api/v1/teacher-assignments/`:
-    - Query Parameters: `search`, `teacher_id`, `subject_id`, `class_id`, `academic_year_id`, `is_active`
+    - Query Parameters: `search`, `teacher_id`, `subject_id`, `class_id`, `academic_year_id`, `is_active`, and pagination via `page` (1-based) and `page_size` (default `50`, maximum `200`).
     - Response `200 OK`:
       ```json
       {
@@ -1219,9 +1239,31 @@ The React screen is `/app/admin/enrollments`. Legacy `/enrollments/`, `/enrollme
             "previous_teacher_name": null
           }
         ],
-        "count": 1
+        "count": 1,
+        "page": 1,
+        "page_size": 50,
+        "results": [
+          {
+            "id": 88,
+            "assignment_id": "TSA-0088",
+            "teacher_id": 12,
+            "teacher_name": "Prof. Severus Snape",
+            "staff_id": "TCH-004",
+            "subject_id": 3,
+            "subject_code": "POT",
+            "subject_name": "Potions",
+            "class_id": 4,
+            "class_name": "Form 4 Slytherin",
+            "academic_year_id": 1,
+            "academic_year_name": "2026/2027",
+            "date_assigned": "2026-11-01T08:00:00Z",
+            "is_active": true,
+            "previous_teacher_name": null
+          }
+        ]
       }
       ```
+    - `count` is the total after filtering. `results` contains the current page; the existing `assignments` key remains available for compatibility.
   - `POST /api/v1/teacher-assignments/`:
     - Request: `{"teacher_id": 12, "subject_id": 3, "class_id": 4, "academic_year_id": 1}`
     - Logic: Validates that subject is assigned to class via `ClassSubject`, reassigns if previously assigned, and saves.

@@ -1,4 +1,4 @@
-import { apiClient } from './client';
+import { apiClient, downloadAuthenticatedFile, EXPORT_TIMEOUT_MS, IMPORT_TIMEOUT_MS } from './client';
 import type {
   TeacherDashboardData,
   QuizListItem,
@@ -325,6 +325,7 @@ export async function previewQuizQuestions(quizId: number, file: File): Promise<
   return apiClient(`/api/v1/teacher/quizzes/${quizId}/questions/import/`, {
     method: 'POST',
     body: formData,
+    timeout: IMPORT_TIMEOUT_MS,
   });
 }
 
@@ -341,6 +342,7 @@ export async function importQuizQuestions(quizId: number, formData: FormData, sk
   return apiClient(`/api/v1/teacher/quizzes/${quizId}/questions/import/`, {
     method: 'POST',
     body: formData,
+    timeout: IMPORT_TIMEOUT_MS,
   });
 }
 
@@ -453,28 +455,22 @@ export async function exportTeacherResults(
   }
   if (filters.term_id) params.set('term_id', String(filters.term_id));
 
-  const response = await fetch(`/api/v1/teacher/results/export/?${params}`, {
-    method: 'GET',
-    credentials: 'same-origin',
-    headers: { Accept: 'text/csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
-  });
-  if (!response.ok) {
-    let message = response.statusText || `Export failed with status ${response.status}.`;
-    try {
-      const payload = await response.json() as { message?: string };
-      if (payload.message) message = payload.message;
-    } catch {
-      // Keep the HTTP error message when the server does not return JSON.
+  try {
+    const downloaded = await downloadAuthenticatedFile(`/api/v1/teacher/results/export/?${params}`, {
+      timeout: EXPORT_TIMEOUT_MS,
+      headers: { Accept: 'text/csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+    });
+    const filename = downloaded.filename || `quiz_results.${filters.format}`;
+    const skippedPendingCount = Number(downloaded.headers?.get('X-Skipped-Pending-Count') || 0);
+    return {
+      blob: downloaded.blob,
+      filename,
+      skippedPendingCount: Number.isFinite(skippedPendingCount) ? skippedPendingCount : 0,
+    };
+  } catch (error) {
+    if (error instanceof Error) {
+      throw error;
     }
-    throw new Error(message);
+    throw new Error(String(error));
   }
-
-  const disposition = response.headers.get('Content-Disposition') || '';
-  const filename = disposition.match(/filename="([^"]+)"/i)?.[1] || `quiz_results.${filters.format}`;
-  const skippedPendingCount = Number(response.headers.get('X-Skipped-Pending-Count') || 0);
-  return {
-    blob: await response.blob(),
-    filename,
-    skippedPendingCount: Number.isFinite(skippedPendingCount) ? skippedPendingCount : 0,
-  };
 }

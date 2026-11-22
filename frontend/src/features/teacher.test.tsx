@@ -853,6 +853,93 @@ describe('Phase 4 Teacher Feature Components', () => {
 
       expect(screen.getByRole('radio', { name: /Hide until I release them/ })).toBeChecked();
     });
+
+    it('handles quiz password setting, password set badge, and change password flow', async () => {
+      let savedQuiz: Record<string, unknown> = {
+        id: 4,
+        title: 'Password Quiz',
+        description: '',
+        subject_name: 'Chemistry',
+        subject_id: 1,
+        academic_year: '2026/2027',
+        academic_year_id: 5,
+        term: 'Term 1',
+        term_id: 6,
+        status: 'published',
+        duration_minutes: 30,
+        passing_marks: 10,
+        pass_percentage: 50,
+        max_attempts: 1,
+        total_questions: 2,
+        total_marks: 20,
+        total_attempts: 0,
+        assigned_classes: [],
+        questions: [],
+        require_password: true,
+        password_set: true,
+      };
+      const fetchMock = vi.fn().mockImplementation((url: string, options?: RequestInit) => {
+        if (String(url).includes('/quiz-options/')) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              subjects: [{ id: 1, name: 'Chemistry' }],
+              classes: [],
+              academic_years: [{ id: 5, name: '2026/2027' }],
+              terms: [{ id: 6, academic_year_id: 5, name: 'Term 1' }],
+              categories: [],
+              teachers: [],
+              is_admin: false,
+            }),
+          });
+        }
+        if (options?.method === 'PATCH') {
+          savedQuiz = { ...savedQuiz, ...JSON.parse(String(options.body)) };
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, quiz_id: 4, message: 'Saved' }),
+          });
+        }
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => savedQuiz,
+        });
+      });
+      global.fetch = fetchMock as typeof fetch;
+
+      render(
+        <MemoryRouter initialEntries={['/teacher/quizzes/4/settings']}>
+          <Routes>
+            <Route path="/teacher/quizzes/:id/settings" element={<QuizSettings />} />
+          </Routes>
+        </MemoryRouter>
+      );
+
+      const badge = await screen.findByTestId('password-set-badge');
+      expect(badge).toHaveTextContent('Password set');
+      expect(screen.queryByPlaceholderText('Enter quiz password...')).not.toBeInTheDocument();
+
+      const changeBtn = screen.getByTestId('change-password-button');
+      fireEvent.click(changeBtn);
+
+      const passwordInput = screen.getByPlaceholderText('Enter new quiz password...');
+      expect(passwordInput).toBeInTheDocument();
+
+      fireEvent.change(passwordInput, { target: { value: 'NewSecretPass123' } });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+      await screen.findByText('Quiz settings saved successfully.');
+
+      const patchCall = fetchMock.mock.calls
+        .filter(([, options]) => options?.method === 'PATCH')
+        .slice(-1)[0];
+      const payload = JSON.parse(String(patchCall?.[1]?.body)) as Record<string, unknown>;
+      expect(payload.require_password).toBe(true);
+      expect(payload.quiz_password).toBe('NewSecretPass123');
+    });
   });
 
   describe('QuizResultsList Component', () => {

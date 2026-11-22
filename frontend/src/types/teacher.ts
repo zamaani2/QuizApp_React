@@ -122,6 +122,7 @@ export interface QuizDetailData {
   show_correct_answers?: boolean;
   allow_review?: boolean;
   require_password?: boolean;
+  password_set?: boolean;
   quiz_password?: string;
   total_questions: number;
   total_marks: number;

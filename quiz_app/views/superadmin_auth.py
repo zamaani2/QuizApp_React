@@ -17,7 +17,11 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from urllib.parse import urlencode
 
 from ..models import User
-from ..rate_limiting import is_auth_rate_limited, record_auth_attempt
+from ..rate_limiting import (
+    clear_auth_attempt,
+    is_auth_rate_limited,
+    record_auth_attempt,
+)
 from .auth import get_client_ip
 
 logger = logging.getLogger(__name__)
@@ -176,6 +180,7 @@ def superadmin_login_view(request):
             
             # Log the user in
             login(request, user)
+            clear_auth_attempt(request, "login", identifier)
             
             # Update last login information
             try:

@@ -48,6 +48,12 @@ from .models import (
     LearningArea,
     Department,
 )
+from .rate_limiting import (
+    QUIZ_PASSWORD_LIMIT,
+    clear_quiz_password_failures,
+    is_quiz_password_rate_limited,
+    record_quiz_password_failure,
+)
 from .utils.tenant_utils import (
     get_user_school,
     get_write_school,
@@ -1496,7 +1502,7 @@ def teacher_quiz_detail_api_view(request, quiz_id):
         "show_correct_answers": quiz.show_correct_answers,
         "allow_review": quiz.allow_review,
         "require_password": quiz.require_password,
-        "quiz_password": quiz.quiz_password or "",
+        "password_set": bool(quiz.quiz_password),
         "total_questions": quiz.questions.count(),
         "total_marks": quiz.total_marks,
         "total_attempts": quiz.attempts.filter(school=school, is_submitted=True).count(),
@@ -2884,12 +2890,30 @@ def student_quiz_start_api_view(request, quiz_id):
 
     data = _parse_request_data(request)
     if quiz.require_password:
+        if is_quiz_password_rate_limited(student.pk, quiz.pk):
+            return JsonResponse(
+                {
+                    "code": "TOO_MANY_REQUESTS",
+                    "message": "Too many incorrect password attempts. Please try again in 10 minutes.",
+                },
+                status=429,
+            )
         password = data.get("password", "").strip()
         if not password or not quiz.verify_password(password):
+            failures = record_quiz_password_failure(student.pk, quiz.pk)
+            if failures >= QUIZ_PASSWORD_LIMIT:
+                return JsonResponse(
+                    {
+                        "code": "TOO_MANY_REQUESTS",
+                        "message": "Too many incorrect password attempts. Please try again in 10 minutes.",
+                    },
+                    status=429,
+                )
             return JsonResponse(
                 {"code": "INVALID_PASSWORD", "message": "Incorrect quiz password. Please try again."},
                 status=400,
             )
+        clear_quiz_password_failures(student.pk, quiz.pk)
 
     try:
         with transaction.atomic():
@@ -6118,9 +6142,22 @@ def enrollments_api_view(request):
         elif active_filter == "false":
             queryset = queryset.filter(is_active=False)
 
-        enrollments = queryset.order_by("-date_assigned", "student__full_name")
-        data = [_serialize_enrollment(item) for item in enrollments]
-        return JsonResponse({"enrollments": data, "count": len(data)})
+        page, page_size = _parse_pagination(
+            request, default_page_size=50, max_page_size=200
+        )
+        paginator = Paginator(
+            queryset.order_by("-date_assigned", "student__full_name", "pk"),
+            page_size,
+        )
+        page_obj = paginator.get_page(page)
+        data = [_serialize_enrollment(item) for item in page_obj.object_list]
+        return JsonResponse({
+            "enrollments": data,
+            "count": paginator.count,
+            "page": page_obj.number,
+            "page_size": page_size,
+            "results": data,
+        })
 
     body, error = _enrollment_payload(request)
     if error:
@@ -6861,7 +6898,14 @@ def teacher_assignments_api_view(request):
         elif is_active == "false":
             qs = qs.filter(is_active=False)
 
-        assignments = qs.order_by("-date_assigned", "teacher__full_name")
+        page, page_size = _parse_pagination(
+            request, default_page_size=50, max_page_size=200
+        )
+        paginator = Paginator(
+            qs.order_by("-date_assigned", "teacher__full_name", "pk"),
+            page_size,
+        )
+        page_obj = paginator.get_page(page)
 
         data = [
             {
@@ -6881,9 +6925,15 @@ def teacher_assignments_api_view(request):
                 "is_active": tsa.is_active,
                 "previous_teacher_name": tsa.previous_teacher.full_name if tsa.previous_teacher else None,
             }
-            for tsa in assignments
+            for tsa in page_obj.object_list
         ]
-        return JsonResponse({"assignments": data, "count": len(data)})
+        return JsonResponse({
+            "assignments": data,
+            "count": paginator.count,
+            "page": page_obj.number,
+            "page_size": page_size,
+            "results": data,
+        })
 
     # POST - Single Assignment
     try:

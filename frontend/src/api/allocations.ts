@@ -15,11 +15,17 @@ import type {
 export interface EnrollmentsResponse {
   enrollments: StudentEnrollment[];
   count: number;
+  page: number;
+  page_size: number;
+  results: StudentEnrollment[];
 }
 
 export interface TeacherAssignmentsResponse {
   assignments: TeacherAssignment[];
   count: number;
+  page: number;
+  page_size: number;
+  results: TeacherAssignment[];
 }
 
 export const allocationsApi = {
@@ -30,6 +36,8 @@ export const allocationsApi = {
     student_id?: number;
     is_active?: boolean;
     school_id?: number;
+    page?: number;
+    page_size?: number;
   }): Promise<EnrollmentsResponse> => {
     const sp = new URLSearchParams();
     if (params?.search) sp.set('search', params.search);
@@ -37,6 +45,8 @@ export const allocationsApi = {
     if (params?.student_id) sp.set('student_id', String(params.student_id));
     if (params?.is_active !== undefined) sp.set('is_active', String(params.is_active));
     if (params?.school_id) sp.set('school_id', String(params.school_id));
+    if (params?.page !== undefined) sp.set('page', String(params.page));
+    if (params?.page_size !== undefined) sp.set('page_size', String(params.page_size));
     const qs = sp.toString();
     return apiClient<EnrollmentsResponse>(qs ? `/api/v1/enrollments/?${qs}` : '/api/v1/enrollments/');
   },
@@ -122,6 +132,8 @@ export const allocationsApi = {
     class_id?: number;
     academic_year_id?: number;
     is_active?: boolean;
+    page?: number;
+    page_size?: number;
   }): Promise<TeacherAssignmentsResponse> => {
     const sp = new URLSearchParams();
     if (params?.search) sp.set('search', params.search);
@@ -130,6 +142,8 @@ export const allocationsApi = {
     if (params?.class_id) sp.set('class_id', String(params.class_id));
     if (params?.academic_year_id) sp.set('academic_year_id', String(params.academic_year_id));
     if (params?.is_active !== undefined) sp.set('is_active', String(params.is_active));
+    if (params?.page !== undefined) sp.set('page', String(params.page));
+    if (params?.page_size !== undefined) sp.set('page_size', String(params.page_size));
     const qs = sp.toString();
     return apiClient<TeacherAssignmentsResponse>(
       qs ? `/api/v1/teacher-assignments/?${qs}` : '/api/v1/teacher-assignments/'

@@ -1,5 +1,6 @@
 import json
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
@@ -565,12 +566,13 @@ def user_temporary_passwords_api_view(request):
                 400,
                 {"user_ids": ["Provide a non-empty list of ids."]},
             )
-        if len(ids) > 500:
+        max_batch = settings.TEMP_PASSWORD_MAX_BATCH
+        if len(ids) > max_batch:
             return _error(
                 "VALIDATION_ERROR",
-                "Cannot process more than 500 users per request.",
+                f"Cannot process more than {max_batch} users per request.",
                 400,
-                {"user_ids": ["Maximum 500 users allowed per request."]},
+                {"user_ids": [f"Maximum {max_batch} users allowed per request."]},
             )
         if len(set(map(int, ids))) != len(ids):
             return _error(

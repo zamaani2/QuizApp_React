@@ -19,7 +19,7 @@ import { Modal } from '../../components/common/Modal';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { TeacherImportDialog } from './TeacherImportDialog';
 import { useAuth } from '../../auth/AuthContext';
-import { downloadAuthenticatedFile, saveDownloadedFile } from '../../api/client';
+import { downloadAuthenticatedFile, saveDownloadedFile, EXPORT_TIMEOUT_MS } from '../../api/client';
 import './AdminDirectory.css';
 
 const emptyTeacherForm = (): TeacherAdminInput => ({
@@ -244,7 +244,7 @@ export const TeacherList: React.FC = () => {
       if (isSuperadmin && selectedSchoolId !== 'all') {
         params.set('school_id', String(selectedSchoolId));
       }
-      const file = await downloadAuthenticatedFile(`/api/v1/teachers/export/?${params.toString()}`);
+      const file = await downloadAuthenticatedFile(`/api/v1/teachers/export/?${params.toString()}`, { timeout: EXPORT_TIMEOUT_MS });
       saveDownloadedFile(file);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not export teachers.');

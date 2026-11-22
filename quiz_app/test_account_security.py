@@ -769,12 +769,12 @@ class AccountSetupAndPasswordResetTests(TestCase):
         self.assertTrue(student_user.check_password(student_temp_pw))
         self.assertTrue(teacher_user.check_password(teacher_temp_pw))
 
-    def test_generate_temporary_passwords_caps_at_500_users(self):
+    def test_generate_temporary_passwords_caps_at_100_users(self):
         self.client.force_login(self.school_admin)
         response = self.client.post(
             "/api/v1/users/temporary-passwords/",
             data=json.dumps({
-                "user_ids": list(range(1, 502)),
+                "user_ids": list(range(1, 121)),
                 "school_id": self.school.pk,
             }),
             content_type="application/json",
@@ -782,6 +782,7 @@ class AccountSetupAndPasswordResetTests(TestCase):
         self.assertEqual(response.status_code, 400)
         data = response.json()
         self.assertEqual(data["code"], "VALIDATION_ERROR")
+        self.assertEqual(data["message"], "Cannot process more than 100 users per request.")
         self.assertIn("user_ids", data["fields"])
 
     def test_generate_temporary_passwords_permissions_and_scoping(self):

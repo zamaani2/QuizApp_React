@@ -384,6 +384,144 @@ class AcademicAllocationsApiTests(TestCase):
         self.assertEqual(list_data["count"], 1)
         self.assertEqual(list_data["enrollments"][0]["student_name"], "Harry Potter")
 
+    def test_enrollment_and_assignment_lists_paginate_after_filtering(self):
+        self.client.force_login(self.admin_user)
+
+        StudentClass.objects.bulk_create([
+            StudentClass(
+                student=self.student1,
+                assigned_class=self.class1,
+                school=self.school,
+                is_active=False,
+            )
+            for _ in range(120)
+        ])
+        TeacherSubjectAssignment.objects.bulk_create([
+            TeacherSubjectAssignment(
+                assignment_id=f"ASG{i:05}",
+                teacher=self.teacher,
+                subject=self.subject1,
+                class_assigned=self.class1,
+                academic_year=self.academic_year,
+                is_active=False,
+                school=self.school,
+            )
+            for i in range(120)
+        ])
+        TeacherSubjectAssignment.objects.create(
+            teacher=self.teacher,
+            subject=self.subject2,
+            class_assigned=self.class1,
+            academic_year=self.academic_year,
+            is_active=False,
+            school=self.school,
+        )
+
+        enrollment_url = reverse("quiz_app:api_enrollments")
+        enrollment_page = self.client.get(enrollment_url, {
+            "class_id": self.class1.pk,
+            "is_active": "false",
+            "page": 2,
+            "page_size": 50,
+        })
+        self.assertEqual(enrollment_page.status_code, 200)
+        enrollment_data = enrollment_page.json()
+        self.assertEqual(enrollment_data["count"], 120)
+        self.assertEqual(enrollment_data["page"], 2)
+        self.assertEqual(enrollment_data["page_size"], 50)
+        self.assertEqual(len(enrollment_data["results"]), 50)
+        self.assertEqual(enrollment_data["enrollments"], enrollment_data["results"])
+        self.assertIn("student_name", enrollment_data["results"][0])
+        self.assertIn("assigned_class_id", enrollment_data["results"][0])
+
+        enrollment_default_page = self.client.get(enrollment_url, {
+            "class_id": self.class1.pk,
+            "is_active": "false",
+        }).json()
+        self.assertEqual(enrollment_default_page["page_size"], 50)
+        enrollment_last_page = self.client.get(enrollment_url, {
+            "class_id": self.class1.pk,
+            "is_active": "false",
+            "page": 3,
+            "page_size": 50,
+        }).json()
+        self.assertEqual(len(enrollment_last_page["results"]), 20)
+        enrollment_ids = {
+            row["id"]
+            for page_data in (
+                enrollment_default_page,
+                enrollment_data,
+                enrollment_last_page,
+            )
+            for row in page_data["results"]
+        }
+        self.assertEqual(len(enrollment_ids), 120)
+        enrollment_capped_page = self.client.get(enrollment_url, {
+            "class_id": self.class1.pk,
+            "is_active": "false",
+            "page_size": 500,
+        }).json()
+        self.assertEqual(enrollment_capped_page["page_size"], 200)
+        self.assertEqual(len(enrollment_capped_page["results"]), 120)
+
+        assignment_url = reverse("quiz_app:api_teacher_assignments")
+        assignment_page = self.client.get(assignment_url, {
+            "teacher_id": self.teacher.pk,
+            "subject_id": self.subject1.pk,
+            "class_id": self.class1.pk,
+            "academic_year_id": self.academic_year.pk,
+            "is_active": "false",
+            "page": 2,
+            "page_size": 50,
+        })
+        self.assertEqual(assignment_page.status_code, 200)
+        assignment_data = assignment_page.json()
+        self.assertEqual(assignment_data["count"], 120)
+        self.assertEqual(assignment_data["page"], 2)
+        self.assertEqual(assignment_data["page_size"], 50)
+        self.assertEqual(len(assignment_data["results"]), 50)
+        self.assertEqual(assignment_data["assignments"], assignment_data["results"])
+        self.assertIn("teacher_name", assignment_data["results"][0])
+        self.assertIn("subject_id", assignment_data["results"][0])
+
+        assignment_default_page = self.client.get(assignment_url, {
+            "teacher_id": self.teacher.pk,
+            "subject_id": self.subject1.pk,
+            "class_id": self.class1.pk,
+            "academic_year_id": self.academic_year.pk,
+            "is_active": "false",
+        }).json()
+        self.assertEqual(assignment_default_page["page_size"], 50)
+        assignment_capped_page = self.client.get(assignment_url, {
+            "teacher_id": self.teacher.pk,
+            "subject_id": self.subject1.pk,
+            "class_id": self.class1.pk,
+            "academic_year_id": self.academic_year.pk,
+            "is_active": "false",
+            "page_size": 500,
+        }).json()
+        self.assertEqual(assignment_capped_page["page_size"], 200)
+        assignment_last_page = self.client.get(assignment_url, {
+            "teacher_id": self.teacher.pk,
+            "subject_id": self.subject1.pk,
+            "class_id": self.class1.pk,
+            "academic_year_id": self.academic_year.pk,
+            "is_active": "false",
+            "page": 3,
+            "page_size": 50,
+        }).json()
+        self.assertEqual(len(assignment_last_page["results"]), 20)
+        assignment_ids = {
+            row["id"]
+            for page_data in (
+                assignment_default_page,
+                assignment_data,
+                assignment_last_page,
+            )
+            for row in page_data["results"]
+        }
+        self.assertEqual(len(assignment_ids), 120)
+
     def test_enrollments_capacity_limit(self):
         """Cannot exceed maximum student capacity of a class."""
         self.client.force_login(self.admin_user)

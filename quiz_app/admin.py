@@ -499,6 +499,26 @@ class QuizAnalyticsAdmin(admin.ModelAdmin):
     def has_add_permission(self, request):
         """Analytics are auto-generated, so prevent manual creation"""
         return False
+
+    def get_object(self, request, object_id, from_field=None):
+        obj = super().get_object(request, object_id, from_field=from_field)
+        if obj:
+            obj.refresh_if_stale(max_age_seconds=300)
+        return obj
+
+    def change_view(self, request, object_id, form_url="", extra_context=None):
+        obj = self.get_object(request, object_id)
+        if obj:
+            obj.refresh_if_stale(max_age_seconds=300)
+        return super().change_view(request, object_id, form_url, extra_context)
+
+    def changelist_view(self, request, extra_context=None):
+        response = super().changelist_view(request, extra_context=extra_context)
+        if hasattr(response, "context_data") and "cl" in response.context_data:
+            cl = response.context_data["cl"]
+            for obj in getattr(cl, "result_list", []):
+                obj.refresh_if_stale(max_age_seconds=300)
+        return response
     
     actions = ['recalculate_analytics']
     

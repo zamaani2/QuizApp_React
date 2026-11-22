@@ -29,7 +29,11 @@ from django.http import JsonResponse
 from ..account_security import SafePasswordResetForm
 from ..models import User
 from ..rate_limiting import get_client_ip as trusted_client_ip
-from ..rate_limiting import is_auth_rate_limited, record_auth_attempt
+from ..rate_limiting import (
+    clear_auth_attempt,
+    is_auth_rate_limited,
+    record_auth_attempt,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -302,6 +306,8 @@ def login_view(request):
                     )
                 messages.warning(request, "Please use the superadmin login page.")
                 return redirect("quiz_app:superadmin_login")
+
+            clear_auth_attempt(request, "login", identifier)
             
             # Redirect based on next parameter or default dashboard
             next_url = request.GET.get("next")

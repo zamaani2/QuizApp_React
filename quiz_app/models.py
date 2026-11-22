@@ -11,7 +11,8 @@ from datetime import date
 from django.db.models import Q
 from django.db.models.signals import post_save, pre_delete, post_delete
 from django.dispatch import receiver
-from django.contrib.auth.hashers import make_password
+from django.contrib.auth.hashers import check_password, identify_hasher, make_password
+import math
 import secrets
 import copy
 from django.apps import apps
@@ -21,7 +22,18 @@ from django.utils import timezone
 from django.db.models import Sum, Count, Avg
 import json
 from decimal import Decimal, ROUND_HALF_UP
+from django.core.cache import cache
 from .utils.grading import passing_marks_for
+
+
+def is_password_hashed(value):
+    if not value:
+        return False
+    try:
+        identify_hasher(value)
+        return True
+    except ValueError:
+        return False
 
 
 def generate_unique_id(entity_type=None, length=5):
@@ -1979,6 +1991,9 @@ class Quiz(models.Model):
             if self.term.academic_year_id != self.academic_year_id:
                 self.term = None
 
+        if self.quiz_password and not is_password_hashed(self.quiz_password):
+            self.quiz_password = make_password(self.quiz_password)
+
         has_custom_slug = bool(self.slug)
         base_slug = slugify(self.title or "quiz")
 
@@ -2135,6 +2150,10 @@ class Quiz(models.Model):
         """Verify quiz password"""
         if not self.require_password:
             return True
+        if not self.quiz_password:
+            return False
+        if is_password_hashed(self.quiz_password):
+            return check_password(password, self.quiz_password)
         return self.quiz_password == password
 
 
@@ -2458,10 +2477,15 @@ class Question(models.Model):
         if self.marks < 1:
             errors["marks"] = ValidationError("Marks must be at least 1")
 
-        if self.negative_marks < 0:
-            errors["negative_marks"] = ValidationError(
-                "Negative marks cannot be negative"
-            )
+        if self.negative_marks is not None:
+            if not math.isfinite(self.negative_marks):
+                errors["negative_marks"] = ValidationError(
+                    "Negative marks must be a finite number"
+                )
+            elif self.negative_marks < 0:
+                errors["negative_marks"] = ValidationError(
+                    "Negative marks cannot be negative"
+                )
 
         if errors:
             raise ValidationError(errors)
@@ -3247,6 +3271,7 @@ class QuizAttempt(models.Model):
                 self.completed_at = timezone.now()
             self.calculate_score()
             self.save()
+            schedule_quiz_analytics_refresh(self.quiz_id, self.school_id)
 
     def get_progress_percentage(self):
         """Get the percentage of questions answered"""
@@ -3542,7 +3567,8 @@ class QuizAnalytics(models.Model):
             return
 
         # Calculate scores
-        scores = list(completed_attempts.values_list("score", flat=True))
+        completed_list = list(completed_attempts)
+        scores = [a.score for a in completed_list]
         if scores:
             scores_sorted = sorted(scores)
             self.average_score = round(sum(scores) / len(scores), 2)
@@ -3557,14 +3583,14 @@ class QuizAnalytics(models.Model):
             else:
                 self.median_score = round(scores_sorted[n // 2], 2)
 
-            # Calculate pass rate
+            # Calculate pass rate using snapshot passing marks
             passing_count = sum(
-                1 for score in scores if score >= self.quiz.passing_marks
+                1 for attempt in completed_list if attempt.score >= attempt.snapshot_passing_marks
             )
             self.pass_rate = round((passing_count / len(scores)) * 100, 2)
 
         # Calculate time metrics
-        time_taken_list = [a.time_taken for a in completed_attempts if a.time_taken]
+        time_taken_list = [a.time_taken for a in completed_list if a.time_taken]
         if time_taken_list:
             total_seconds = sum(td.total_seconds() for td in time_taken_list)
             avg_seconds = total_seconds / len(time_taken_list)
@@ -3574,7 +3600,7 @@ class QuizAnalytics(models.Model):
 
         # Calculate grade distribution
         grade_counts = {"A+": 0, "A": 0, "B": 0, "C": 0, "D": 0, "F": 0}
-        for attempt in completed_attempts:
+        for attempt in completed_list:
             grade = attempt.get_grade()
             if grade in grade_counts:
                 grade_counts[grade] += 1
@@ -3675,6 +3701,53 @@ class QuizAnalytics(models.Model):
         )
         return {"easy": easy, "medium": medium, "hard": hard}
 
+    def refresh_if_stale(self, max_age_seconds=300):
+        """Recompute analytics if last_calculated is older than max_age_seconds or missing."""
+        if isinstance(self, Quiz):
+            analytics, _ = QuizAnalytics.objects.get_or_create(
+                quiz=self, defaults={"school": self.school}
+            )
+            return analytics.refresh_if_stale(max_age_seconds=max_age_seconds)
+        now = timezone.now()
+        if (
+            not self.last_calculated
+            or not self.pk
+            or (now - self.last_calculated).total_seconds() > max_age_seconds
+        ):
+            self.calculate_analytics()
+            return True
+        return False
+
+    @classmethod
+    def refresh_for_quiz(cls, quiz, max_age_seconds=300):
+        """Refresh analytics for quiz if stale."""
+        analytics, _ = cls.objects.get_or_create(
+            quiz=quiz, defaults={"school": quiz.school}
+        )
+        return analytics.refresh_if_stale(max_age_seconds=max_age_seconds)
+
+
+def schedule_quiz_analytics_refresh(quiz_or_id, school_id=None):
+    """
+    Trigger at most one analytics refresh per quiz per minute from submit, grading
+    and regrade flows via transaction.on_commit and a cache lock (cache.add with a 60 s timeout).
+    """
+    quiz_id = quiz_or_id.pk if hasattr(quiz_or_id, "pk") else quiz_or_id
+    lock_key = f"quiz_analytics_refresh_lock_{quiz_id}"
+
+    def _refresh():
+        if cache.add(lock_key, "1", timeout=60):
+            try:
+                analytics, _ = QuizAnalytics.objects.get_or_create(
+                    quiz_id=quiz_id,
+                    defaults={"school_id": school_id} if school_id else {},
+                )
+                analytics.calculate_analytics()
+            except Exception:
+                pass
+
+    transaction.on_commit(_refresh)
+
 
 # Add field to Question model for correct answer text (for short answer and fill in blank questions)
 # This should be added to the Question model above, but shown here for clarity
@@ -3684,15 +3757,10 @@ correct_answer_text = models.TextField(blank=True, null=True, help_text="Correct
 """
 
 
-# Signal to update quiz analytics when attempts are completed
-@receiver(post_save, sender=QuizAttempt)
+# Receiver disconnected: analytics recomputes are now decoupled from attempt saves.
 def update_quiz_analytics(sender, instance, created, **kwargs):
-    """Update quiz analytics when an attempt is completed"""
-    if instance.is_completed:
-        analytics, created = QuizAnalytics.objects.get_or_create(
-            quiz=instance.quiz, defaults={"school": instance.school}
-        )
-        analytics.calculate_analytics()
+    """Legacy signal handler - analytics recompute is decoupled from attempt save."""
+    pass
 
 
 # Signal to update quiz total marks when questions are added/modified

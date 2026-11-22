@@ -20,7 +20,7 @@ from django.utils import timezone
 from django.urls import reverse
 
 from .middleware import TenantAccessMiddleware
-from .rate_limiting import AUTH_RATE_LIMITS, get_client_ip
+from .rate_limiting import AUTH_RATE_LIMITS, get_client_ip, record_auth_attempt
 from .urls import urlpatterns
 from .models import (
     AcademicYear,
@@ -4835,15 +4835,18 @@ class AuthenticationRateLimitTests(TestCase):
             )
             self.assertEqual(response.status_code, 401)
 
-    def test_login_is_limited_per_ip_across_identifiers(self):
-        limit = AUTH_RATE_LIMITS["login"]["ip"][0]
-        for attempt in range(limit):
+    def test_login_is_limited_per_username_and_other_users_can_sign_in(self):
+        user = User.objects.create_user(
+            username="lab-student",
+            email="lab-student@example.test",
+            password="Correct-Password-837!",
+            role="admin",
+            full_name="Lab Student",
+        )
+        for _ in range(AUTH_RATE_LIMITS["login"]["user"][0]):
             response = self.client.post(
                 reverse("quiz_app:login"),
-                {
-                    "username": f"unknown-{attempt}@example.test",
-                    "password": "wrong",
-                },
+                {"username": user.username, "password": "wrong"},
                 REMOTE_ADDR="192.0.2.10",
                 HTTP_ACCEPT="application/json",
             )
@@ -4851,14 +4854,154 @@ class AuthenticationRateLimitTests(TestCase):
 
         response = self.client.post(
             reverse("quiz_app:login"),
-            {"username": "another@example.test", "password": "wrong"},
+            {"username": user.username, "password": "wrong"},
             REMOTE_ADDR="192.0.2.10",
             HTTP_ACCEPT="application/json",
         )
         self.assertEqual(response.status_code, 429)
 
+        response = self.client.post(
+            reverse("quiz_app:login"),
+            {"username": user.username, "password": "Correct-Password-837!"},
+            REMOTE_ADDR="192.0.2.10",
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(response.status_code, 429)
+
+        other_user = User.objects.create_user(
+            username="another-student",
+            email="another-student@example.test",
+            password="Correct-Password-942!",
+            role="admin",
+            full_name="Another Student",
+        )
+        response = self.client.post(
+            reverse("quiz_app:login"),
+            {"username": other_user.username, "password": "Correct-Password-942!"},
+            REMOTE_ADDR="192.0.2.10",
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+
+    def test_successful_login_clears_the_username_ip_counter(self):
+        user = User.objects.create_user(
+            username="reset-counter",
+            email="reset-counter@example.test",
+            password="Correct-Password-837!",
+            role="admin",
+            full_name="Reset Counter",
+        )
+        for _ in range(AUTH_RATE_LIMITS["login"]["user"][0] - 1):
+            response = self.client.post(
+                reverse("quiz_app:login"),
+                {"username": user.username, "password": "wrong"},
+                REMOTE_ADDR="192.0.2.12",
+                HTTP_ACCEPT="application/json",
+            )
+            self.assertEqual(response.status_code, 401)
+
+        response = self.client.post(
+            reverse("quiz_app:login"),
+            {"username": user.username, "password": "Correct-Password-837!"},
+            REMOTE_ADDR="192.0.2.12",
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.client.logout()
+
+        for _ in range(AUTH_RATE_LIMITS["login"]["user"][0]):
+            response = self.client.post(
+                reverse("quiz_app:login"),
+                {"username": user.username, "password": "wrong"},
+                REMOTE_ADDR="192.0.2.12",
+                HTTP_ACCEPT="application/json",
+            )
+            self.assertEqual(response.status_code, 401)
+
+        response = self.client.post(
+            reverse("quiz_app:login"),
+            {"username": user.username, "password": "wrong"},
+            REMOTE_ADDR="192.0.2.12",
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(response.status_code, 429)
+
+    def test_login_ip_limit_blocks_the_301st_failure(self):
+        with override_settings(
+            AUTH_LOGIN_USER_LIMIT=1000,
+            AUTH_LOGIN_IP_LIMIT=300,
+            AUTH_WINDOW_SECONDS=900,
+        ):
+            for attempt in range(300):
+                response = self.client.post(
+                    reverse("quiz_app:login"),
+                    {
+                        "username": f"unknown-{attempt}@example.test",
+                        "password": "wrong",
+                    },
+                    REMOTE_ADDR="192.0.2.13",
+                    HTTP_ACCEPT="application/json",
+                )
+                self.assertEqual(response.status_code, 401)
+
+            response = self.client.post(
+                reverse("quiz_app:login"),
+                {"username": "unknown-301@example.test", "password": "wrong"},
+                REMOTE_ADDR="192.0.2.13",
+                HTTP_ACCEPT="application/json",
+            )
+            self.assertEqual(response.status_code, 429)
+
+    def test_login_limits_and_window_are_configurable(self):
+        with override_settings(
+            AUTH_LOGIN_USER_LIMIT=2,
+            AUTH_LOGIN_IP_LIMIT=3,
+            AUTH_WINDOW_SECONDS=37,
+        ):
+            for _ in range(2):
+                response = self.client.post(
+                    reverse("quiz_app:login"),
+                    {"username": "configured-user", "password": "wrong"},
+                    REMOTE_ADDR="192.0.2.14",
+                    HTTP_ACCEPT="application/json",
+                )
+                self.assertEqual(response.status_code, 401)
+
+            response = self.client.post(
+                reverse("quiz_app:login"),
+                {"username": "configured-user", "password": "wrong"},
+                REMOTE_ADDR="192.0.2.14",
+                HTTP_ACCEPT="application/json",
+            )
+            self.assertEqual(response.status_code, 429)
+
+            response = self.client.post(
+                reverse("quiz_app:login"),
+                {"username": "different-user", "password": "wrong"},
+                REMOTE_ADDR="192.0.2.14",
+                HTTP_ACCEPT="application/json",
+            )
+            self.assertEqual(response.status_code, 401)
+
+            response = self.client.post(
+                reverse("quiz_app:login"),
+                {"username": "third-user", "password": "wrong"},
+                REMOTE_ADDR="192.0.2.14",
+                HTTP_ACCEPT="application/json",
+            )
+            self.assertEqual(response.status_code, 429)
+
+            request = RequestFactory().post("/", REMOTE_ADDR="192.0.2.15")
+            with patch("quiz_app.rate_limiting.cache.add", return_value=True) as add:
+                record_auth_attempt(request, "login", "configured-user")
+
+            self.assertEqual(
+                [call.kwargs["timeout"] for call in add.call_args_list],
+                [37, 37],
+            )
+
     def test_superadmin_login_uses_login_rate_limits(self):
-        limit = AUTH_RATE_LIMITS["login"]["ip"][0]
+        limit = AUTH_RATE_LIMITS["login"]["user"][0]
         for _ in range(limit):
             response = self.client.post(
                 reverse("quiz_app:superadmin_login"),
@@ -4873,6 +5016,13 @@ class AuthenticationRateLimitTests(TestCase):
             HTTP_ACCEPT="application/json",
         )
         self.assertEqual(response.status_code, 429)
+
+        response = self.client.post(
+            reverse("quiz_app:superadmin_login"),
+            {"username": "another-user@example.test", "password": "wrong"},
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(response.status_code, 403)
 
     def test_same_password_reset_identifier_is_not_limited_across_different_ips(self):
         for attempt in range(8):

@@ -9,8 +9,11 @@ Verifies:
 6. Management command execution and --dry-run support.
 7. Lazy finalisation in teacher_results_api_view, teacher_grading_api_view, and export.
 """
+import os
+import tempfile
+import unittest.mock as mock
 from io import StringIO
-from django.test import TestCase, Client
+from django.test import TestCase, Client, override_settings
 from django.utils import timezone
 from django.core.management import call_command
 from django.urls import reverse
@@ -387,6 +390,109 @@ class ExpiredAttemptsFinalisationTests(TestCase):
         call_command("finalise_expired_attempts", stdout=out)
         output = out.getvalue()
 
+        self.assertIn("Finalised 1 expired attempt(s)", output)
+
+        attempt.refresh_from_db()
+        self.assertTrue(attempt.is_submitted)
+
+    def test_management_command_heartbeat_and_cache(self):
+        """
+        Executing finalise_expired_attempts updates cache heartbeat and writes
+        heartbeat timestamp to --heartbeat-file.
+        """
+        with tempfile.NamedTemporaryFile(delete=False) as tf:
+            heartbeat_file = tf.name
+
+        try:
+            from django.core.cache import cache
+            out = StringIO()
+            call_command("finalise_expired_attempts", heartbeat_file=heartbeat_file, stdout=out)
+
+            # Check cache
+            cached_hb = cache.get("finaliser:heartbeat")
+            self.assertIsNotNone(cached_hb)
+            self.assertAlmostEqual(cached_hb, timezone.now().timestamp(), delta=10)
+
+            # Check file
+            with open(heartbeat_file, "r") as f:
+                content = f.read().strip()
+            self.assertTrue(content.isdigit())
+            file_ts = float(content)
+            self.assertAlmostEqual(file_ts, timezone.now().timestamp(), delta=10)
+        finally:
+            if os.path.exists(heartbeat_file):
+                os.remove(heartbeat_file)
+
+    def test_management_command_execution_with_debug_false_and_finaliser_env(self):
+        """
+        Rank 1 · N-1: The finaliser container runs with DEBUG=False and only the
+        variables forwarded in docker-compose.yml (via x-app-env).
+        Settings must not raise ImproperlyConfigured, and finalise_expired_attempts
+        must execute successfully.
+        """
+        import importlib
+        import quiz_system.settings
+        from django.core.exceptions import ImproperlyConfigured
+
+        finaliser_env = {
+            "DJANGO_SETTINGS_MODULE": "quiz_system.settings",
+            "DEBUG": "False",
+            "SECRET_KEY": "test-secret-key-for-finaliser-container-must-be-long-enough",
+            "ALLOWED_HOSTS": "localhost,127.0.0.1",
+            "CSRF_TRUSTED_ORIGINS": "http://localhost:8000",
+            "SESSION_COOKIE_SECURE": "False",
+            "CSRF_COOKIE_SECURE": "False",
+            "DB_HOST": "localhost",
+            "DB_NAME": "quiz_system_db",
+            "DB_USER": "postgres",
+            "DB_PASSWORD": "password",
+            "DB_PORT": "5432",
+            "REDIS_URL": "redis://localhost:6379/1",
+            "TRUSTED_PROXY_HEADER": "",
+            "SITE_URL": "http://localhost:8000",
+            "EMAIL_HOST": "localhost",
+            "EMAIL_PORT": "25",
+            "EMAIL_HOST_USER": "",
+            "EMAIL_HOST_PASSWORD": "",
+            "EMAIL_USE_TLS": "False",
+            "EMAIL_USE_SSL": "False",
+            "EMAIL_TIMEOUT": "10",
+            "DEFAULT_FROM_EMAIL": "noreply@schoolsystem.com",
+        }
+
+        # 1. Verify that without ALLOWED_HOSTS (the pre-fix configuration), settings raise ImproperlyConfigured
+        missing_hosts_env = {k: v for k, v in finaliser_env.items() if k != "ALLOWED_HOSTS"}
+        missing_hosts_env["ALLOWED_HOSTS"] = ""
+        try:
+            with mock.patch("dotenv.load_dotenv", return_value=False):
+                with mock.patch.dict(os.environ, missing_hosts_env, clear=True):
+                    with self.assertRaises(ImproperlyConfigured):
+                        importlib.reload(quiz_system.settings)
+
+                # 2. With x-app-env (including ALLOWED_HOSTS), settings reload cleanly with DEBUG=False
+                with mock.patch.dict(os.environ, finaliser_env, clear=True):
+                    importlib.reload(quiz_system.settings)
+                    self.assertEqual(quiz_system.settings.ALLOWED_HOSTS, ["localhost", "127.0.0.1"])
+        finally:
+            with mock.patch("dotenv.load_dotenv", return_value=False):
+                importlib.reload(quiz_system.settings)
+
+        # 3. Create expired attempt and execute call_command with DEBUG=False and finaliser env
+        attempt = QuizAttempt.objects.create(
+            quiz=self.timed_quiz,
+            student=self.student,
+            school=self.school,
+            is_submitted=False,
+        )
+        t = timezone.now() - timezone.timedelta(minutes=30)
+        QuizAttempt.objects.filter(pk=attempt.pk).update(started_at=t)
+
+        out = StringIO()
+        with override_settings(DEBUG=False, ALLOWED_HOSTS=["localhost", "127.0.0.1"]):
+            with mock.patch.dict(os.environ, finaliser_env, clear=False):
+                call_command("finalise_expired_attempts", stdout=out)
+
+        output = out.getvalue()
         self.assertIn("Finalised 1 expired attempt(s)", output)
 
         attempt.refresh_from_db()

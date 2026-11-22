@@ -17,9 +17,71 @@ import {
   type UserAdminRecord,
   updateUser,
 } from '../../api/admin';
-import { saveDownloadedFile } from '../../api/client';
+import { saveDownloadedFile, type DownloadedFile } from '../../api/client';
 import { useAuth } from '../../auth';
 import '../admin/AdminDirectory.css';
+
+const TEMP_PASSWORD_BATCH_SIZE = 50;
+
+function getCsvRecords(csv: string): string[] {
+  const records: string[] = [];
+  let inQuotes = false;
+  let recordStart = 0;
+
+  for (let index = 0; index < csv.length; index += 1) {
+    if (csv[index] === '"') {
+      if (inQuotes && csv[index + 1] === '"') {
+        index += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (!inQuotes && (csv[index] === '\r' || csv[index] === '\n')) {
+      records.push(csv.slice(recordStart, index));
+      if (csv[index] === '\r' && csv[index + 1] === '\n') index += 1;
+      recordStart = index + 1;
+    }
+  }
+
+  if (inQuotes) {
+    throw new Error('Temporary-password CSV contains an unterminated quoted field.');
+  }
+  if (recordStart < csv.length) records.push(csv.slice(recordStart));
+  return records.filter((record) => record.length > 0);
+}
+
+function readBlobText(blob: Blob): Promise<string> {
+  if (typeof blob.text === 'function') return blob.text();
+
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') resolve(reader.result);
+      else reject(new Error('Temporary-password CSV could not be read.'));
+    };
+    reader.onerror = () => reject(reader.error || new Error('Temporary-password CSV could not be read.'));
+    reader.readAsText(blob);
+  });
+}
+
+async function mergeTemporaryPasswordFiles(files: DownloadedFile[]): Promise<DownloadedFile> {
+  if (files.length === 0) {
+    throw new Error('No temporary-password CSV rows are available to download.');
+  }
+
+  const recordsByFile = await Promise.all(
+    files.map(async (file) => getCsvRecords(await readBlobText(file.blob)))
+  );
+  const header = recordsByFile[0][0];
+  if (!header || recordsByFile.some((records) => records[0] !== header)) {
+    throw new Error('Temporary-password CSV batches have incompatible headers.');
+  }
+
+  const records = [header, ...recordsByFile.flatMap((batch) => batch.slice(1))];
+  return {
+    ...files[0],
+    blob: new Blob([`${records.join('\r\n')}\r\n`], { type: 'text/csv' }),
+  };
+}
 
 const emptyForm = () => ({
   username: '',
@@ -58,6 +120,7 @@ export const UserList: React.FC = () => {
   const [bulkResetLoading, setBulkResetLoading] = useState(false);
   const [tempPasswordOpen, setTempPasswordOpen] = useState(false);
   const [tempPasswordLoading, setTempPasswordLoading] = useState(false);
+  const [tempPasswordProgress, setTempPasswordProgress] = useState('');
   const [selectedSchoolId, setSelectedSchoolId] = useState<number | ''>('');
 
   const loadUsers = useCallback(async () => {
@@ -177,20 +240,56 @@ export const UserList: React.FC = () => {
 
   const handleGenerateTemporaryPasswords = async () => {
     if (selectedUserIds.length === 0) return;
+    const userIds = [...selectedUserIds];
+    const schoolId = isSuperadmin ? selectedSchoolId || undefined : currentUser?.school?.id;
+    const files: DownloadedFile[] = [];
+    let completedCount = 0;
     setTempPasswordLoading(true);
+    setError(null);
+    setSuccessMessage(null);
+    setTempPasswordProgress('');
     try {
-      const file = await generateTemporaryPasswords(
-        selectedUserIds,
-        isSuperadmin ? selectedSchoolId || undefined : currentUser?.school?.id
-      );
-      saveDownloadedFile(file);
-      setSuccessMessage(`Temporary passwords generated for ${selectedUserIds.length} user(s). CSV downloaded.`);
+      for (let start = 0; start < userIds.length; start += TEMP_PASSWORD_BATCH_SIZE) {
+        const batch = userIds.slice(start, start + TEMP_PASSWORD_BATCH_SIZE);
+        files.push(await generateTemporaryPasswords(batch, schoolId));
+        completedCount += batch.length;
+        setTempPasswordProgress(`Generated ${completedCount} of ${userIds.length}`);
+      }
+      saveDownloadedFile(await mergeTemporaryPasswordFiles(files));
+      setSuccessMessage(`Temporary passwords generated for ${userIds.length} user(s). CSV downloaded.`);
       setSelectedUserIds([]);
       setTempPasswordOpen(false);
       setSelectedSchoolId('');
       await loadUsers();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not generate temporary passwords.');
+      const reason = err instanceof Error ? err.message : 'The request failed.';
+      const remainingIds = userIds.slice(completedCount);
+      setTempPasswordOpen(false);
+      if (remainingIds.length > 0) setSelectedUserIds(remainingIds);
+      const remainingUsers = remainingIds.length
+        ? ` Users still needing passwords (IDs): ${remainingIds.join(', ')}.`
+        : '';
+      if (files.length > 0) {
+        try {
+          saveDownloadedFile(await mergeTemporaryPasswordFiles(files));
+          setError(
+            `Temporary-password generation stopped after ${completedCount} of ${userIds.length} users. ` +
+            `A CSV of completed passwords was downloaded.${remainingUsers} ${reason}`
+          );
+        } catch (downloadError) {
+          const downloadReason = downloadError instanceof Error
+            ? downloadError.message
+            : 'The partial CSV could not be prepared.';
+          setError(
+            `Temporary-password generation stopped after ${completedCount} of ${userIds.length} users. ` +
+            `The partial CSV could not be downloaded: ${downloadReason}.${remainingUsers} ${reason}`
+          );
+        }
+      } else {
+        setError(
+          `Could not generate temporary passwords.${remainingUsers} ${reason}`
+        );
+      }
     } finally {
       setTempPasswordLoading(false);
     }
@@ -386,6 +485,7 @@ export const UserList: React.FC = () => {
             <div className="core-space--margin-top-2">
               Generate random 10-character temporary passwords for {selectedUserIds.length} selected user(s) and download a CSV file?
               Users will be required to change their password on their next login. Plaintext passwords are not saved on the server.
+              {tempPasswordProgress && <p role="status">{tempPasswordProgress}</p>}
             </div>
           </div>
         }

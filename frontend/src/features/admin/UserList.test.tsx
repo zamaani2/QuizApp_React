@@ -1,12 +1,20 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserList } from './UserList';
+import type { DownloadedFile } from '../../api/client';
 
 const fetchUsers = vi.fn();
 const bulkResetUserPasswords = vi.fn();
 const generateTemporaryPasswords = vi.fn();
 const fetchSuperadminSchools = vi.fn();
 const saveDownloadedFile = vi.fn();
+
+const readBlobText = (blob: Blob) => new Promise<string>((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+  reader.onerror = () => reject(reader.error || new Error('Unable to read test CSV.'));
+  reader.readAsText(blob);
+});
 
 vi.mock('../../auth', () => ({
   useAuth: () => ({
@@ -59,13 +67,58 @@ describe('UserList', () => {
   ];
 
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     fetchUsers.mockResolvedValue({
       results: sampleUsers,
       count: 2,
       total_pages: 1,
     });
   });
+
+  const manyUsers = Array.from({ length: 120 }, (_, index) => {
+    const id = 100 + index;
+    return {
+      id,
+      username: `user${id}`,
+      email: `user${id}@example.com`,
+      full_name: `User ${id}`,
+      role: 'student' as const,
+      is_active: true,
+      last_login: null,
+      school: { id: 5, name: 'Springfield Academy', school_code: 'SPA-01' },
+    };
+  });
+
+  const csvFileFor = (ids: number[]): DownloadedFile => ({
+    blob: new Blob([
+      `username,full_name,role,class,temporary_password\n${ids
+        .map((id) => `user${id},User ${id},student,,Temp${id}`)
+        .join('\n')}\n`,
+    ], { type: 'text/csv' }),
+    filename: 'springfield_temporary_passwords.csv',
+  });
+
+  const selectUsersAcrossThreePages = async () => {
+    for (let pageIndex = 0; pageIndex < 3; pageIndex += 1) {
+      screen.getAllByRole('checkbox').forEach((checkbox) => fireEvent.click(checkbox));
+      if (pageIndex < 2) {
+        fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+        await waitFor(() => {
+          expect(screen.getByText(`User ${manyUsers[(pageIndex + 1) * 50].id}`)).toBeInTheDocument();
+        });
+      }
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: 'Generate temporary passwords (120)' }));
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Generate temporary passwords' })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate and download CSV' }));
+    await waitFor(() => {
+      expect(generateTemporaryPasswords).toHaveBeenCalledTimes(2);
+      expect(screen.getByText('Generated 50 of 120')).toBeInTheDocument();
+    });
+  };
 
   it('renders user list and shows counts after bulk password reset', async () => {
     bulkResetUserPasswords.mockResolvedValue({
@@ -139,7 +192,9 @@ describe('UserList', () => {
 
     await waitFor(() => {
       expect(generateTemporaryPasswords).toHaveBeenCalledWith([10, 20], 5);
-      expect(saveDownloadedFile).toHaveBeenCalledWith(mockFile);
+      expect(saveDownloadedFile).toHaveBeenCalledWith(expect.objectContaining({
+        filename: mockFile.filename,
+      }));
     });
 
     await waitFor(() => {
@@ -147,5 +202,75 @@ describe('UserList', () => {
         screen.getByText(/temporary passwords generated for 2 user\(s\)\. csv downloaded\./i)
       ).toBeInTheDocument();
     });
+
+    const downloadedFile = saveDownloadedFile.mock.calls[0][0] as DownloadedFile;
+    expect(await readBlobText(downloadedFile.blob)).toContain('student1,Alice Student,student,1Science,Ab3Xk9Lm2Q');
   });
+
+  it('generates sequential batches of 50 and merges them into one CSV', async () => {
+    let resolveSecondBatch: (file: DownloadedFile) => void = () => {};
+    const secondBatch = new Promise<DownloadedFile>((resolve) => {
+      resolveSecondBatch = resolve;
+    });
+    generateTemporaryPasswords
+      .mockResolvedValueOnce(csvFileFor(manyUsers.slice(0, 50).map((user) => user.id)))
+      .mockReturnValueOnce(secondBatch)
+      .mockResolvedValueOnce(csvFileFor(manyUsers.slice(100).map((user) => user.id)));
+    fetchUsers.mockResolvedValue({
+      results: manyUsers,
+      count: manyUsers.length,
+      total_pages: 1,
+    });
+
+    render(<UserList />);
+    await waitFor(() => expect(screen.getByText('User 100')).toBeInTheDocument());
+    await selectUsersAcrossThreePages();
+
+    await waitFor(() => {
+      expect(generateTemporaryPasswords).toHaveBeenNthCalledWith(
+        2,
+        manyUsers.slice(50, 100).map((user) => user.id),
+        5
+      );
+    });
+    expect(generateTemporaryPasswords).toHaveBeenCalledTimes(2);
+
+    resolveSecondBatch(csvFileFor(manyUsers.slice(50, 100).map((user) => user.id)));
+    await waitFor(() => {
+      expect(generateTemporaryPasswords).toHaveBeenCalledTimes(3);
+      expect(saveDownloadedFile).toHaveBeenCalledTimes(1);
+    });
+    const downloadedFile = saveDownloadedFile.mock.calls[0][0] as DownloadedFile;
+    const csvRows = (await readBlobText(downloadedFile.blob)).trim().split(/\r?\n/);
+    expect(csvRows).toHaveLength(121);
+    expect(csvRows[1]).toBe('user100,User 100,student,,Temp100');
+    expect(csvRows[120]).toBe('user219,User 219,student,,Temp219');
+  }, 20000);
+
+  it('downloads completed rows and lists remaining user IDs when a batch fails', async () => {
+    generateTemporaryPasswords
+      .mockResolvedValueOnce(csvFileFor(manyUsers.slice(0, 50).map((user) => user.id)))
+      .mockRejectedValueOnce(new Error('Second batch failed.'));
+    fetchUsers.mockResolvedValue({
+      results: manyUsers,
+      count: manyUsers.length,
+      total_pages: 1,
+    });
+
+    render(<UserList />);
+    await waitFor(() => expect(screen.getByText('User 100')).toBeInTheDocument());
+    await selectUsersAcrossThreePages();
+
+    const remainingIds = manyUsers.slice(50).map((user) => user.id);
+    await waitFor(() => {
+      expect(screen.getByText(new RegExp(
+        `Users still needing passwords \\(IDs\\): ${remainingIds.join(', ')}\\.`
+      ))).toBeInTheDocument();
+      expect(saveDownloadedFile).toHaveBeenCalledTimes(1);
+    });
+    const downloadedFile = saveDownloadedFile.mock.calls[0][0] as DownloadedFile;
+    const csvRows = (await readBlobText(downloadedFile.blob)).trim().split(/\r?\n/);
+    expect(csvRows).toHaveLength(51);
+    expect(generateTemporaryPasswords).toHaveBeenCalledTimes(2);
+  }, 20000);
 });

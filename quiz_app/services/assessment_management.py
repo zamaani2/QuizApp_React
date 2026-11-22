@@ -1,12 +1,14 @@
 import csv
 import io
 import json
+import math
 import re
 import zipfile
 from copy import deepcopy
 from datetime import datetime
 from itertools import islice
 
+from django.contrib.auth.hashers import make_password
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import F, Max, Q
@@ -30,6 +32,7 @@ from ..models import (
     Teacher,
     TeacherSubjectAssignment,
     Term,
+    schedule_quiz_analytics_refresh,
 )
 from ..question_types import requires_manual_grading
 from ..utils.grading import passing_marks_for
@@ -86,7 +89,10 @@ def _float(value, field, default=0.0):
     if value in (None, ""):
         return default
     try:
-        return float(value)
+        val = float(value)
+        if not math.isfinite(val):
+            raise ValidationError({field: ["Enter a valid finite number."]})
+        return val
     except (TypeError, ValueError) as error:
         raise ValidationError({field: ["Enter a valid number."]}) from error
 
@@ -293,7 +299,14 @@ def save_quiz(user, school, data, quiz=None):
     quiz.show_correct_answers = _flag(data, "show_correct_answers", quiz.show_correct_answers if quiz else False)
     quiz.allow_review = _flag(data, "allow_review", quiz.allow_review)
     quiz.require_password = _flag(data, "require_password", quiz.require_password if quiz else False)
-    quiz.quiz_password = _text(data, "quiz_password", quiz.quiz_password or "") or None
+    if quiz.require_password:
+        raw_password = _text(data, "quiz_password")
+        if raw_password:
+            quiz.quiz_password = make_password(raw_password)
+        elif not quiz.quiz_password:
+            raise ValidationError({"quiz_password": ["Password is required when 'Require password' is enabled."]})
+    else:
+        quiz.quiz_password = None
     quiz.save()
     if "classes" in data or "class_ids" in data:
         class_ids = _ids(data.get("classes") or data.get("class_ids"))
@@ -1368,6 +1381,7 @@ def regrade_question(quiz, question_id, user, new_key_payload):
         attempt.calculate_score()
         attempt_count += 1
 
+    schedule_quiz_analytics_refresh(quiz.pk, getattr(school, "pk", school))
     return {"attempt_count": attempt_count, "response_count": response_count}
 
 
@@ -1393,6 +1407,8 @@ def _max_marks(response):
 
 
 def _apply_grade(response, user, marks_awarded, grading_notes):
+    if not math.isfinite(marks_awarded):
+        raise ValidationError({"marks_awarded": ["Enter a valid finite number."]})
     max_marks = _max_marks(response)
     if marks_awarded < 0:
         raise ValidationError({"marks_awarded": ["Marks cannot be negative."]})
@@ -1434,6 +1450,7 @@ def _refresh_attempt_grading(attempt, school):
         attempt.is_graded = True
         attempt.needs_grading = False
         attempt.save(update_fields=["is_graded", "needs_grading"])
+    schedule_quiz_analytics_refresh(attempt.quiz_id, getattr(school, "pk", school))
     return all_graded
 
 

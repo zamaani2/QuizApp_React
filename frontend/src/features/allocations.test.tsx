@@ -113,6 +113,52 @@ describe('Academic Allocations Feature Components', () => {
       expect(within(drawer).getByText('Current class')).toBeInTheDocument();
     });
 
+    it('loads the next server page and displays the total enrollment range', async () => {
+      const rows = Array.from({ length: 50 }, (_, index) => ({
+        ...mockEnrollments.enrollments[0],
+        id: index + 1,
+        student_name: `Student ${index + 1}`,
+      }));
+      global.fetch = vi.fn().mockImplementation((url: string) => {
+        if (url.includes('/api/v1/enrollments/lookups/')) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => mockLookups,
+          });
+        }
+        if (url.includes('/api/v1/enrollments/')) {
+          const page = new URL(url, window.location.origin).searchParams.get('page');
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              enrollments: rows,
+              results: rows,
+              count: 120,
+              page: Number(page),
+              page_size: 50,
+            }),
+          });
+        }
+        return Promise.reject(new Error(`Unhandled URL: ${url}`));
+      });
+
+      render(
+        <BrowserRouter>
+          <StudentEnrollmentsManager />
+        </BrowserRouter>
+      );
+
+      expect(await screen.findByText('Showing 1–50 of 120')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+      expect(await screen.findByText('Showing 51–100 of 120')).toBeInTheDocument();
+      expect(global.fetch).toHaveBeenCalledWith(
+        expect.stringContaining('page=2&page_size=50'),
+        expect.anything()
+      );
+    });
+
     it('opens single enrollment drawer and displays unassigned/transfer options', async () => {
       global.fetch = vi.fn().mockImplementation((url: string) => {
         if (url.includes('/api/v1/enrollments/lookups/')) {
@@ -508,6 +554,58 @@ describe('Academic Allocations Feature Components', () => {
         expect(screen.getByText(/Reassigned from/i)).toBeInTheDocument();
         expect(screen.getByText('Prof. John Doe')).toBeInTheDocument();
       });
+    });
+
+    it('loads the next server page and displays the total assignment range', async () => {
+      const rows = Array.from({ length: 50 }, (_, index) => ({
+        ...mockAssignments.assignments[0],
+        id: index + 1,
+      }));
+      global.fetch = vi.fn().mockImplementation((url: string) => {
+        if (url.includes('/api/v1/teacher-assignments/lookups/')) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => mockLookups,
+          });
+        }
+        if (url.includes('/api/v1/teacher-assignments/class-subjects/')) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => mockClassSubjects,
+          });
+        }
+        if (url.includes('/api/v1/teacher-assignments/')) {
+          const page = new URL(url, window.location.origin).searchParams.get('page');
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              assignments: rows,
+              results: rows,
+              count: 120,
+              page: Number(page),
+              page_size: 50,
+            }),
+          });
+        }
+        return Promise.reject(new Error(`Unhandled URL: ${url}`));
+      });
+
+      render(
+        <BrowserRouter>
+          <TeacherAssignmentsManager />
+        </BrowserRouter>
+      );
+
+      expect(await screen.findByText('Showing 1–50 of 120')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+      expect(await screen.findByText('Showing 51–100 of 120')).toBeInTheDocument();
+      expect(global.fetch).toHaveBeenCalledWith(
+        expect.stringContaining('is_active=true&page=2&page_size=50'),
+        expect.anything()
+      );
     });
 
     it('opens the assignment drawer and dynamically queries class subjects', async () => {

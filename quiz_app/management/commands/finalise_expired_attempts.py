@@ -1,4 +1,6 @@
+import os
 from django.core.management.base import BaseCommand
+from django.utils import timezone
 from quiz_app.models import Quiz
 from quiz_app.attempt_finalisation import finalise_expired_attempts
 
@@ -24,11 +26,18 @@ class Command(BaseCommand):
             default=None,
             help="Optional quiz ID to restrict finalisation to.",
         )
+        parser.add_argument(
+            "--heartbeat-file",
+            type=str,
+            default=None,
+            help="Optional path to write a heartbeat timestamp to upon successful run.",
+        )
 
     def handle(self, *args, **options):
         dry_run = options["dry_run"]
         grace_seconds = options["grace_seconds"]
         quiz_id = options.get("quiz_id")
+        heartbeat_file = options.get("heartbeat_file")
 
         quiz = None
         if quiz_id is not None:
@@ -63,3 +72,20 @@ class Command(BaseCommand):
                     f"Finalised {finalised} expired attempt(s): {attempt_ids}"
                 )
             )
+
+        # Record heartbeat timestamp to cache and/or file
+        now_ts = timezone.now().timestamp()
+        try:
+            from django.core.cache import cache
+            cache.set("finaliser:heartbeat", now_ts, timeout=600)
+            cache.set("finaliser_heartbeat", now_ts, timeout=600)
+        except Exception:
+            pass
+
+        heartbeat_path = heartbeat_file or os.environ.get("FINALISER_HEARTBEAT_FILE")
+        if heartbeat_path:
+            try:
+                with open(heartbeat_path, "w") as f:
+                    f.write(f"{int(now_ts)}\n")
+            except Exception as exc:
+                self.stderr.write(self.style.WARNING(f"Failed to write heartbeat file {heartbeat_path}: {exc}"))

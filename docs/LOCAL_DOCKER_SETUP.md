@@ -4,11 +4,17 @@ The Compose setup builds the application from this checkout. It builds the
 React frontend, packages it with Django, starts PostgreSQL, and stores database
 and uploaded media in named volumes.
 
+Docker Compose is the supported deployment path. Vercel is not supported;
+`vercel.json` has been removed because that configuration did not provide the
+required persistent media storage, Redis cache, migrations, and frontend build.
+
 ## Prepare the environment
 
 Copy `.env.example` to `.env`, then set a unique Django `SECRET_KEY` and
 `DB_PASSWORD`. Keep `.env` private. Compose reads it for local settings; the
 Docker build excludes it from the image.
+An empty `REDIS_URL` uses Django's local-memory cache when running outside
+Compose; Compose supplies its `redis` service URL automatically.
 
 The Compose configuration runs Django with `DEBUG=False`. It defaults cookie
 security off for local HTTP access. Keep this setup on a trusted local network;
@@ -19,6 +25,17 @@ For a new database volume, Compose initializes PostgreSQL with `DB_PASSWORD`.
 For an existing volume, the password must match the database user's current
 password. Changing `.env` alone does not rotate a password in an existing
 volume.
+
+## Uploaded media
+
+The `media_data` volume persists uploaded files, but Django does not serve
+media in production by default. If all uploaded files are intended to be public,
+set `MEDIA_SERVE_FROM_DJANGO=True` in `.env` and restart Compose; requests under
+`/media/` will then be served from `MEDIA_ROOT`. The setting defaults to
+`False`, so production behavior does not change unless explicitly enabled.
+Serving files through Django is suitable only for small deployments and public
+uploads; use a reverse proxy or object storage/CDN for larger deployments or
+private media.
 
 ## Start with Docker Desktop
 
@@ -99,6 +116,26 @@ Account creation and password recovery need working SMTP settings. Configure
 `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, and the
 appropriate TLS setting in `.env`. If delivery fails, users can request a new
 password setup link from the login page.
+
+## Expired attempt finaliser worker
+
+QuizApp includes a dedicated background worker service (`finaliser`) that runs continuously to scan for and automatically submit expired student quiz attempts whose time limit has elapsed.
+
+Inspect finaliser worker activity:
+
+```powershell
+docker compose logs finaliser
+```
+
+Follow live worker logs with `docker compose logs -f finaliser`.
+
+To test or inspect unsubmitted expired attempts without modifying the database, run the finaliser command in dry-run mode:
+
+```powershell
+docker compose exec finaliser python manage.py finalise_expired_attempts --dry-run
+```
+
+With Podman, use `podman compose logs finaliser` and `podman compose exec finaliser python manage.py finalise_expired_attempts --dry-run`.
 
 ## Stop and update
 

@@ -11,9 +11,15 @@ export interface RequestOptions extends Omit<RequestInit, 'body'> {
 export interface DownloadedFile {
   blob: Blob;
   filename: string;
+  headers?: Headers;
 }
 
-const DEFAULT_TIMEOUT_MS = 20_000;
+export const DEFAULT_TIMEOUT_MS = 20_000;
+export const IMPORT_TIMEOUT_MS = 120_000;
+export const EXPORT_TIMEOUT_MS = 120_000;
+export const TEMPORARY_PASSWORDS_TIMEOUT_MS = 120_000;
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'TRACE']);
 let onUnauthorized: ((url: string) => void) | undefined;
 
 export function setOnUnauthorized(handler?: (url: string) => void): void {
@@ -100,23 +106,68 @@ export async function downloadAuthenticatedFile(
   url: string,
   options: RequestOptions = {}
 ): Promise<DownloadedFile> {
-  const { signal, cleanup } = resolveSignal(options, DEFAULT_TIMEOUT_MS);
+  const method = (options.method || 'GET').toUpperCase();
+  const headers = new Headers(options.headers || {});
+
+  if (!headers.has('Accept')) {
+    headers.set(
+      'Accept',
+      'application/octet-stream, text/csv, application/json, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+  }
+
+  if (!SAFE_METHODS.has(method)) {
+    const csrfToken = getCsrfToken();
+    if (csrfToken && !headers.has('X-CSRFToken')) {
+      headers.set('X-CSRFToken', csrfToken);
+    }
+  }
+
+  let body: BodyInit | undefined = undefined;
+  if (options.body !== undefined) {
+    if (
+      typeof options.body === 'string' ||
+      options.body instanceof FormData ||
+      options.body instanceof Blob ||
+      options.body instanceof URLSearchParams
+    ) {
+      body = options.body as BodyInit;
+    } else {
+      headers.set('Content-Type', 'application/json');
+      body = JSON.stringify(options.body);
+    }
+  }
+
+  const defaultTimeout = (url.includes('/export/') || url.includes('export'))
+    ? EXPORT_TIMEOUT_MS
+    : DEFAULT_TIMEOUT_MS;
+  const { signal, cleanup } = resolveSignal(options, defaultTimeout);
   const {
     body: _body,
     timeout: _timeout,
     timeoutMs: _timeoutMs,
     skipUnauthorizedRedirect: _skipUnauthorizedRedirect,
-    headers,
-    credentials,
+    headers: _headers,
+    method: _method,
+    credentials: _credentials,
     ...fetchOptions
   } = options;
-  void [_body, _timeout, _timeoutMs, _skipUnauthorizedRedirect];
+  void [
+    _body,
+    _timeout,
+    _timeoutMs,
+    _skipUnauthorizedRedirect,
+    _headers,
+    _method,
+    _credentials,
+  ];
   try {
     const response = await fetch(url, {
       ...fetchOptions,
-      method: 'GET',
-      headers: { Accept: 'application/octet-stream, text/csv, application/json', ...headers },
-      credentials: credentials || 'same-origin',
+      method,
+      headers,
+      body,
+      credentials: options.credentials || 'same-origin',
       signal,
     });
     if (!response.ok) {
@@ -136,7 +187,7 @@ export async function downloadAuthenticatedFile(
     const disposition = response.headers.get('Content-Disposition') || '';
     const filenameMatch = disposition.match(/filename\*?=(?:UTF-8''|")?([^";]+)/i);
     const filename = filenameMatch?.[1]?.replace(/["']/g, '').trim() || 'download';
-    return { blob: await response.blob(), filename };
+    return { blob: await response.blob(), filename, headers: response.headers };
   } catch (error) {
     if (isAbortOrTimeoutError(error, signal)) {
       throw new ApiError(0, {
@@ -160,8 +211,6 @@ export function saveDownloadedFile(file: DownloadedFile): void {
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
 }
-
-const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'TRACE']);
 
 export async function apiClient<T>(url: string, options: RequestOptions = {}): Promise<T> {
   const method = (options.method || 'GET').toUpperCase();

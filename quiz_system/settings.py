@@ -64,10 +64,6 @@ if DEBUG:
         if local_host not in ALLOWED_HOSTS:
             ALLOWED_HOSTS.append(local_host)
 
-# Automatically allow the Vercel-provided deployment hostname.
-vercel_url = os.environ.get("VERCEL_URL")
-if vercel_url and vercel_url.strip() and "*" not in vercel_url:
-    ALLOWED_HOSTS.append(vercel_url.strip().lower())
 if not DEBUG and not ALLOWED_HOSTS:
     raise ImproperlyConfigured(
         "Configure at least one valid ALLOWED_HOSTS entry when DEBUG is off."
@@ -229,9 +225,18 @@ if not DEBUG:
 # Media files
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_SERVE_FROM_DJANGO = os.environ.get(
+    "MEDIA_SERVE_FROM_DJANGO", "False"
+).strip().lower() in {"1", "true", "yes", "on"}
 
 # Authentication settings
 AUTH_USER_MODEL = "quiz_app.User"
+
+# Login throttling
+AUTH_LOGIN_USER_LIMIT = int(os.environ.get("AUTH_LOGIN_USER_LIMIT", "8"))
+AUTH_LOGIN_IP_LIMIT = int(os.environ.get("AUTH_LOGIN_IP_LIMIT", "300"))
+AUTH_WINDOW_SECONDS = int(os.environ.get("AUTH_WINDOW_SECONDS", "900"))
+TEMP_PASSWORD_MAX_BATCH = int(os.environ.get("TEMP_PASSWORD_MAX_BATCH", "100"))
 
 # Login settings
 LOGIN_URL = "quiz_app:login"

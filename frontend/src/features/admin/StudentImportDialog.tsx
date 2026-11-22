@@ -5,6 +5,29 @@ import { Modal } from '../../components/common/Modal';
 import type { StructureLookups } from '../../types';
 import { bulkImportStudents, previewStudentImport, type StudentImportResult } from '../../api/admin';
 
+export const STUDENT_IMPORT_BATCH_SIZE = 20;
+
+function isTimeoutError(error: unknown): boolean {
+  if (error && typeof error === 'object') {
+    const err = error as {
+      code?: string;
+      status?: number;
+      name?: string;
+      message?: string;
+      data?: { code?: string };
+    };
+    if (err.code === 'TIMEOUT' || err.data?.code === 'TIMEOUT' || err.status === 0) return true;
+    if (err.name === 'TimeoutError' || err.name === 'AbortError') return true;
+    if (
+      typeof err.message === 'string' &&
+      (err.message.toLowerCase().includes('timed out') || err.message.toLowerCase().includes('timeout'))
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 const IMPORT_FIELDS = [
   { id: 'full_name', label: 'Full name', required: true },
   { id: 'gender', label: 'Gender', required: true },
@@ -132,21 +155,77 @@ export const StudentImportDialog: FC<StudentImportDialogProps> = ({
     let offset = 0;
     try {
       while (offset < totalRows || (totalRows === 0 && offset === 0)) {
-        const batchEnd = Math.min(offset + 50, totalRows);
+        const batchEnd = totalRows
+          ? Math.min(offset + STUDENT_IMPORT_BATCH_SIZE, totalRows)
+          : offset + STUDENT_IMPORT_BATCH_SIZE;
+        const batchNum = Math.floor(offset / STUDENT_IMPORT_BATCH_SIZE) + 1;
+        const totalBatches = totalRows ? Math.ceil(totalRows / STUDENT_IMPORT_BATCH_SIZE) : 1;
         setImportProgress(
           totalRows
-            ? `Importing rows ${offset + 1}-${batchEnd} of ${totalRows}...`
+            ? `Importing batch ${batchNum} of ${totalBatches} (rows ${offset + 1}-${batchEnd} of ${totalRows})...`
             : 'Finishing import...'
         );
-        const response = await bulkImportStudents(
-          file,
-          mappings,
-          classId === '' ? undefined : classId,
-          schoolId,
-          false,
-          offset,
-          50
-        );
+
+        let response: StudentImportResult;
+        try {
+          response = await bulkImportStudents(
+            file,
+            mappings,
+            classId === '' ? undefined : classId,
+            schoolId,
+            false,
+            offset,
+            STUDENT_IMPORT_BATCH_SIZE
+          );
+        } catch (batchError) {
+          if (isTimeoutError(batchError)) {
+            setImportProgress('Request timed out. Checking server for imported rows and resuming...');
+            const verification = await bulkImportStudents(
+              file,
+              mappings,
+              classId === '' ? undefined : classId,
+              schoolId,
+              true
+            );
+
+            const initialErrors = new Set(dryRunResult?.errors || []);
+            let firstMissingRow = -1;
+            let rowsCommittedInBatch = 0;
+
+            for (let i = offset; i < batchEnd; i++) {
+              const rowNum = i + 2;
+              const rowPrefix = `Row ${rowNum}:`;
+              const hasAlreadyExistsNow = (verification.errors || []).some(
+                (err) => err.startsWith(rowPrefix) && err.toLowerCase().includes('already exists')
+              );
+              const hadAlreadyExistsInitially = Array.from(initialErrors).some(
+                (err) => err.startsWith(rowPrefix) && err.toLowerCase().includes('already exists')
+              );
+
+              if (hasAlreadyExistsNow && !hadAlreadyExistsInitially) {
+                rowsCommittedInBatch++;
+              } else if (firstMissingRow === -1) {
+                firstMissingRow = i;
+              }
+            }
+
+            if (rowsCommittedInBatch > 0) {
+              imported += rowsCommittedInBatch;
+              if (firstMissingRow === -1 || firstMissingRow >= batchEnd) {
+                offset = batchEnd;
+                continue;
+              } else {
+                offset = firstMissingRow;
+                continue;
+              }
+            } else {
+              throw batchError;
+            }
+          } else {
+            throw batchError;
+          }
+        }
+
         imported += response.imported;
         assignedToClass += response.assigned_to_class;
         errors.push(...response.errors);

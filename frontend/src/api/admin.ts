@@ -1,8 +1,11 @@
-import { apiClient, type DownloadedFile } from './client';
-import { getCsrfToken } from './csrf';
 import {
-  ApiError,
-  type ApiErrorPayload,
+  apiClient,
+  downloadAuthenticatedFile,
+  IMPORT_TIMEOUT_MS,
+  TEMPORARY_PASSWORDS_TIMEOUT_MS,
+  type DownloadedFile,
+} from './client';
+import {
   type SuperadminSchool,
   type SuperadminAdmin,
   type StudentListItem,
@@ -185,39 +188,14 @@ export async function generateTemporaryPasswords(
   userIds: number[],
   schoolId?: number
 ): Promise<DownloadedFile> {
-  const csrfToken = getCsrfToken();
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    Accept: 'text/csv, application/json',
-  };
-  if (csrfToken) {
-    headers['X-CSRFToken'] = csrfToken;
-  }
-  const response = await fetch('/api/v1/users/temporary-passwords/', {
+  return downloadAuthenticatedFile('/api/v1/users/temporary-passwords/', {
     method: 'POST',
-    headers,
-    credentials: 'same-origin',
-    body: JSON.stringify({
+    body: {
       user_ids: userIds,
       ...(schoolId ? { school_id: schoolId } : {}),
-    }),
+    },
+    timeout: TEMPORARY_PASSWORDS_TIMEOUT_MS,
   });
-  if (!response.ok) {
-    let payload: ApiErrorPayload;
-    try {
-      payload = (await response.json()) as ApiErrorPayload;
-    } catch {
-      payload = {
-        code: response.status === 401 ? 'UNAUTHORIZED' : response.status === 403 ? 'FORBIDDEN' : 'HTTP_ERROR',
-        message: response.statusText || `Request failed with status ${response.status}`,
-      };
-    }
-    throw new ApiError(response.status, payload);
-  }
-  const disposition = response.headers.get('Content-Disposition') || '';
-  const filenameMatch = disposition.match(/filename\*?=(?:UTF-8''|")?([^";]+)/i);
-  const filename = filenameMatch?.[1]?.replace(/["']/g, '').trim() || 'temporary_passwords.csv';
-  return { blob: await response.blob(), filename };
 }
 
 export async function fetchStudents(
@@ -314,6 +292,7 @@ export async function previewStudentImport(file: File): Promise<StudentImportPre
   return apiClient<StudentImportPreview>('/api/v1/students/import/preview/', {
     method: 'POST',
     body,
+    timeout: IMPORT_TIMEOUT_MS,
   });
 }
 
@@ -337,6 +316,7 @@ export async function bulkImportStudents(
   return apiClient<StudentImportResult>('/api/v1/students/import/', {
     method: 'POST',
     body,
+    timeout: IMPORT_TIMEOUT_MS,
   });
 }
 
@@ -390,7 +370,7 @@ export async function previewTeacherImport(file: File): Promise<TeacherImportPre
   body.set('file', file);
   return apiClient<TeacherImportPreview>(
     '/api/v1/teachers/import/preview/',
-    { method: 'POST', body }
+    { method: 'POST', body, timeout: IMPORT_TIMEOUT_MS }
   );
 }
 
@@ -407,6 +387,6 @@ export async function bulkImportTeachers(
   if (defaultDepartment) body.set('default_department', String(defaultDepartment));
   return apiClient<TeacherImportResult>(
     '/api/v1/teachers/import/',
-    { method: 'POST', body }
+    { method: 'POST', body, timeout: IMPORT_TIMEOUT_MS }
   );
 }

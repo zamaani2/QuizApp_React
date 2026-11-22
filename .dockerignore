@@ -16,6 +16,7 @@ env
 *.sqlite3
 media
 staticfiles
+quiz_app/static/react
 .pytest_cache
 .mypy_cache
 .ruff_cache

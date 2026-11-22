@@ -710,6 +710,51 @@ class AcademicStructureApiTests(TestCase):
                 self.assertTrue(self.school_a.school_stamp.name)
                 self.assertEqual(response.json()["school"]["name"], "Alpha Updated")
 
+    def test_uploaded_school_logo_is_served_only_when_media_serving_is_enabled(self):
+        self.client.login(username="admin_a", password=self.password)
+        image_bytes = (
+            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00"
+            b"\x00\x01\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDAT"
+            b"\x08\xd7c\xf8\xff\xff?\x00\x05\xfe\x02\xfe\xa7\x89\x81\x81"
+            b"\x00\x00\x00\x00IEND\xaeB`\x82"
+        )
+        with TemporaryDirectory() as media_root:
+            with override_settings(
+                DEBUG=False,
+                MEDIA_ROOT=media_root,
+                MEDIA_SERVE_FROM_DJANGO=False,
+            ):
+                upload_response = self.client.post(
+                    reverse("quiz_app:api_school_settings"),
+                    {
+                        "logo": SimpleUploadedFile(
+                            "school-logo.png", image_bytes, content_type="image/png"
+                        ),
+                    },
+                )
+                self.assertEqual(
+                    upload_response.status_code, 200, upload_response.content
+                )
+                self.school_a.refresh_from_db()
+                logo_url = self.school_a.logo.url
+
+                self.assertEqual(self.client.get(logo_url).status_code, 404)
+
+            with override_settings(
+                DEBUG=False,
+                MEDIA_ROOT=media_root,
+                MEDIA_SERVE_FROM_DJANGO=True,
+            ):
+                media_response = self.client.get(logo_url)
+
+            try:
+                self.assertEqual(media_response.status_code, 200)
+                self.assertEqual(
+                    b"".join(media_response.streaming_content), image_bytes
+                )
+            finally:
+                media_response.close()
+
     def test_school_settings_partial_update_preserves_current_period(self):
         self.client.login(username="admin_a", password=self.password)
 

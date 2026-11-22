@@ -18,7 +18,7 @@ import { Button } from '../../components/common/Button';
 import { Modal } from '../../components/common/Modal';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { StudentImportDialog } from './StudentImportDialog';
-import { downloadAuthenticatedFile, saveDownloadedFile } from '../../api/client';
+import { downloadAuthenticatedFile, saveDownloadedFile, EXPORT_TIMEOUT_MS } from '../../api/client';
 import './AdminDirectory.css';
 
 const emptyStudentForm = (): StudentAdminInput => ({
@@ -271,7 +271,7 @@ export const StudentList: React.FC = () => {
     setExportLoading(format);
     setError(null);
     try {
-      const file = await downloadAuthenticatedFile(exportHref(format));
+      const file = await downloadAuthenticatedFile(exportHref(format), { timeout: EXPORT_TIMEOUT_MS });
       saveDownloadedFile(file);
     } catch (err) {
       setError(err instanceof Error ? err.message : `Could not export students as ${format.toUpperCase()}.`);
