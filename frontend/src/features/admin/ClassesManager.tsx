@@ -17,7 +17,6 @@ import { SideDrawer } from '../../components/common/SideDrawer';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 import './AdminAcademic.css';
-import './AdminAcademic.css';
 
 export const ClassesManager: React.FC = () => {
   const [classes, setClasses] = useState<ClassItem[]>([]);
@@ -267,6 +266,7 @@ export const ClassesManager: React.FC = () => {
       id: 'class_info',
       header: 'Class / Code',
       sortable: true,
+      sortValue: (row) => row.name,
       accessor: (row) => (
         <div className="academic-admin__catalog-name">
           <div>{row.name}</div>
@@ -278,6 +278,7 @@ export const ClassesManager: React.FC = () => {
       id: 'form_area',
       header: 'Form & Learning Area',
       sortable: true,
+      sortValue: (row) => row.form_name || '',
       accessor: (row) => (
         <div className="academic-admin__catalog-meta">
           <span className="academic-admin__status academic-admin__status--year">
@@ -291,6 +292,7 @@ export const ClassesManager: React.FC = () => {
       id: 'academic_year',
       header: 'Session',
       sortable: true,
+      sortValue: (row) => row.academic_year_name,
       accessor: (row) => (
         <span className="academic-admin__date-range">
           <AppIcon name="calendarDays" aria-hidden="true" />{' '}
@@ -302,6 +304,7 @@ export const ClassesManager: React.FC = () => {
       id: 'capacity',
       header: 'Students & Cap',
       sortable: true,
+      sortValue: (row) => row.student_count,
       accessor: (row) => {
         const isFull = row.student_count >= row.maximum_students;
         return (
@@ -319,6 +322,7 @@ export const ClassesManager: React.FC = () => {
       id: 'subjects',
       header: 'Subjects',
       sortable: true,
+      sortValue: (row) => row.subject_count,
       accessor: (row) => (
         <span className="academic-admin__status academic-admin__status--info">
           <AppIcon name="bookMarked" aria-hidden="true" />{' '}

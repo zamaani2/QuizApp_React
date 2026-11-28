@@ -395,6 +395,7 @@ export const TeacherAssignmentsManager: React.FC = () => {
       id: 'teacher_info',
       header: 'Teacher / Staff ID',
       sortable: true,
+      sortValue: (row) => row.teacher_name,
       accessor: (row) => (
         <div>
           <div className="core-type--weight-bold core-text--dark">{row.teacher_name}</div>
@@ -406,6 +407,7 @@ export const TeacherAssignmentsManager: React.FC = () => {
       id: 'subject_info',
       header: 'Subject & Code',
       sortable: true,
+      sortValue: (row) => row.subject_name,
       accessor: (row) => (
         <div>
           <span className="core-type--weight-semibold core-text--dark">{row.subject_name}</span>{' '}
@@ -417,6 +419,7 @@ export const TeacherAssignmentsManager: React.FC = () => {
       id: 'class_info',
       header: 'Assigned Class & Session',
       sortable: true,
+      sortValue: (row) => row.class_name,
       accessor: (row) => (
         <div>
           <span className="core-badge core-surface--primary-subtle core-text--primary core-border core-border--primary-subtle core-space--margin-end-1">

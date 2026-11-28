@@ -60,7 +60,7 @@ deleted; teachers can archive it instead.
 On mobile, Home, Quizzes, Grading, and Results remain in the bottom navigation;
 Questions and Assignments are available from the accessible More sheet.
 
-### Student workspace and accessibility standards (Phase 9b)
+### Student workspace and accessibility standards
 
 The student workspace (`/app/student/*`) routes include:
 - `/app/student/dashboard` - Single "Up next" prioritized focus card, schedule, and recent results
@@ -74,6 +74,6 @@ The student workspace (`/app/student/*`) routes include:
 Accessibility and readability requirements implemented:
 1. **Type Scale**: Standard body text is 16px (`1rem`), secondary text is 14px (`0.875rem`), with a strict 12px (`0.75rem`) minimum floor across all badges, stat labels, and tab controls.
 2. **Touch Targets**: All interactive elements (buttons, bottom tabs, navigator pills, header icon buttons, and toggles) maintain a minimum 44px x 44px touch and focus target.
-3. **Contrast & Non-Color Semantics**: Text meets or exceeds 4.5:1 contrast against light tints (using darkened tokens `#475569` for muted text, `#0369a1` for sky, `#166534` for success, `#78350f` for warning, `#991b1b` for danger). Status is never conveyed by color alone (navigator pills use distinct shapes and icons `●`, `✓`, `-`, `⚑`; badges use clear wording such as 'Passed' and 'Not yet passed').
+3. **Color & Non-Color Semantics**: Shared surfaces, text, status colors, and light/dark values are defined in `frontend/src/styles/tokens.css`; the four accent palettes and their light/dark variants are defined in `frontend/src/styles/semantic-tokens.css`. Student muted text uses the shared muted-text alias. Some legacy feature selectors retain fixed colors, so those accents and status colors do not all follow the active accent or dark mode yet. Status is also communicated with visible labels and quiz-navigation state indicators, rather than color alone.
 4. **Motion & Navigation**: `prefers-reduced-motion` suppresses all transitions and animations. Skip links (`#student-main-content` and `#quiz-question-container`) provide rapid keyboard traversal. Exactly one `h1` landmark heading per page.
 5. **Live Regions**: Screen readers receive polite status announcements for autosave network sync (`role="status" aria-live="polite" aria-atomic="true"`) and milestone timer updates (10, 5, and 1 minute intervals). Full exam flows can be completed entirely using keyboard navigation.

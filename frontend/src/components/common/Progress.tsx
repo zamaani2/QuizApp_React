@@ -12,17 +12,21 @@ export const Progress = ({
   max = 100,
   label = 'Progress',
   className,
+  'aria-label': ariaLabel,
   ...props
 }: ProgressProps) => {
-  const safeMax = max > 0 ? max : 100;
-  const normalizedValue = value == null ? undefined : Math.min(Math.max(value, 0), safeMax);
+  const safeMax = Number.isFinite(max) && max > 0 ? max : 100;
+  const normalizedValue =
+    value == null || !Number.isFinite(value)
+      ? undefined
+      : Math.min(Math.max(value, 0), safeMax);
   const percentage = normalizedValue == null ? undefined : (normalizedValue / safeMax) * 100;
 
   return (
     <div
       {...props}
       role="progressbar"
-      aria-label={label}
+      aria-label={ariaLabel ?? label}
       aria-valuemin={0}
       aria-valuemax={safeMax}
       aria-valuenow={normalizedValue}

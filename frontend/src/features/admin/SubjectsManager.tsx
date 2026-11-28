@@ -205,6 +205,7 @@ export const SubjectsManager: React.FC = () => {
       id: 'subject_info',
       header: 'Subject & Code',
       sortable: true,
+      sortValue: (row) => row.subject_name,
       accessor: (row) => (
         <div className="academic-admin__catalog-name">
           <div>
@@ -223,6 +224,7 @@ export const SubjectsManager: React.FC = () => {
       id: 'department',
       header: 'Department',
       sortable: true,
+      sortValue: (row) => row.department_name,
       accessor: (row) => (
         <span className="academic-admin__status academic-admin__status--year">
           {row.department_name || 'General Department'}
@@ -233,6 +235,7 @@ export const SubjectsManager: React.FC = () => {
       id: 'learning_area',
       header: 'Learning Area',
       sortable: true,
+      sortValue: (row) => row.learning_area_name,
       accessor: (row) => (
         <span className="academic-admin__catalog-secondary">{row.learning_area_name || 'Core Curriculum'}</span>
       ),
@@ -241,6 +244,7 @@ export const SubjectsManager: React.FC = () => {
       id: 'classes',
       header: 'Quizzes',
       sortable: true,
+      sortValue: (row) => row.quiz_count,
       accessor: (row) => (
         <span className="academic-admin__status academic-admin__status--info">
           <AppIcon name="clipboardCheck" aria-hidden="true" />{' '}
@@ -252,6 +256,7 @@ export const SubjectsManager: React.FC = () => {
       id: 'class_count',
       header: 'Class Cohorts',
       sortable: true,
+      sortValue: (row) => row.class_count,
       accessor: (row) => (
         <span className="academic-admin__status academic-admin__status--info">
           <AppIcon name="building" aria-hidden="true" /> {row.class_count} Classes
@@ -263,6 +268,7 @@ export const SubjectsManager: React.FC = () => {
           id: 'school',
           header: 'School',
           sortable: true,
+          sortValue: (row: SubjectItem) => row.school_name,
           accessor: (row: SubjectItem) => row.school_name || '—',
         }]
       : []),

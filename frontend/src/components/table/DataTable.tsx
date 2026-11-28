@@ -10,10 +10,70 @@ export interface Column<T> {
   id: string;
   header: string;
   accessor?: keyof T | ((row: T) => ReactNode);
+  sortValue?: (row: T) => SortValue;
+  /** Function accessors need sortValue; rendered React nodes are never sorted. */
   sortable?: boolean;
   align?: 'left' | 'center' | 'right';
   width?: string;
 }
+
+export type SortValue = string | number | boolean | Date | null | undefined;
+
+const isSortValue = (value: unknown): value is SortValue =>
+  value === null ||
+  value === undefined ||
+  typeof value === 'string' ||
+  typeof value === 'number' ||
+  typeof value === 'boolean' ||
+  value instanceof Date;
+
+const isMissingSortValue = (value: SortValue): boolean =>
+  value === null ||
+  value === undefined ||
+  (typeof value === 'number' && Number.isNaN(value)) ||
+  (value instanceof Date && Number.isNaN(value.getTime()));
+
+const getSortValue = <T,>(row: T, column: Column<T>): SortValue => {
+  if (column.sortValue) {
+    const value = column.sortValue(row);
+    return isSortValue(value) ? value : undefined;
+  }
+  if (column.accessor === undefined || typeof column.accessor === 'function') return undefined;
+  const value = row[column.accessor];
+  return isSortValue(value) ? value : undefined;
+};
+
+const isSortableColumn = <T,>(column: Column<T>): boolean =>
+  column.sortable === true &&
+  (column.sortValue !== undefined ||
+    (column.accessor !== undefined && typeof column.accessor !== 'function'));
+
+const compareSortValues = (a: SortValue, b: SortValue): number => {
+  const aMissing = isMissingSortValue(a);
+  const bMissing = isMissingSortValue(b);
+
+  if (aMissing || bMissing) {
+    if (aMissing === bMissing) return 0;
+    return aMissing ? 1 : -1;
+  }
+
+  const aNumber = a instanceof Date ? a.getTime() : a;
+  const bNumber = b instanceof Date ? b.getTime() : b;
+
+  if (typeof aNumber === 'string' && typeof bNumber === 'string') {
+    return aNumber.localeCompare(bNumber);
+  }
+  if (typeof aNumber === 'boolean' && typeof bNumber === 'boolean') {
+    return Number(aNumber) - Number(bNumber);
+  }
+  if (typeof aNumber === 'number' && typeof bNumber === 'number') {
+    return aNumber < bNumber ? -1 : aNumber > bNumber ? 1 : 0;
+  }
+
+  const typeOrder = (value: SortValue) =>
+    typeof value === 'boolean' ? 0 : typeof value === 'string' ? 2 : 1;
+  return typeOrder(aNumber) - typeOrder(bNumber);
+};
 
 export interface DataTableProps<T> {
   columns: Column<T>[];
@@ -72,27 +132,21 @@ export function DataTable<T>({
   const sortedData = useMemo(() => {
     if (!sortColumnId) return filteredData;
     const col = columns.find((c) => c.id === sortColumnId);
-    if (!col) return filteredData;
+    if (!col || !isSortableColumn(col)) return filteredData;
 
-    return [...filteredData].sort((a, b) => {
-      let aVal: unknown = '';
-      let bVal: unknown = '';
+    return filteredData
+      .map((row, index) => ({ row, index, value: getSortValue(row, col) }))
+      .sort((a, b) => {
+        const comparison = compareSortValues(a.value, b.value);
+        if (comparison === 0) return a.index - b.index;
 
-      if (typeof col.accessor === 'function') {
-        aVal = col.accessor(a);
-        bVal = col.accessor(b);
-      } else if (col.accessor) {
-        aVal = a[col.accessor];
-        bVal = b[col.accessor];
-      }
+        const aMissing = isMissingSortValue(a.value);
+        const bMissing = isMissingSortValue(b.value);
+        if (aMissing || bMissing) return comparison;
 
-      if (aVal === bVal) return 0;
-      if (aVal === null || aVal === undefined) return 1;
-      if (bVal === null || bVal === undefined) return -1;
-
-      const comp = aVal < bVal ? -1 : 1;
-      return sortDirection === 'asc' ? comp : -comp;
-    });
+        return sortDirection === 'asc' ? comparison : -comparison;
+      })
+      .map(({ row }) => row);
   }, [filteredData, sortColumnId, sortDirection, columns]);
 
   // 3. Paginate
@@ -168,11 +222,12 @@ export function DataTable<T>({
             <tr>
               {columns.map((col) => {
                 const isSorted = sortColumnId === col.id;
+                const isSortable = isSortableColumn(col);
                 return (
                   <th
                     key={col.id}
                     scope="col"
-                    style={{ width: col.width, cursor: col.sortable ? 'pointer' : 'default' }}
+                    style={{ width: col.width, cursor: isSortable ? 'pointer' : 'default' }}
                     data-align={col.align || 'left'}
                     aria-sort={
                       isSorted
@@ -182,11 +237,11 @@ export function DataTable<T>({
                         : undefined
                     }
                   >
-                    {col.sortable ? (
+                    {isSortable ? (
                       <button
                         className="data-table__sort"
                         type="button"
-                        onClick={() => handleSort(col.id, col.sortable)}
+                        onClick={() => handleSort(col.id, isSortable)}
                       >
                         <span>{col.header}</span>
                         <AppIcon

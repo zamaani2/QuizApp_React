@@ -3,7 +3,9 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { studentApi } from '../../api/student';
 import type { StudentQuiz } from '../../types/student';
+import { Button, type ButtonVariant } from '../../components/common/Button';
 import { Alert } from '../../components/common/Alert';
+import { Card } from '../../components/common/Card';
 import { AssessmentCardSkeleton } from '../../components/common/Skeleton';
 import { EmptyState } from '../../components/common/EmptyState';
 import { Badge } from '../../components/common/Badge';
@@ -80,27 +82,27 @@ export const StudentQuizList: React.FC = () => {
       return {
         label: 'Resume',
         link: `/student/take/${quiz.in_progress_attempt_id}`,
-        className: 'stu-btn-warning',
+        variant: 'warning' as ButtonVariant,
       };
     }
     if (quiz.status === 'available' && quiz.can_attempt) {
       return {
         label: 'Read instructions and start',
         link: `/student/quizzes/${quiz.id}`,
-        className: 'stu-btn-primary',
+        variant: 'primary' as ButtonVariant,
       };
     }
     if (quiz.status === 'completed') {
       return {
         label: 'View result',
         link: `/student/quizzes/${quiz.id}`,
-        className: 'stu-btn-outline',
+        variant: 'outline-secondary' as ButtonVariant,
       };
     }
     return {
       label: 'View details',
       link: `/student/quizzes/${quiz.id}`,
-      className: 'stu-btn-outline',
+      variant: 'outline-secondary' as ButtonVariant,
     };
   };
 
@@ -185,22 +187,30 @@ export const StudentQuizList: React.FC = () => {
       </div>
 
       {error && (
-        <Alert variant="danger" dismissible={false} className="core-space--margin-bottom-3">
-          <h5>Error loading quizzes</h5>
-          <p className="core-space--margin-bottom-2">{error}</p>
-          <button className="stu-btn-outline" onClick={loadQuizzes}>
-            Retry
-          </button>
-        </Alert>
+        <div data-testid="student-quiz-list-error">
+          <Alert variant="danger" dismissible={false} className="core-space--margin-bottom-3">
+            <h2 className="text-base font-semibold">Unable to load quizzes</h2>
+            <p className="core-space--margin-bottom-2">{error}</p>
+            <Button variant="outline-danger" size="sm" onClick={loadQuizzes}>
+              Retry
+            </Button>
+          </Alert>
+        </div>
       )}
 
       {loading ? (
-        <div className="stu-card-list" aria-busy="true" data-testid="quiz-list-loading">
+        <div
+          className="stu-card-list"
+          aria-busy="true"
+          role="status"
+          aria-label="Loading quizzes"
+          data-testid="quiz-list-loading"
+        >
           <AssessmentCardSkeleton />
           <AssessmentCardSkeleton />
           <AssessmentCardSkeleton />
         </div>
-      ) : filteredQuizzes.length === 0 ? (
+      ) : error ? null : filteredQuizzes.length === 0 ? (
         <EmptyState
           title="No quizzes found"
           description={
@@ -225,16 +235,16 @@ export const StudentQuizList: React.FC = () => {
             const openingDate = quiz.opens_at || quiz.available_from;
 
             return (
-              <div key={quiz.id} className="stu-quiz-card" data-testid={`quiz-card-${quiz.id}`}>
+              <Card key={quiz.id} className="stu-quiz-card" data-testid={`quiz-card-${quiz.id}`}>
                 <div className="stu-quiz-card__header">
                   <div>
                     <h2 className="stu-quiz-card__title" data-testid={`quiz-title-${quiz.id}`}>
                       {quiz.title}
                     </h2>
                     <div className="core-display-flex core-layout--align-center core-layout--gap-2 core-layout--wrap core-space--margin-top-1">
-                      <span className="stu-badge stu-badge--sky" data-testid={`quiz-subject-${quiz.id}`}>
+                      <Badge variant="primary" data-testid={`quiz-subject-${quiz.id}`}>
                         {quiz.subject_name}
-                      </span>
+                      </Badge>
                       <span className="core-type--small core-text--muted" data-testid={`quiz-teacher-${quiz.id}`}>
                         By {quiz.teacher_name}
                       </span>
@@ -242,15 +252,15 @@ export const StudentQuizList: React.FC = () => {
                   </div>
                   <div className="stu-quiz-card__status-wrap">
                     {quiz.status === 'in_progress' ? (
-                      <Badge variant="warning" className="stu-badge" data-testid={`quiz-status-${quiz.id}`}>In progress</Badge>
+                      <Badge variant="warning" data-testid={`quiz-status-${quiz.id}`}>In progress</Badge>
                     ) : quiz.status === 'upcoming' ? (
-                      <Badge variant="default" className="stu-badge" data-testid={`quiz-status-${quiz.id}`}>Upcoming</Badge>
+                      <Badge variant="default" data-testid={`quiz-status-${quiz.id}`}>Upcoming</Badge>
                     ) : quiz.status === 'completed' ? (
-                      <Badge variant="success" className="stu-badge" data-testid={`quiz-status-${quiz.id}`}>Completed</Badge>
+                      <Badge variant="success" data-testid={`quiz-status-${quiz.id}`}>Completed</Badge>
                     ) : quiz.status === 'expired' ? (
-                      <Badge variant="danger" className="stu-badge" data-testid={`quiz-status-${quiz.id}`}>Expired</Badge>
+                      <Badge variant="danger" data-testid={`quiz-status-${quiz.id}`}>Expired</Badge>
                     ) : (
-                      <Badge variant="success" className="stu-badge" data-testid={`quiz-status-${quiz.id}`}>Available</Badge>
+                      <Badge variant="success" data-testid={`quiz-status-${quiz.id}`}>Available</Badge>
                     )}
                   </div>
                 </div>
@@ -281,15 +291,13 @@ export const StudentQuizList: React.FC = () => {
 
                 {/* One Primary Button */}
                 <div className="stu-quiz-card__footer">
-                  <Link
-                    to={btnConfig.link}
-                    className={`${btnConfig.className} stu-btn-full`}
-                    data-testid={`quiz-action-btn-${quiz.id}`}
-                  >
-                    {btnConfig.label} →
-                  </Link>
+                    <Button asChild size="sm" variant={btnConfig.variant} className="w-full">
+                      <Link to={btnConfig.link} data-testid={`quiz-action-btn-${quiz.id}`}>
+                        {btnConfig.label} →
+                      </Link>
+                    </Button>
                 </div>
-              </div>
+                </Card>
             );
           })}
         </div>

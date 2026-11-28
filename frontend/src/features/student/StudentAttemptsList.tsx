@@ -3,8 +3,11 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { studentApi } from '../../api/student';
 import type { StudentAttemptsData } from '../../types/student';
+import { Button } from '../../components/common/Button';
 import { Alert } from '../../components/common/Alert';
-import { ResultsPanelSkeleton } from '../../components/common/Skeleton';
+import { Badge } from '../../components/common/Badge';
+import { Card } from '../../components/common/Card';
+import { AssessmentCardSkeleton } from '../../components/common/Skeleton';
 import { EmptyState } from '../../components/common/EmptyState';
 import { formatStudentDate } from '../../utils/studentDate';
 import './student.css';
@@ -44,8 +47,16 @@ export const StudentAttemptsList: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="stu-card-list" data-testid="student-attempts-loading" aria-busy="true">
-        <ResultsPanelSkeleton />
+      <div
+        className="stu-card-list"
+        data-testid="student-attempts-loading"
+        aria-busy="true"
+        role="status"
+        aria-label="Loading results"
+      >
+        <AssessmentCardSkeleton />
+        <AssessmentCardSkeleton />
+        <AssessmentCardSkeleton />
       </div>
     );
   }
@@ -54,11 +65,11 @@ export const StudentAttemptsList: React.FC = () => {
     return (
       <div data-testid="student-attempts-error">
         <Alert variant="danger" dismissible={false}>
-          <h5>Unable to load results</h5>
+          <h2 className="text-base font-semibold">Unable to load results</h2>
           <p className="core-space--margin-bottom-2">{error || 'An unexpected error occurred.'}</p>
-          <button className="stu-btn-outline" onClick={loadAttempts}>
+          <Button variant="outline-danger" size="sm" onClick={loadAttempts}>
             Retry
-          </button>
+          </Button>
         </Alert>
       </div>
     );
@@ -179,21 +190,21 @@ export const StudentAttemptsList: React.FC = () => {
           }
           icon={<AppIcon name="award" aria-hidden="true" />}
           action={
-            <Link to="/student/quizzes" className="stu-btn-primary">
-              Explore Quizzes
-            </Link>
+            <Button asChild variant="primary" size="sm">
+              <Link to="/student/quizzes">Explore Quizzes</Link>
+            </Button>
           }
           className="stu-card"
         />
       ) : (
         <div className="stu-card-list" data-testid="results-cards-list">
           {filteredAttempts.map((att) => (
-            <div key={att.id} className="stu-quiz-card" data-testid={`result-card-${att.id}`}>
+            <Card key={att.id} className="stu-quiz-card" data-testid={`result-card-${att.id}`}>
               <div className="stu-quiz-card__header">
                 <div>
                   <h2 className="stu-quiz-card__title" data-testid={`result-title-${att.id}`}>{att.quiz_title}</h2>
                   <div className="core-display-flex core-layout--align-center core-layout--gap-2 core-layout--wrap core-space--margin-top-1">
-                    <span className="stu-badge stu-badge--sky">{att.subject_name}</span>
+                    <Badge variant="primary">{att.subject_name}</Badge>
                     <span className="core-type--small core-text--muted core-type--weight-semibold">
                       Attempt #{att.attempt_number}
                     </span>
@@ -202,16 +213,16 @@ export const StudentAttemptsList: React.FC = () => {
 
                 {/* Outcome Badge: Never write 'Failed' or 'Needs improvement'; use 'Not yet passed' */}
                 {att.is_submitted && att.results_available ? (
-                  <span
-                    className={`stu-badge ${att.is_passed ? 'stu-badge--success' : 'stu-badge--neutral'}`}
+                  <Badge
+                    variant={att.is_passed ? 'success' : 'secondary'}
                     data-testid={`result-outcome-${att.id}`}
                   >
                     {att.is_passed ? 'Passed' : 'Not yet passed'}
-                  </span>
+                  </Badge>
                 ) : att.is_submitted ? (
-                  <span className="stu-badge stu-badge--warning">Results pending</span>
+                  <Badge variant="warning">Results pending</Badge>
                 ) : (
-                  <span className="stu-badge stu-badge--warning">In progress</span>
+                  <Badge variant="warning">In progress</Badge>
                 )}
               </div>
 
@@ -248,32 +259,26 @@ export const StudentAttemptsList: React.FC = () => {
               {/* Action Button */}
               <div className="stu-quiz-card__footer">
                 {att.is_submitted && att.results_available ? (
-                  <Link
-                    to={`/student/attempts/${att.id}/result`}
-                    className="stu-btn-primary stu-btn-full"
-                    data-testid={`view-result-btn-${att.id}`}
-                  >
-                    Review result →
-                  </Link>
+                  <Button asChild size="sm" variant="primary" className="w-full">
+                    <Link to={`/student/attempts/${att.id}/result`} data-testid={`view-result-btn-${att.id}`}>
+                      Review result →
+                    </Link>
+                  </Button>
                 ) : !att.is_submitted ? (
-                  <Link
-                    to={`/student/take/${att.id}`}
-                    className="stu-btn-warning stu-btn-full"
-                    data-testid={`resume-attempt-btn-${att.id}`}
-                  >
-                    Resume quiz →
-                  </Link>
+                  <Button asChild size="sm" variant="warning" className="w-full">
+                    <Link to={`/student/take/${att.id}`} data-testid={`resume-attempt-btn-${att.id}`}>
+                      Resume quiz →
+                    </Link>
+                  </Button>
                 ) : (
-                  <Link
-                    to={`/student/attempts/${att.id}/result`}
-                    className="stu-btn-outline stu-btn-full"
-                    data-testid={`view-pending-btn-${att.id}`}
-                  >
-                    View details →
-                  </Link>
+                  <Button asChild size="sm" variant="outline-secondary" className="w-full">
+                    <Link to={`/student/attempts/${att.id}/result`} data-testid={`view-pending-btn-${att.id}`}>
+                      View details →
+                    </Link>
+                  </Button>
                 )}
               </div>
-            </div>
+            </Card>
           ))}
         </div>
       )}

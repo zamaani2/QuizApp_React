@@ -15,12 +15,22 @@ describe('Modal Primitive', () => {
 
   it('renders modal dialog when isOpen is true', () => {
     render(
-      <Modal isOpen={true} onClose={vi.fn()} title="Test Modal" footer={<button>Save</button>}>
+      <Modal
+        isOpen={true}
+        onClose={vi.fn()}
+        title="Test Modal"
+        description="Review the changes before saving."
+        footer={<button type="button">Save</button>}
+      >
         <p>Modal Body Content</p>
       </Modal>
     );
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toBeInTheDocument();
+    expect(dialog).toHaveAccessibleName('Test Modal');
+    expect(dialog).toHaveAccessibleDescription('Review the changes before saving.');
     expect(screen.getByText('Test Modal')).toBeInTheDocument();
+    expect(screen.getByText('Review the changes before saving.')).toBeInTheDocument();
     expect(screen.getByText('Modal Body Content')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /save/i })).toBeInTheDocument();
   });
@@ -75,5 +85,23 @@ describe('Modal Primitive', () => {
 
     fireEvent.click(closeButton);
     expect(document.activeElement).toBe(opener);
+  });
+
+  it('returns focus inside the modal when Tab starts from outside', () => {
+    render(
+      <>
+        <button type="button">Outside control</button>
+        <Modal isOpen onClose={vi.fn()} title="Accessible modal">
+          Modal body
+        </Modal>
+      </>,
+    );
+
+    const outsideControl = screen.getByRole('button', { name: 'Outside control' });
+    const closeButton = screen.getByRole('button', { name: 'Close' });
+    outsideControl.focus();
+
+    fireEvent.keyDown(outsideControl, { key: 'Tab' });
+    expect(document.activeElement).toBe(closeButton);
   });
 });

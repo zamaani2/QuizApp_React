@@ -907,6 +907,34 @@ describe('Phase 5 Student Feature Components', () => {
   });
 
   describe('StudentProfileView Component', () => {
+    it('announces profile loading while the request is pending', () => {
+      global.fetch = vi.fn().mockReturnValue(new Promise(() => {}));
+
+      render(
+        <BrowserRouter>
+          <StudentProfileView />
+        </BrowserRouter>
+      );
+
+      expect(screen.getByRole('status', { name: 'Loading student profile' })).toHaveAttribute(
+        'aria-busy',
+        'true',
+      );
+    });
+
+    it('shows a retry action when profile loading fails', async () => {
+      global.fetch = vi.fn().mockRejectedValue(new Error('Network unavailable'));
+
+      render(
+        <BrowserRouter>
+          <StudentProfileView />
+        </BrowserRouter>
+      );
+
+      expect(await screen.findByTestId('student-profile-error')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    });
+
     it('renders student profile, enrollment history, and performance analytics', async () => {
       global.fetch = vi.fn().mockImplementation((url: string) => {
         if (url.includes('/api/v1/student/profile/')) {
@@ -1017,6 +1045,34 @@ describe('Phase 5 Student Feature Components', () => {
   });
 
   describe('StudentProgressView Component', () => {
+    it('announces progress loading while the request is pending', () => {
+      global.fetch = vi.fn().mockReturnValue(new Promise(() => {}));
+
+      render(
+        <BrowserRouter>
+          <StudentProgressView />
+        </BrowserRouter>
+      );
+
+      expect(screen.getByRole('status', { name: 'Loading academic progress' })).toHaveAttribute(
+        'aria-busy',
+        'true',
+      );
+    });
+
+    it('shows a retry action when progress loading fails', async () => {
+      global.fetch = vi.fn().mockRejectedValue(new Error('Network unavailable'));
+
+      render(
+        <BrowserRouter>
+          <StudentProgressView />
+        </BrowserRouter>
+      );
+
+      expect(await screen.findByTestId('student-progress-error')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    });
+
     it('links each recent milestone scorecard to its attempt result', async () => {
       global.fetch = vi.fn().mockResolvedValue({
         ok: true,

@@ -3,9 +3,12 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { studentApi } from '../../api/student';
 import type { StudentDashboardData } from '../../types/student';
+import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
 import { StatCard } from '../../components/common/StatCard';
 import { Alert } from '../../components/common/Alert';
+import { Card } from '../../components/common/Card';
+import { EmptyState } from '../../components/common/EmptyState';
 import { MetricCardSkeleton, AssessmentCardSkeleton, DashboardPanelSkeleton } from '../../components/common/Skeleton';
 import { formatClosingInfo, formatStudentDate, getOpeningRelativeHint } from '../../utils/studentDate';
 import './student.css';
@@ -50,7 +53,13 @@ export const StudentDashboard: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="stu-dashboard" data-testid="student-dashboard-loading" aria-busy="true">
+      <div
+        className="stu-dashboard"
+        data-testid="student-dashboard-loading"
+        aria-busy="true"
+        role="status"
+        aria-label="Loading dashboard"
+      >
         <div className="stu-stats-grid core-space--margin-bottom-5">
           <MetricCardSkeleton />
           <MetricCardSkeleton />
@@ -68,11 +77,11 @@ export const StudentDashboard: React.FC = () => {
     return (
       <div data-testid="student-dashboard-error">
         <Alert variant="danger" dismissible={false}>
-          <h5>Unable to load student dashboard</h5>
+          <h2 className="text-base font-semibold">Unable to load student dashboard</h2>
           <p className="core-space--margin-bottom-2">{error || 'An unexpected error occurred.'}</p>
-          <button className="stu-btn-outline" onClick={loadDashboard}>
+          <Button variant="outline-danger" size="sm" onClick={loadDashboard}>
             Retry
-          </button>
+          </Button>
         </Alert>
       </div>
     );
@@ -291,19 +300,19 @@ export const StudentDashboard: React.FC = () => {
       </div>
 
       {upNext ? (
-        <div className="stu-up-next-card" data-testid="up-next-card">
+        <Card className="stu-up-next-card" data-testid="up-next-card">
           <div className="stu-up-next-card__badge-row">
-            <span className="stu-badge stu-badge--sky" data-testid="up-next-subject">
+            <Badge variant="primary" data-testid="up-next-subject">
               {upNext.subjectName}
-            </span>
+            </Badge>
             {upNext.type === 'in_progress' ? (
-              <Badge variant="warning" className="stu-badge">
+              <Badge variant="warning">
                 In progress{upNext.timeLeftSeconds != null ? ` • ${formatSecondsLeft(upNext.timeLeftSeconds)}` : ''}
               </Badge>
             ) : upNext.type === 'upcoming' ? (
-              <Badge variant="default" className="stu-badge">Upcoming</Badge>
+              <Badge variant="default">Upcoming</Badge>
             ) : (
-              <Badge variant="success" className="stu-badge">Available</Badge>
+              <Badge variant="success">Available</Badge>
             )}
           </div>
 
@@ -333,23 +342,24 @@ export const StudentDashboard: React.FC = () => {
             {formatMetaLine(upNext.durationMinutes, upNext.sectionsCount, upNext.remainingAttempts)}
           </div>
 
-          <Link
-            to={upNext.buttonLink}
-            className="stu-up-next-card__btn"
-            data-testid="up-next-action-btn"
+          <Button
+            asChild
+            variant={upNext.type === 'in_progress' ? 'warning' : 'primary'}
+            className="w-full sm:w-auto"
           >
-            {upNext.buttonLabel} →
-          </Link>
-        </div>
+            <Link to={upNext.buttonLink} data-testid="up-next-action-btn">
+              {upNext.buttonLabel} →
+            </Link>
+          </Button>
+        </Card>
       ) : (
-        <div className="stu-card core-text--center core-space--padding-y-4 core-space--margin-bottom-4" data-testid="up-next-empty">
-          <AppIcon name="circleCheck" className="core-text--success stu-card__icon-md" aria-hidden="true" />
-          <h3 className="core-type--weight-bold core-space--margin-top-2 core-space--margin-bottom-1 stu-card__title--sm">
-            All caught up!
-          </h3>
-          <p className="core-text--muted core-type--small core-space--margin-bottom-0">
-            You have no pending assessments right now. Check back soon.
-          </p>
+        <div data-testid="up-next-empty">
+          <EmptyState
+            title="All caught up!"
+            description="You have no pending assessments right now. Check back soon."
+            icon={<AppIcon name="circleCheck" className="text-success" />}
+            className="stu-card core-space--padding-y-4 core-space--margin-bottom-4"
+          />
         </div>
       )}
 
@@ -365,27 +375,29 @@ export const StudentDashboard: React.FC = () => {
       </div>
 
       {comingUpList.length === 0 ? (
-        <div className="stu-card core-text--center core-space--padding-y-4 core-space--margin-bottom-4" data-testid="coming-up-empty">
-          <AppIcon name="calendarCheck" className="core-text--muted stu-card__icon-md" aria-hidden="true" />
-          <p className="core-text--muted core-type--small core-space--margin-top-2 core-space--margin-bottom-0">
-            No further upcoming quizzes scheduled.
-          </p>
+        <div data-testid="coming-up-empty">
+          <EmptyState
+            title="Nothing else coming up"
+            description="No further upcoming quizzes are scheduled."
+            icon={<AppIcon name="calendarCheck" className="text-muted-foreground" />}
+            className="stu-card core-space--padding-y-4 core-space--margin-bottom-4"
+          />
         </div>
       ) : (
         <div className="stu-card-list core-space--margin-bottom-4" data-testid="coming-up-list">
           {comingUpList.map((item, idx) => (
-            <div key={item.id || idx} className="stu-quiz-card" data-testid={`coming-up-item-${idx}`}>
+            <Card key={item.id || idx} className="stu-quiz-card" data-testid={`coming-up-item-${idx}`}>
               <div className="stu-quiz-card__header">
                 <div>
                   <h3 className="stu-quiz-card__title stu-card__title--md">{item.title}</h3>
-                  <span className="stu-badge stu-badge--sky">{item.subjectName}</span>
+                  <Badge variant="primary">{item.subjectName}</Badge>
                 </div>
                 {item.status === 'in_progress' ? (
-                  <Badge variant="warning" className="stu-badge" data-testid={`status-chip-${idx}`}>In progress</Badge>
+                  <Badge variant="warning" data-testid={`status-chip-${idx}`}>In progress</Badge>
                 ) : item.status === 'upcoming' ? (
-                  <Badge variant="default" className="stu-badge" data-testid={`status-chip-${idx}`}>Upcoming</Badge>
+                  <Badge variant="default" data-testid={`status-chip-${idx}`}>Upcoming</Badge>
                 ) : (
-                  <Badge variant="success" className="stu-badge" data-testid={`status-chip-${idx}`}>Available</Badge>
+                  <Badge variant="success" data-testid={`status-chip-${idx}`}>Available</Badge>
                 )}
               </div>
 
@@ -404,11 +416,13 @@ export const StudentDashboard: React.FC = () => {
               </div>
 
               <div className="stu-quiz-card__footer">
-                <Link to={item.link} className="stu-btn-outline stu-btn-full">
-                  {item.status === 'in_progress' ? 'Resume' : 'View details'} →
-                </Link>
+                <Button asChild size="sm" variant="outline-secondary" className="w-full">
+                  <Link to={item.link}>
+                    {item.status === 'in_progress' ? 'Resume' : 'View details'} →
+                  </Link>
+                </Button>
               </div>
-            </div>
+            </Card>
           ))}
         </div>
       )}
@@ -425,13 +439,13 @@ export const StudentDashboard: React.FC = () => {
       </div>
 
       {latestResult ? (
-        <div className="stu-card core-space--margin-bottom-4" data-testid="latest-result-card">
+        <Card className="stu-card core-space--margin-bottom-4" data-testid="latest-result-card">
           <div className="stu-result-card__info">
             <div className="core-display-flex core-layout--align-center core-layout--gap-2 core-space--margin-bottom-1">
               <h3 className="stu-result-card__title core-space--margin-bottom-0" data-testid="latest-result-title">
                 {latestResult.quiz_title}
               </h3>
-              <span className="stu-badge stu-badge--sky">{latestResult.subject_name}</span>
+              <Badge variant="primary">{latestResult.subject_name}</Badge>
             </div>
             <div className="core-type--small core-text--muted">
               {latestResult.submitted_at && <span>Completed {formatStudentDate(latestResult.submitted_at)}</span>}
@@ -442,12 +456,12 @@ export const StudentDashboard: React.FC = () => {
             <div>
               {latestResult.results_available ? (
                 <div className="core-display-flex core-layout--align-center core-layout--gap-2">
-                  <span
-                    className={`stu-badge ${latestResult.is_passed ? 'stu-badge--success' : 'stu-badge--neutral'}`}
+                  <Badge
+                    variant={latestResult.is_passed ? 'success' : 'secondary'}
                     data-testid="latest-result-status-badge"
                   >
                     {latestResult.is_passed ? 'Passed' : 'Not yet passed'}
-                  </span>
+                  </Badge>
                   <span className="core-type--base core-type--weight-bold" data-testid="latest-result-score">
                     {latestResult.percentage}% ({latestResult.score}/{latestResult.total_marks})
                   </span>
@@ -458,22 +472,25 @@ export const StudentDashboard: React.FC = () => {
             </div>
 
             {latestResult.results_available ? (
-              <Link
-                to={`/student/attempts/${latestResult.id}/result`}
-                className="stu-section-head__link"
-                data-testid="latest-result-review-link"
-              >
-                Review result →
-              </Link>
+              <Button asChild variant="link" size="sm">
+                <Link
+                  to={`/student/attempts/${latestResult.id}/result`}
+                  data-testid="latest-result-review-link"
+                >
+                  Review result →
+                </Link>
+              </Button>
             ) : null}
           </div>
-        </div>
+        </Card>
       ) : (
-        <div className="stu-card core-text--center core-space--padding-y-4" data-testid="latest-result-empty">
-          <AppIcon name="history" className="core-text--muted stu-card__icon-md" aria-hidden="true" />
-          <p className="core-text--muted core-type--small core-space--margin-top-2 core-space--margin-bottom-0">
-            No assessment results yet.
-          </p>
+        <div data-testid="latest-result-empty">
+          <EmptyState
+            title="No results yet"
+            description="Your completed assessment results will appear here."
+            icon={<AppIcon name="history" className="text-muted-foreground" />}
+            className="stu-card core-space--padding-y-4"
+          />
         </div>
       )}
     </div>

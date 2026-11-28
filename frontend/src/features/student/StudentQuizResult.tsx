@@ -3,8 +3,12 @@ import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { studentApi } from '../../api/student';
 import type { StudentQuizResultData, StudentReviewQuestion } from '../../types/student';
-import { LoadingSpinner } from '../../components/common/LoadingSpinner';
+import { Badge } from '../../components/common/Badge';
 import { Alert } from '../../components/common/Alert';
+import { Button } from '../../components/common/Button';
+import { Card } from '../../components/common/Card';
+import { EmptyState } from '../../components/common/EmptyState';
+import { ResultsPanelSkeleton } from '../../components/common/Skeleton';
 import { getQuestionType } from '../../question-types';
 import { formatStudentDate } from '../../utils/studentDate';
 import './student.css';
@@ -75,8 +79,14 @@ export const StudentQuizResult: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="core-display-flex core-layout--justify-center core-space--padding-y-5" data-testid="student-quiz-result-loading">
-        <LoadingSpinner size="lg" message="Loading your assessment results..." />
+      <div
+        className="stu-card-list max-w-3xl"
+        data-testid="student-quiz-result-loading"
+        aria-busy="true"
+        role="status"
+        aria-label="Loading assessment results"
+      >
+        <ResultsPanelSkeleton />
       </div>
     );
   }
@@ -86,12 +96,12 @@ export const StudentQuizResult: React.FC = () => {
     return (
       <div data-testid="student-quiz-result-pending" className="stu-result-pending-view">
         <div className="core-space--margin-bottom-3">
-          <Link to="/student/attempts" className="stu-section-head__link">
-            ← Back to Results
-          </Link>
+          <Button asChild size="sm" variant="link">
+            <Link to="/student/attempts">← Back to Results</Link>
+          </Button>
         </div>
 
-        <div className="stu-card core-text--center core-space--padding-y-5 core-space--margin-bottom-4">
+        <Card className="stu-card core-text--center core-space--padding-y-5 core-space--margin-bottom-4">
           <AppIcon name="clock" className="core-text--warning stu-card__icon-lg" aria-hidden="true" />
           <h2 className="core-type--weight-bold core-space--margin-top-3 core-space--margin-bottom-2 stu-card__title--md stu-text-navy">
             Your teacher will release results after marking
@@ -101,10 +111,10 @@ export const StudentQuizResult: React.FC = () => {
               ? `Submitted on ${formatStudentDate(submittedTime)}.`
               : 'Your attempt has been submitted successfully.'}
           </p>
-          <Link to="/student/attempts" className="stu-btn-outline">
-            View All Results →
-          </Link>
-        </div>
+          <Button asChild size="sm" variant="outline-secondary">
+            <Link to="/student/attempts">View All Results →</Link>
+          </Button>
+        </Card>
       </div>
     );
   }
@@ -113,15 +123,15 @@ export const StudentQuizResult: React.FC = () => {
     return (
       <div data-testid="student-quiz-result-error">
         <Alert variant="danger" dismissible={false}>
-          <h5>Unable to load results</h5>
+          <h2 className="text-base font-semibold">Unable to load results</h2>
           <p className="core-space--margin-bottom-2">{error || 'Result details could not be retrieved.'}</p>
           <div className="core-display-flex core-layout--gap-2">
-            <button className="stu-btn-outline" onClick={loadResult}>
+            <Button variant="outline-danger" size="sm" onClick={loadResult}>
               Retry
-            </button>
-            <Link to="/student/attempts" className="stu-btn-outline">
-              Back to Results
-            </Link>
+            </Button>
+            <Button asChild size="sm" variant="outline-secondary">
+              <Link to="/student/attempts">Back to Results</Link>
+            </Button>
           </div>
         </Alert>
       </div>
@@ -185,31 +195,31 @@ export const StudentQuizResult: React.FC = () => {
     switch (status) {
       case 'correct':
         return (
-          <span className="stu-status-badge stu-status-badge--correct" data-testid="status-word-correct">
-            <AppIcon name="circleCheck" aria-hidden="true" />
-            <span>Correct</span>
-          </span>
+          <Badge variant="success" className="stu-status-badge" data-testid="status-word-correct">
+            <AppIcon name="circleCheck" />
+            Correct
+          </Badge>
         );
       case 'incorrect':
         return (
-          <span className="stu-status-badge stu-status-badge--incorrect" data-testid="status-word-incorrect">
-            <AppIcon name="circleX" aria-hidden="true" />
-            <span>Incorrect</span>
-          </span>
+          <Badge variant="danger" className="stu-status-badge" data-testid="status-word-incorrect">
+            <AppIcon name="circleX" />
+            Incorrect
+          </Badge>
         );
       case 'not_answered':
         return (
-          <span className="stu-status-badge stu-status-badge--unanswered" data-testid="status-word-not-answered">
-            <AppIcon name="circleHelp" aria-hidden="true" />
-            <span>Not answered</span>
-          </span>
+          <Badge variant="secondary" className="stu-status-badge" data-testid="status-word-not-answered">
+            <AppIcon name="circleHelp" />
+            Not answered
+          </Badge>
         );
       case 'awaiting_marking':
         return (
-          <span className="stu-status-badge stu-status-badge--flagged" data-testid="status-word-awaiting-marking">
-            <AppIcon name="clock" aria-hidden="true" />
-            <span>Awaiting marking</span>
-          </span>
+          <Badge variant="warning" className="stu-status-badge" data-testid="status-word-awaiting-marking">
+            <AppIcon name="clock" />
+            Awaiting marking
+          </Badge>
         );
     }
   };
@@ -226,16 +236,18 @@ export const StudentQuizResult: React.FC = () => {
     <div data-testid="student-quiz-result" className="stu-result-detail-view">
       {/* Top Back Navigation */}
       <div className="core-space--margin-bottom-3">
-        <Link to="/student/attempts" className="stu-section-head__link" data-testid="back-to-results-link">
-          ← Back to Results
-        </Link>
+        <Button asChild size="sm" variant="link">
+          <Link to="/student/attempts" data-testid="back-to-results-link">
+            ← Back to Results
+          </Link>
+        </Button>
       </div>
 
       {/* Header */}
       <div className="stu-welcome core-space--margin-bottom-4">
         <div className="stu-welcome__heading-row">
           <h1 className="stu-welcome__name" data-testid="result-quiz-title">{result.quiz_title}</h1>
-          <span className="stu-badge stu-badge--sky">{result.subject_name || 'General'}</span>
+          <Badge variant="primary">{result.subject_name || 'General'}</Badge>
         </div>
         <div className="stu-welcome__subtitle core-space--margin-top-1">
           <span>Student: {result.student_name}</span>
@@ -244,15 +256,15 @@ export const StudentQuizResult: React.FC = () => {
       </div>
 
       {/* 2. Result Detail Headline & Score Ring Card */}
-      <div className="stu-result-headline-card" data-testid="result-score-card">
+      <Card className="stu-result-headline-card" data-testid="result-score-card">
         {/* Score Ring */}
         <div className="stu-score-ring-container" data-testid="score-ring">
-          <svg className="stu-score-ring-svg" viewBox="0 0 120 120">
+          <svg className="stu-score-ring-svg" viewBox="0 0 120 120" aria-hidden="true">
             <circle
               cx="60"
               cy="60"
               r={radius}
-              stroke="var(--stu-surface-alt, #e2e8f0)"
+              stroke="var(--muted)"
               strokeWidth="10"
               fill="transparent"
             />
@@ -260,7 +272,7 @@ export const StudentQuizResult: React.FC = () => {
               cx="60"
               cy="60"
               r={radius}
-              stroke={result.is_passed ? 'var(--stu-success, #16a34a)' : 'var(--stu-navy, #1e3a8a)'}
+              stroke={result.is_passed ? 'var(--success)' : 'var(--primary)'}
               strokeWidth="10"
               strokeDasharray={circumference}
               strokeDashoffset={strokeDashoffset}
@@ -327,50 +339,50 @@ export const StudentQuizResult: React.FC = () => {
 
           {/* 4. Action Buttons */}
           <div className="core-display-flex core-layout--align-center core-layout--gap-2 core-layout--wrap core-space--margin-top-3">
-            <a
-              href="#question-review-section"
-              onClick={scrollToReview}
-              className="stu-btn-outline"
-              data-testid="action-review-answers"
-            >
-              Review my answers ↓
-            </a>
+            <Button asChild size="sm" variant="outline-secondary">
+              <a
+                href="#question-review-section"
+                onClick={scrollToReview}
+                data-testid="action-review-answers"
+              >
+                Review my answers ↓
+              </a>
+            </Button>
 
             {result.can_attempt && (result.remaining_attempts ?? 0) > 0 && (
-              <Link
-                to={`/student/quizzes/${result.quiz_id}`}
-                className="stu-btn-primary"
-                data-testid="action-try-again"
-              >
-                Try again - {result.remaining_attempts} {result.remaining_attempts === 1 ? 'attempt' : 'attempts'} left
-              </Link>
+              <Button asChild size="sm" variant="primary">
+                <Link to={`/student/quizzes/${result.quiz_id}`} data-testid="action-try-again">
+                  Try again - {result.remaining_attempts} {result.remaining_attempts === 1 ? 'attempt' : 'attempts'} left
+                </Link>
+              </Button>
             )}
 
             {!isProvisional && (
-              <a
-                href={`/app/student/attempts/${result.attempt_id}/result/print`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="stu-btn-outline"
-                data-testid="action-print-result"
-              >
-                <AppIcon name="printer" className="core-space--margin-end-1" aria-hidden="true" />
-                Print result
-              </a>
+              <Button asChild size="sm" variant="outline-secondary">
+                <a
+                  href={`/app/student/attempts/${result.attempt_id}/result/print`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="action-print-result"
+                >
+                  <AppIcon name="printer" className="core-space--margin-end-1" />
+                  Print result
+                </a>
+              </Button>
             )}
           </div>
         </div>
-      </div>
+      </Card>
 
       {/* Section Scores Card */}
       {result.section_scores && result.section_scores.length > 0 && (
-        <div className="stu-card core-space--margin-bottom-4" data-testid="section-scores-card">
+        <Card className="stu-card core-space--margin-bottom-4" data-testid="section-scores-card">
           <h2 className="core-type--weight-bold core-space--margin-bottom-3 stu-card__title--md stu-text-navy">
             Section scores
           </h2>
           <div className="core-display-flex core-layout--column core-layout--gap-2">
             {result.section_scores.map((section) => (
-              <div
+              <Card
                 key={section.section_id}
                 className="core-display-flex core-layout--justify-between core-layout--align-center core-space--padding-y-2 core-border--bottom"
                 data-testid={`section-score-item-${section.section_id}`}
@@ -379,10 +391,10 @@ export const StudentQuizResult: React.FC = () => {
                 <span className="core-type--weight-bold" data-testid={`section-score-${section.section_id}`}>
                   {formatResultNumber(section.score)} / {formatResultNumber(section.total_marks)} ({section.total_marks > 0 ? Math.round((section.score / section.total_marks) * 100) : 0}%)
                 </span>
-              </div>
+              </Card>
             ))}
           </div>
-        </div>
+        </Card>
       )}
 
       {/* 3. Question-by-Question Review Section */}
@@ -411,26 +423,32 @@ export const StudentQuizResult: React.FC = () => {
       </div>
 
       {!result.allow_review ? (
-        <div className="stu-card core-text--center core-space--padding-y-4">
-          <AppIcon name="info" className="core-text--muted stu-card__icon-md" aria-hidden="true" />
-          <p className="core-text--muted core-type--small core-space--margin-bottom-0 core-space--margin-top-2">
-            Detailed question review is disabled by your instructor for this quiz.
-          </p>
+        <div>
+          <EmptyState
+            title="Question review unavailable"
+            description="Detailed question review is disabled by your instructor for this quiz."
+            icon={<AppIcon name="info" className="text-muted-foreground" />}
+            className="stu-card core-space--padding-y-4"
+          />
         </div>
       ) : filteredQuestions.length === 0 ? (
-        <div className="stu-card core-text--center core-space--padding-y-4" data-testid="review-empty">
-          <p className="core-text--muted core-type--small core-space--margin-bottom-0">
-            {showIncorrectOnly
-              ? 'Great job! You have no incorrect answers to display.'
-              : 'No questions available for review.'}
-          </p>
+        <div data-testid="review-empty">
+          <EmptyState
+            title={showIncorrectOnly ? 'Review complete' : 'Question review'}
+            description={
+              showIncorrectOnly
+                ? 'Great job! You have no incorrect answers to display.'
+                : 'No questions available for review.'
+            }
+            className="stu-card core-space--padding-y-4"
+          />
         </div>
       ) : (
         <div className="stu-card-list" data-testid="question-review-list">
           {filteredQuestions.map((q, idx) => {
             const status = getQuestionStatus(q);
             return (
-              <div key={q.id} className="stu-card core-space--margin-bottom-3" data-testid={`question-review-item-${q.id}`}>
+              <Card key={q.id} className="stu-card core-space--margin-bottom-3" data-testid={`question-review-item-${q.id}`}>
                 <div className="core-display-flex core-layout--justify-between core-layout--align-center core-space--margin-bottom-2 core-layout--wrap core-layout--gap-2">
                   <h3 className="core-type--weight-bold core-space--margin-bottom-0 stu-card__title--sm stu-text-navy">
                     Question {idx + 1}
@@ -478,7 +496,7 @@ export const StudentQuizResult: React.FC = () => {
                     {q.explanation}
                   </div>
                 )}
-              </div>
+              </Card>
             );
           })}
         </div>

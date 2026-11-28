@@ -70,6 +70,7 @@ export const AdminList: React.FC = () => {
       id: 'name',
       header: 'Administrator',
       sortable: true,
+      sortValue: (row) => row.full_name || row.username,
       accessor: (row) => (
         <div>
           <Link to={`/superadmin/admins/${row.id}`} className="core-type--weight-bold core-text--dark">
@@ -83,12 +84,14 @@ export const AdminList: React.FC = () => {
       id: 'email',
       header: 'Email',
       sortable: true,
+      sortValue: (row) => row.email,
       accessor: (row) => row.email || '—',
     },
     {
       id: 'school',
       header: 'Assigned School',
       sortable: true,
+      sortValue: (row) => row.school?.name,
       accessor: (row) => (
         <div>
           <span className="core-badge core-surface--primary-subtle core-text--primary core-border">
@@ -106,6 +109,7 @@ export const AdminList: React.FC = () => {
       id: 'date_joined',
       header: 'Joined',
       sortable: true,
+      sortValue: (row) => row.date_joined,
       accessor: (row) => (
         <small className="core-text--muted">{row.date_joined ? row.date_joined.split('T')[0] : '—'}</small>
       ),
@@ -114,6 +118,7 @@ export const AdminList: React.FC = () => {
       id: 'last_login',
       header: 'Last Login',
       sortable: true,
+      sortValue: (row) => row.last_login,
       accessor: (row) => (
         <small className="core-text--muted">{row.last_login ? row.last_login.split('T')[0] : 'Never'}</small>
       ),
@@ -123,6 +128,7 @@ export const AdminList: React.FC = () => {
       header: 'Status',
       sortable: true,
       align: 'center',
+      sortValue: (row) => row.is_active,
       accessor: (row) => (
         <span className={`core-badge ${row.is_active ? 'core-surface--success' : 'core-surface--secondary'}`}>
           {row.is_active ? 'Active' : 'Inactive'}

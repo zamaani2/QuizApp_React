@@ -76,6 +76,75 @@ describe('Phase 4 Teacher Feature Components', () => {
       expect(screen.getByText('Transfiguration Exam')).toBeInTheDocument();
       expect(screen.getByText('Hermione Granger')).toBeInTheDocument();
     });
+
+    it('renders loading skeletons while fetching dashboard data', () => {
+      global.fetch = vi.fn().mockImplementation(() => new Promise(() => {})); // Never resolves
+
+      render(
+        <BrowserRouter>
+          <TeacherDashboard />
+        </BrowserRouter>
+      );
+
+      const loadingContainer = document.querySelector('[aria-busy="true"]');
+      expect(loadingContainer).toBeInTheDocument();
+      expect(loadingContainer).toHaveClass('teacher-dashboard__loading');
+    });
+
+    it('renders empty states when there are no recent quizzes and attempts', async () => {
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          teacher_name: 'Prof. Flitwick',
+          total_quizzes: 0,
+          published_quizzes: 0,
+          draft_quizzes: 0,
+          archived_quizzes: 0,
+          total_attempts: 0,
+          completed_attempts_count: 0,
+          quizzes_needing_grading_count: 0,
+          avg_score: 0,
+          recent_quizzes: [],
+          recent_attempts: [],
+        }),
+      });
+
+      render(
+        <BrowserRouter>
+          <TeacherDashboard />
+        </BrowserRouter>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Prof. Flitwick — Home')).toBeInTheDocument();
+      });
+
+      expect(screen.getByText('No quizzes created yet.')).toBeInTheDocument();
+      expect(screen.getByText('No student attempts recorded yet.')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: '+ Create Quiz' })).toBeInTheDocument();
+    });
+
+    it('renders error alert when dashboard fetch fails and allows dismissal', async () => {
+      global.fetch = vi.fn().mockRejectedValue(new Error('Network error loading dashboard'));
+
+      render(
+        <BrowserRouter>
+          <TeacherDashboard />
+        </BrowserRouter>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Network error loading dashboard')).toBeInTheDocument();
+      });
+
+      const dismissBtn = screen.getByRole('button', { name: /close|dismiss/i });
+      fireEvent.click(dismissBtn);
+
+      await waitFor(() => {
+        expect(screen.queryByText('Network error loading dashboard')).not.toBeInTheDocument();
+      });
+    });
   });
 
   describe('QuizList Component', () => {

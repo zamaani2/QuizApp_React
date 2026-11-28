@@ -58,6 +58,7 @@ export const SchoolList: React.FC = () => {
       id: 'name',
       header: 'School Name',
       sortable: true,
+      sortValue: (row) => row.name,
       accessor: (row) => (
         <div>
           <Link to={`/superadmin/schools/${row.id}`} className="core-type--weight-bold core-text--dark">
@@ -73,12 +74,14 @@ export const SchoolList: React.FC = () => {
       id: 'school_code',
       header: 'School Code',
       sortable: true,
+      sortValue: (row) => row.school_code,
       accessor: (row) => <code className="core-text--primary">{row.school_code || '—'}</code>,
     },
     {
       id: 'address',
       header: 'Address',
       sortable: true,
+      sortValue: (row) => row.address,
       accessor: (row) => row.address || '—',
     },
     {
@@ -124,6 +127,7 @@ export const SchoolList: React.FC = () => {
       header: 'Status',
       sortable: true,
       align: 'center',
+      sortValue: (row) => row.is_active,
       accessor: (row) => (
         <span className={`core-badge ${row.is_active ? 'core-surface--success' : 'core-surface--secondary'}`}>
           {row.is_active ? 'Active' : 'Inactive'}

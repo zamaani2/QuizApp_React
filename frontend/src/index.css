@@ -6,6 +6,12 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+  Tailwind and semantic tokens provide the layered foundation. Shared document
+  primitives live in base; legacy shell and feature styles stay unlayered during
+  migration so their existing component selectors retain precedence. Layouts
+  import their portal/feature sheet before core-shell.css.
+*/
 @theme inline {
   --font-sans: "Inter", var(--qa-font-sans);
   --font-heading: var(--font-sans);
@@ -65,31 +71,7 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-html {
-  min-width: 320px;
-  background: var(--background);
-  color: var(--foreground);
-  font-family: "Inter", var(--qa-font-sans);
-}
-
-body {
-  min-width: 320px;
-  min-height: 100vh;
-  margin: 0;
-}
-
-button,
-input,
-select,
-textarea {
-  font: inherit;
-}
-
-:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
-}
-
+/* Keep this accessibility override unlayered over legacy component transitions. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -101,12 +83,30 @@ textarea {
 
 @layer base {
   * {
+    box-sizing: border-box;
     @apply border-border outline-ring/50;
   }
   body {
+    min-width: 320px;
+    min-height: 100vh;
+    margin: 0;
     @apply bg-background text-foreground;
   }
   html {
+    min-width: 320px;
+    background: var(--background);
+    color: var(--foreground);
+    font-family: "Inter", var(--qa-font-sans);
     @apply font-sans;
+  }
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
   }
 }

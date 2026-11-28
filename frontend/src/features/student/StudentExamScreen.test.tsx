@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { StudentQuizTake } from './StudentQuizTake';
 import { setOnUnauthorized } from '../../api/client';
@@ -93,8 +93,8 @@ describe('S-2: Exam Screen Specification', () => {
     setOnUnauthorized(undefined);
   });
 
-  const renderExam = async (takeData = buildTakeData()) => {
-    global.fetch = vi.fn().mockImplementation((url: string) => {
+  const renderExam = async (takeData = buildTakeData(), fetchOverride?: typeof fetch) => {
+    global.fetch = fetchOverride ?? vi.fn().mockImplementation((url: string) => {
       if (url.includes('/save/')) {
         return Promise.resolve({
           ok: true,
@@ -126,6 +126,95 @@ describe('S-2: Exam Screen Specification', () => {
     await screen.findByText('West African Geography Examination');
     return utils;
   };
+
+  describe('Autosave Status & Connectivity', () => {
+    it('shows saving while a response is pending and saved when it completes', async () => {
+      let resolveSave: ((response: Response) => void) | undefined;
+      const fetchMock = vi.fn().mockImplementation((url: string) => {
+        if (url.includes('/save/')) {
+          return new Promise<Response>((resolve) => {
+            resolveSave = resolve;
+          });
+        }
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => buildTakeData(),
+        } as Response);
+      }) as typeof fetch;
+
+      await renderExam(buildTakeData(), fetchMock);
+      const syncStatus = screen.getByTestId('student-sync-status');
+      expect(syncStatus).toHaveTextContent('Saved');
+
+      fireEvent.click(screen.getByRole('radio', { name: 'Accra' }));
+      await waitFor(() => expect(syncStatus).toHaveTextContent('Saving'));
+
+      resolveSave?.({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          success: true,
+          response_updated_at: new Date().toISOString(),
+        }),
+      } as Response);
+      await waitFor(() => expect(syncStatus).toHaveTextContent('Saved'));
+    });
+
+    it('shows the save error state when a response is rejected', async () => {
+      const fetchMock = vi.fn().mockImplementation((url: string) => Promise.resolve(
+        url.includes('/save/')
+          ? {
+            ok: false,
+            status: 400,
+            json: async () => ({
+              code: 'CHOOSE_N_LIMIT',
+              message: 'Section answer limit reached.',
+            }),
+          }
+          : {
+            ok: true,
+            status: 200,
+            json: async () => buildTakeData(),
+          }
+      )) as typeof fetch;
+
+      await renderExam(buildTakeData(), fetchMock);
+      fireEvent.click(screen.getByRole('radio', { name: 'Accra' }));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('student-sync-status')).toHaveTextContent('Save issue');
+      });
+      expect(screen.getByText(/You have reached the answer limit/)).toBeInTheDocument();
+    });
+
+    it('keeps answers queued offline and syncs them after reconnecting', async () => {
+      vi.stubGlobal('navigator', { onLine: false });
+      const fetchMock = vi.fn().mockImplementation((url: string) => Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => url.includes('/save/')
+          ? { success: true, response_updated_at: new Date().toISOString() }
+          : buildTakeData(),
+      })) as typeof fetch;
+
+      await renderExam(buildTakeData(), fetchMock);
+      const syncStatus = screen.getByTestId('student-sync-status');
+      expect(syncStatus).toHaveTextContent('Offline');
+
+      fireEvent.click(screen.getByRole('radio', { name: 'Accra' }));
+      expect(screen.getByText(/You are offline\. Your 1 answer is safe on this device/)).toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalledOnce();
+
+      await act(async () => {
+        window.dispatchEvent(new Event('online'));
+      });
+
+      await waitFor(() => expect(syncStatus).toHaveTextContent('Saved'));
+      expect(screen.queryByText(/You are offline/)).not.toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+  });
 
   describe('Layout & Sticky White Header', () => {
     it('renders Row 1 with quiz title and ONE timer pill, Row 2 with question count and sync status, and no submit button in header', async () => {

@@ -23,6 +23,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: ButtonSize;
   loading?: boolean;
   icon?: ReactNode;
+  asChild?: boolean;
   children?: ReactNode;
 }
 
@@ -40,10 +41,14 @@ export const Button: FC<ButtonProps> = ({
   children,
   className,
   disabled,
+  type = 'button',
+  asChild = false,
   ...rest
 }) => (
   <UiButton
     {...rest}
+    type={asChild ? undefined : type}
+    asChild={asChild}
     variant={variant}
     size={uiSize[size]}
     className={cn(
@@ -55,7 +60,7 @@ export const Button: FC<ButtonProps> = ({
     disabled={disabled || loading}
     aria-busy={loading || undefined}
   >
-    {loading ? (
+    {asChild ? children : loading ? (
       <span className="inline-flex items-center gap-2" role="status">
         <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />
         <span className="core-visually-hidden">Loading...</span>
@@ -63,7 +68,7 @@ export const Button: FC<ButtonProps> = ({
       </span>
     ) : (
       <>
-        {icon && <span className="core-button__icon">{icon}</span>}
+        {icon && <span aria-hidden="true" className="core-button__icon">{icon}</span>}
         {children}
       </>
     )}

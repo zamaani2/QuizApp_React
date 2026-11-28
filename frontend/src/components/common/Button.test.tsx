@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import type { FormEvent } from 'react';
 import { Button } from './Button';
+import { Button as UiButton } from '../ui/button';
 
 describe('Button Primitive', () => {
   it('renders children and applies variant class', () => {
@@ -30,5 +32,42 @@ describe('Button Primitive', () => {
     render(<Button disabled onClick={handleClick}>Disabled</Button>);
     fireEvent.click(screen.getByRole('button', { name: /disabled/i }));
     expect(handleClick).not.toHaveBeenCalled();
+  });
+
+  it('defaults to a non-submitting button while preserving an explicit submit type', () => {
+    const handleSubmit = vi.fn((event: FormEvent<HTMLFormElement>) => event.preventDefault());
+    render(
+      <form onSubmit={handleSubmit}>
+        <Button>Action</Button>
+        <Button type="submit">Save</Button>
+      </form>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Action' })).toHaveAttribute('type', 'button');
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('type', 'submit');
+    fireEvent.click(screen.getByRole('button', { name: 'Action' }));
+    expect(handleSubmit).not.toHaveBeenCalled();
+  });
+
+  it('gives the UI button primitive a safe native default and hides decorative icons', () => {
+    render(
+      <>
+        <UiButton>Primitive action</UiButton>
+        <Button aria-label="Refresh" icon={<span data-testid="refresh-icon">↻</span>} />
+        <Button asChild variant="primary">
+          <a href="/student/quizzes">Browse quizzes</a>
+        </Button>
+      </>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Primitive action' })).toHaveAttribute(
+      'type',
+      'button',
+    );
+    expect(screen.getByRole('button', { name: 'Refresh' })).toContainElement(
+      screen.getByTestId('refresh-icon').parentElement,
+    );
+    expect(screen.getByTestId('refresh-icon').parentElement).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByRole('link', { name: 'Browse quizzes' })).not.toHaveAttribute('type');
   });
 });

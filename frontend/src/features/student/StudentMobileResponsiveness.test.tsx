@@ -111,6 +111,7 @@ describe('Mobile-First Responsive Verification', () => {
         expect(screen.getByText(/Year 3 SHS/)).toBeInTheDocument();
         expect(screen.getAllByText('Akontombra SHS').length).toBeGreaterThanOrEqual(1);
         expect(screen.getByRole('link', { name: /Continue/i })).toBeInTheDocument();
+        expect(screen.getByTestId('up-next-action-btn')).toHaveClass('w-full');
         expect(screen.getByText('Core Mathematics Mock Exam')).toBeInTheDocument();
 
         // Mobile bottom navigation is rendered
@@ -169,6 +170,7 @@ describe('Mobile-First Responsive Verification', () => {
         expect(screen.getByText('Social Studies Assessment')).toBeInTheDocument();
         expect(screen.getByText('Social Studies')).toBeInTheDocument();
         expect(screen.getByRole('link', { name: /Read instructions and start/i })).toBeInTheDocument();
+        expect(screen.getByTestId('quiz-action-btn-1')).toHaveClass('w-full');
       });
 
       it(`renders StudentQuizTake distraction-free assessment at ${width}px`, async () => {

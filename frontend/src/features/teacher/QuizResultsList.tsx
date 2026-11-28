@@ -11,6 +11,9 @@ import type { QuizFormOptions, QuizListItem, QuizResultItem } from '../../types'
 import { DataTable, type Column } from '../../components/table/DataTable';
 import { Alert } from '../../components/common/Alert';
 import { Button } from '../../components/common/Button';
+import { Badge } from '../../components/common/Badge';
+import { StatCard } from '../../components/common/StatCard';
+import { AppIcon } from '../../components/common/AppIcon';
 import './teacher.css';
 
 export const QuizResultsList: React.FC = () => {
@@ -193,6 +196,7 @@ export const QuizResultsList: React.FC = () => {
       id: 'student',
       header: 'Student',
       sortable: true,
+      sortValue: (row) => row.student_name,
       accessor: (row) => (
         <div>
           <span className="core-type--weight-semibold core-text--dark">{row.student_name}</span>
@@ -204,6 +208,7 @@ export const QuizResultsList: React.FC = () => {
       id: 'quiz',
       header: 'Quiz',
       sortable: true,
+      sortValue: (row) => row.quiz_title,
       accessor: (row) => (
         <div>
           <Link to={`/teacher/results/${row.id}`} className="core-type--weight-medium core-text--dark core-text--decoration-none">{row.quiz_title}</Link>
@@ -216,6 +221,7 @@ export const QuizResultsList: React.FC = () => {
       header: 'Score',
       sortable: true,
       align: 'center',
+      sortValue: (row) => row.percentage,
       accessor: (row) => (
         <div>
           <span className="core-type--weight-bold core-type--size-6 teacher-result-score">
@@ -230,6 +236,7 @@ export const QuizResultsList: React.FC = () => {
       header: 'Attempt',
       sortable: true,
       align: 'center',
+      sortValue: (row) => row.attempt_number,
       accessor: (row) => row.attempt_number,
     },
     {
@@ -237,16 +244,19 @@ export const QuizResultsList: React.FC = () => {
       header: 'Outcome',
       sortable: true,
       align: 'center',
+      sortValue: (row) => row.has_pending_essay ? 'Pending grading' : row.is_passed ? 'Passed' : 'Failed',
       accessor: (row) => (
-        <span className={`core-badge teacher-status-badge ${
-          row.has_pending_essay
-            ? 'teacher-status-badge--pending core-surface--warning-subtle core-text--warning-emphasis core-border'
-            : row.is_passed
-              ? 'teacher-status-badge--passed core-surface--success'
-              : 'teacher-status-badge--failed core-surface--danger'
-        }`}>
+        <Badge
+          variant={
+            row.has_pending_essay
+              ? 'warning'
+              : row.is_passed
+                ? 'success'
+                : 'danger'
+          }
+        >
           {row.has_pending_essay ? 'Pending grading' : row.is_passed ? 'Passed' : 'Failed'}
-        </span>
+        </Badge>
       ),
     },
     {
@@ -254,22 +264,20 @@ export const QuizResultsList: React.FC = () => {
       header: 'Grading',
       sortable: true,
       align: 'center',
+      sortValue: (row) => row.is_graded && !row.has_pending_essay,
       accessor: (row) => (
-        <span
-          className={`core-badge teacher-status-badge ${
-            row.is_graded && !row.has_pending_essay
-              ? 'teacher-status-badge--complete core-surface--light core-text--dark core-border'
-              : 'teacher-status-badge--review core-surface--warning-subtle core-text--warning-emphasis core-border'
-          }`}
+        <Badge
+          variant={row.is_graded && !row.has_pending_essay ? 'secondary' : 'warning'}
         >
           {row.is_graded && !row.has_pending_essay ? 'Completed' : 'Needs Review'}
-        </span>
+        </Badge>
       ),
     },
     {
       id: 'submitted_at',
       header: 'Submitted',
       sortable: true,
+      sortValue: (row) => row.submitted_at,
       accessor: (row) => {
         if (!row.submitted_at) return '—';
         return <small className="core-text--muted">{row.submitted_at.split('T')[0]}</small>;
@@ -311,28 +319,40 @@ export const QuizResultsList: React.FC = () => {
 
       <div className="core-grid core-grid--gap-3 core-space--margin-bottom-3 results-summary">
         <div className="core-grid__span-12 core-grid__span-sm-4">
-          <div className="core-card core-shadow--sm core-border--none core-border--start core-border--primary core-border--width-4 results-summary__card">
-            <div className="core-card__body">
-              <div className="core-text--muted core-type--small core-text--uppercase core-type--weight-bold">Visible attempts</div>
-              <div className="core-type--heading-4 core-type--weight-bold core-text--dark results-summary__value">{results.length}</div>
-            </div>
-          </div>
+          <StatCard
+            label="Visible attempts"
+            value={results.length}
+            className="teacher-stat-card teacher-stat-card--primary"
+            icon={
+              <span className="core-badge core-surface--primary-subtle core-text--primary core-space--padding-2 rounded-xl">
+                <AppIcon name="clipboardCheck" className="core-type--size-4" />
+              </span>
+            }
+          />
         </div>
         <div className="core-grid__span-12 core-grid__span-sm-4">
-          <div className="core-card core-shadow--sm core-border--none core-border--start core-border--success core-border--width-4 results-summary__card">
-            <div className="core-card__body">
-              <div className="core-text--muted core-type--small core-text--uppercase core-type--weight-bold">Passed attempts</div>
-              <div className="core-type--heading-4 core-type--weight-bold core-text--dark results-summary__value">{passedCount}</div>
-            </div>
-          </div>
+          <StatCard
+            label="Passed attempts"
+            value={passedCount}
+            className="teacher-stat-card teacher-stat-card--success"
+            icon={
+              <span className="core-badge core-surface--success-subtle core-text--success core-space--padding-2 rounded-xl">
+                <AppIcon name="circleCheck" className="core-type--size-4" />
+              </span>
+            }
+          />
         </div>
         <div className="core-grid__span-12 core-grid__span-sm-4">
-          <div className="core-card core-shadow--sm core-border--none core-border--start core-border--info core-border--width-4 results-summary__card">
-            <div className="core-card__body">
-              <div className="core-text--muted core-type--small core-text--uppercase core-type--weight-bold">Pass rate</div>
-              <div className="core-type--heading-4 core-type--weight-bold core-text--dark results-summary__value">{passRate}%</div>
-            </div>
-          </div>
+          <StatCard
+            label="Pass rate"
+            value={`${passRate}%`}
+            className="teacher-stat-card teacher-stat-card--info"
+            icon={
+              <span className="core-badge core-surface--info-subtle core-text--info core-space--padding-2 rounded-xl">
+                <AppIcon name="chartUp" className="core-type--size-4" />
+              </span>
+            }
+          />
         </div>
       </div>
 

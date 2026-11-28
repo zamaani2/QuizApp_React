@@ -39,7 +39,8 @@ export const Avatar = ({
   'aria-label': ariaLabel,
   ...props
 }: AvatarProps) => {
-  const [imageFailed, setImageFailed] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string>();
+  const imageFailed = failedSrc === src;
   const accessibleName = alt || name || ariaLabel;
 
   return (
@@ -61,7 +62,7 @@ export const Avatar = ({
           aria-hidden="true"
           className="size-full object-cover"
           onError={(event) => {
-            setImageFailed(true);
+            setFailedSrc(src);
             onImageError?.(event);
           }}
         />

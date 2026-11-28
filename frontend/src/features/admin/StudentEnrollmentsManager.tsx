@@ -409,6 +409,7 @@ export const StudentEnrollmentsManager: React.FC = () => {
       id: 'student_info',
       header: 'Student & Admission',
       sortable: true,
+      sortValue: (row) => row.student_name,
       accessor: (row) => (
         <div>
           <div className="core-type--weight-bold core-text--dark">{row.student_name}</div>
@@ -430,6 +431,7 @@ export const StudentEnrollmentsManager: React.FC = () => {
       id: 'class_info',
       header: 'Assigned Class & Session',
       sortable: true,
+      sortValue: (row) => `${row.class_name} ${row.academic_year_name ?? ''}`,
       accessor: (row) => (
         <div>
           <span className="core-badge core-surface--primary-subtle core-text--primary core-border core-border--primary-subtle core-space--margin-end-1">
@@ -446,6 +448,7 @@ export const StudentEnrollmentsManager: React.FC = () => {
       id: 'assigned_meta',
       header: 'Enrollment Details',
       sortable: true,
+      sortValue: (row) => row.date_assigned,
       accessor: (row) => (
         <div className="core-type--small core-text--muted">
           <div>
@@ -461,6 +464,8 @@ export const StudentEnrollmentsManager: React.FC = () => {
           id: 'school',
           header: 'School',
           sortable: true,
+          sortValue: (row: StudentEnrollment) =>
+            row.school_name || schoolName(row.school_id) || null,
           accessor: (row: StudentEnrollment) =>
             row.school_name || schoolName(row.school_id) || '—',
         }]

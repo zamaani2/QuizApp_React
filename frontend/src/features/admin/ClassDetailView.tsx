@@ -45,18 +45,21 @@ export const ClassDetailView: React.FC = () => {
       id: 'subject_code',
       header: 'Code',
       sortable: true,
+      sortValue: (row) => row.subject_code,
       accessor: (row) => <code className="core-type--weight-bold core-text--primary">{row.subject_code}</code>,
     },
     {
       id: 'subject_name',
       header: 'Subject Name',
       sortable: true,
+      sortValue: (row) => row.subject_name,
       accessor: (row) => <span className="core-type--weight-semibold core-text--dark">{row.subject_name}</span>,
     },
     {
       id: 'department',
       header: 'Department',
       sortable: true,
+      sortValue: (row) => row.department_name,
       accessor: (row) => (
         <span className="core-badge core-surface--light core-text--dark core-border">{row.department_name}</span>
       ),
@@ -65,6 +68,7 @@ export const ClassDetailView: React.FC = () => {
       id: 'learning_area',
       header: 'Learning Area',
       sortable: true,
+      sortValue: (row) => row.learning_area_name,
       accessor: (row) => (
         <span className="core-type--small core-text--secondary">{row.learning_area_name}</span>
       ),
@@ -76,12 +80,14 @@ export const ClassDetailView: React.FC = () => {
       id: 'admission_number',
       header: 'Admission No',
       sortable: true,
+      sortValue: (row) => row.admission_number,
       accessor: (row) => <code className="core-type--weight-bold core-text--dark">{row.admission_number}</code>,
     },
     {
       id: 'full_name',
       header: 'Student Name',
       sortable: true,
+      sortValue: (row) => row.full_name,
       accessor: (row) => <span className="core-type--weight-semibold core-text--dark">{row.full_name}</span>,
     },
     {
@@ -89,6 +95,7 @@ export const ClassDetailView: React.FC = () => {
       header: 'Gender',
       sortable: true,
       align: 'center',
+      sortValue: (row) => row.gender,
       accessor: (row) => (
         <span className="core-badge core-surface--light core-text--dark core-border">
           {row.gender === 'M' ? 'Male' : row.gender === 'F' ? 'Female' : row.gender || '—'}
@@ -100,6 +107,7 @@ export const ClassDetailView: React.FC = () => {
       header: 'Status',
       sortable: true,
       align: 'center',
+      sortValue: (row) => row.is_active,
       accessor: (row) => (
         <span className={`core-badge ${row.is_active ? 'core-surface--success' : 'core-surface--secondary'}`}>
           {row.is_active ? 'Active' : 'Archived'}

@@ -82,6 +82,26 @@ describe('DataTable Primitive', () => {
     expect(screen.getByText('No students found')).toBeInTheDocument();
   });
 
+  it('keeps sorting and pagination behavior intact', () => {
+    const data = Array.from({ length: 11 }, (_, index) => ({
+      id: index + 1,
+      name: `Student ${String(11 - index).padStart(2, '0')}`,
+    }));
+    const columns: Column<(typeof data)[number]>[] = [
+      { id: 'name', header: 'Name', accessor: 'name', sortable: true },
+    ];
+
+    render(<DataTable columns={columns} data={data} keyExtractor={(item) => item.id} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Name' }));
+    expect(screen.getAllByRole('row').slice(1)).toHaveLength(10);
+    expect(screen.getAllByRole('row')[1]).toHaveTextContent('Student 01');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(screen.getAllByRole('row').slice(1)).toHaveLength(1);
+    expect(screen.getAllByRole('row')[1]).toHaveTextContent('Student 11');
+  });
+
   it('sorts rows when clicking a sortable column header', () => {
     render(
       <DataTable
@@ -103,6 +123,74 @@ describe('DataTable Primitive', () => {
     const rowsDesc = screen.getAllByRole('row');
     // Row 1 should now be Diana
     expect(rowsDesc[1]).toHaveTextContent('Diana Prince');
+  });
+
+  it('sorts numeric values, keeps equal values stable, and leaves missing values last in both directions', () => {
+    const data = [
+      { id: 1, name: 'Missing first', score: null as number | null | undefined },
+      { id: 2, name: 'Second equal', score: 2 },
+      { id: 3, name: 'First equal', score: 2 },
+      { id: 4, name: 'Ten', score: 10 },
+      { id: 5, name: 'Missing last', score: undefined },
+    ];
+    const columns: Column<(typeof data)[number]>[] = [
+      { id: 'name', header: 'Name', accessor: 'name' },
+      { id: 'score', header: 'Score', accessor: 'score', sortable: true },
+    ];
+
+    render(<DataTable columns={columns} data={data} keyExtractor={(item) => item.id} />);
+
+    const getNames = () =>
+      screen.getAllByRole('row').slice(1).map((row) => row.querySelector('td')?.textContent);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Score' }));
+    expect(getNames()).toEqual(['Second equal', 'First equal', 'Ten', 'Missing first', 'Missing last']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Score' }));
+    expect(getNames()).toEqual(['Ten', 'Second equal', 'First equal', 'Missing first', 'Missing last']);
+  });
+
+  it('sorts JSX cells using explicit primitive values', () => {
+    const data = [
+      { id: 1, name: 'Zara', active: true },
+      { id: 2, name: 'Amy', active: false },
+    ];
+    const columns: Column<(typeof data)[number]>[] = [
+      {
+        id: 'name',
+        header: 'Name',
+        sortable: true,
+        sortValue: (row) => row.name,
+        accessor: (row) => <a href={`/students/${row.id}`}>{row.name}</a>,
+      },
+      {
+        id: 'status',
+        header: 'Status',
+        sortable: true,
+        sortValue: (row) => row.active,
+        accessor: (row) => <span className="badge">{row.active ? 'Active' : 'Inactive'}</span>,
+      },
+    ];
+
+    render(<DataTable columns={columns} data={data} keyExtractor={(item) => item.id} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Name' }));
+    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['Amy', 'Zara']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Status' }));
+    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['Amy', 'Zara']);
+  });
+
+  it('does not make a function accessor sortable without an explicit sort value', () => {
+    const columns: Column<StudentItem>[] = [
+      { id: 'name', header: 'Name', sortable: true, accessor: (row) => <strong>{row.name}</strong> },
+    ];
+
+    render(<DataTable columns={columns} data={TEST_DATA} keyExtractor={(item) => item.id} />);
+
+    expect(screen.queryByRole('button', { name: 'Name' })).not.toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Name' })).not.toHaveAttribute('aria-sort');
+    expect(screen.getByText('Alice Smith')).toBeInTheDocument();
   });
 
   it('announces the active sort direction on the column header', () => {

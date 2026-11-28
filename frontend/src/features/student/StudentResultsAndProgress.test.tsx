@@ -219,6 +219,58 @@ describe('S-5: Results and Progress Test Suite', () => {
 
       expect(screen.getByText('Your teacher will release results after marking')).toBeInTheDocument();
     });
+
+    it('announces loading while the attempts list is pending', () => {
+      vi.mocked(studentApi.getStudentAttempts).mockReturnValue(new Promise(() => {}));
+
+      render(
+        <MemoryRouter>
+          <StudentAttemptsList />
+        </MemoryRouter>
+      );
+
+      expect(screen.getByRole('status', { name: 'Loading results' })).toHaveAttribute(
+        'aria-busy',
+        'true',
+      );
+      expect(screen.getByTestId('student-attempts-loading')).toBeInTheDocument();
+    });
+
+    it('shows an empty state and quiz action when there are no attempts', async () => {
+      vi.mocked(studentApi.getStudentAttempts).mockResolvedValue({
+        total_attempts: 0,
+        completed_attempts_count: 0,
+        avg_score: 0,
+        avg_percentage: 0,
+        best_percentage: 0,
+        attempts: [],
+      });
+
+      render(
+        <MemoryRouter>
+          <StudentAttemptsList />
+        </MemoryRouter>
+      );
+
+      expect(await screen.findByRole('region', { name: 'No results found' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Explore Quizzes' })).toHaveAttribute(
+        'href',
+        '/student/quizzes',
+      );
+    });
+
+    it('shows an actionable error state when attempts cannot be loaded', async () => {
+      vi.mocked(studentApi.getStudentAttempts).mockRejectedValue(new Error('Network unavailable'));
+
+      render(
+        <MemoryRouter>
+          <StudentAttemptsList />
+        </MemoryRouter>
+      );
+
+      expect(await screen.findByTestId('student-attempts-error')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    });
   });
 
   describe('StudentQuizResult (Result Detail)', () => {
@@ -491,6 +543,38 @@ describe('S-5: Results and Progress Test Suite', () => {
 
       expect(screen.getByText('Your teacher will release results after marking')).toBeInTheDocument();
       expect(screen.getByText(/Submitted on/i)).toBeInTheDocument();
+    });
+
+    it('offers retry when result loading fails', async () => {
+      vi.mocked(studentApi.getStudentQuizResult).mockRejectedValue(new Error('Network unavailable'));
+
+      render(
+        <MemoryRouter initialEntries={['/student/attempts/201/result']}>
+          <Routes>
+            <Route path="/student/attempts/:id/result" element={<StudentQuizResult />} />
+          </Routes>
+        </MemoryRouter>
+      );
+
+      expect(await screen.findByTestId('student-quiz-result-error')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    });
+
+    it('announces the result loading state while content is pending', () => {
+      vi.mocked(studentApi.getStudentQuizResult).mockReturnValue(new Promise(() => {}));
+
+      render(
+        <MemoryRouter initialEntries={['/student/attempts/201/result']}>
+          <Routes>
+            <Route path="/student/attempts/:id/result" element={<StudentQuizResult />} />
+          </Routes>
+        </MemoryRouter>
+      );
+
+      expect(screen.getByRole('status', { name: 'Loading assessment results' })).toHaveAttribute(
+        'aria-busy',
+        'true',
+      );
     });
   });
 });

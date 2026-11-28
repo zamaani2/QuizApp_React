@@ -3,8 +3,14 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { studentApi } from '../../api/student';
 import type { StudentProfileData } from '../../types/student';
-import { LoadingSpinner } from '../../components/common/LoadingSpinner';
+import { Avatar } from '../../components/common/Avatar';
+import { Badge } from '../../components/common/Badge';
 import { Alert } from '../../components/common/Alert';
+import { Button } from '../../components/common/Button';
+import { Card } from '../../components/common/Card';
+import { EmptyState } from '../../components/common/EmptyState';
+import { MetricCardSkeleton, ProfileSummarySkeleton } from '../../components/common/Skeleton';
+import { StatCard } from '../../components/common/StatCard';
 import './student.css';
 
 export const StudentProfileView: React.FC = () => {
@@ -32,8 +38,14 @@ export const StudentProfileView: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="core-display-flex core-layout--justify-center core-space--padding-y-5" data-testid="student-profile-loading">
-        <LoadingSpinner size="lg" message="Loading student profile..." />
+      <div data-testid="student-profile-loading" aria-busy="true" role="status" aria-label="Loading student profile">
+        <span className="core-visually-hidden">Loading student profile...</span>
+        <ProfileSummarySkeleton />
+        <div className="stu-stats-grid">
+          <MetricCardSkeleton />
+          <MetricCardSkeleton />
+          <MetricCardSkeleton />
+        </div>
       </div>
     );
   }
@@ -42,11 +54,11 @@ export const StudentProfileView: React.FC = () => {
     return (
       <div data-testid="student-profile-error">
         <Alert variant="danger" dismissible={false}>
-          <h5>Unable to load student profile</h5>
+          <h2 className="text-base font-semibold">Unable to load student profile</h2>
           <p className="core-space--margin-bottom-2">{error || 'Profile could not be retrieved.'}</p>
-          <button className="stu-btn-outline" onClick={loadProfile}>
+          <Button variant="outline-danger" size="sm" onClick={loadProfile}>
             Retry
-          </button>
+          </Button>
         </Alert>
       </div>
     );
@@ -71,34 +83,33 @@ export const StudentProfileView: React.FC = () => {
 
         {/* Action pills */}
         <div className="stu-shortcuts">
-          <Link to="/student/quizzes" className="stu-shortcut-btn">
-            <AppIcon name="bookText" className="core-text--primary" aria-hidden="true" /> Available Quizzes
-          </Link>
-          <Link to="/student/attempts" className="stu-shortcut-btn">
-            <AppIcon name="award" className="core-text--success" aria-hidden="true" /> My Attempts
-          </Link>
-          <a href="/?next=%2Fapp%2F" className="stu-shortcut-btn">
-            <AppIcon name="logOut" className="core-text--muted" aria-hidden="true" /> Switch Session
-          </a>
+          <Button asChild size="sm" variant="outline-secondary">
+            <Link to="/student/quizzes">
+              <AppIcon name="bookText" /> Available Quizzes
+            </Link>
+          </Button>
+          <Button asChild size="sm" variant="outline-secondary">
+            <Link to="/student/attempts">
+              <AppIcon name="award" /> My Attempts
+            </Link>
+          </Button>
+          <Button asChild size="sm" variant="outline-secondary">
+            <a href="/?next=%2Fapp%2F">
+              <AppIcon name="logOut" /> Switch Session
+            </a>
+          </Button>
         </div>
       </div>
 
       {/* Prominent Profile Summary Card (Promotion Prep Style) */}
-      <div className="stu-cta-card">
+      <Card className="stu-cta-card">
         <div className="stu-cta-card__top">
-          <div
+          <Avatar
+            src={personal.profile_picture_url ?? undefined}
+            name={personal.full_name}
+            size="lg"
             className="stu-avatar-pill stu-avatar-pill--lg"
-          >
-            {personal.profile_picture_url ? (
-              <img
-                src={personal.profile_picture_url}
-                alt={personal.full_name}
-                className="stu-avatar-img"
-              />
-            ) : (
-              personal.full_name.charAt(0).toUpperCase()
-            )}
-          </div>
+          />
           <div className="stu-cta-card__info">
             <div className="stu-cta-card__eyebrow">
               {academic.current_class ? academic.current_class.name : 'STUDENT ENROLLED'}
@@ -113,10 +124,10 @@ export const StudentProfileView: React.FC = () => {
         </div>
 
         <div className="core-display-flex core-layout--align-center core-layout--gap-2 core-layout--wrap core-space--padding-top-2 core-border--top">
-          <span className="stu-badge stu-badge--sky">{personal.gender_display}</span>
-          <span className={`stu-badge ${personal.is_active ? 'stu-badge--success' : 'stu-badge--muted'}`}>
+          <Badge variant="primary">{personal.gender_display}</Badge>
+          <Badge variant={personal.is_active ? 'success' : 'secondary'}>
             {personal.is_active ? 'Active' : 'Archived'}
-          </span>
+          </Badge>
           {personal.email && (
             <span className="core-type--small core-text--muted">
               <AppIcon name="mail" className="core-space--margin-end-1" />
@@ -124,32 +135,13 @@ export const StudentProfileView: React.FC = () => {
             </span>
           )}
         </div>
-      </div>
+      </Card>
 
       {/* Stats Summary Bar */}
       <div className="stu-stats-grid core-space--margin-bottom-4">
-        <div className="stu-stat-box">
-          <div className="stu-stat-box__val stu-stat-box__val--sky">
-            {stats.total_completed}
-          </div>
-          <div className="stu-stat-box__label">Assessments Taken</div>
-        </div>
-
-        <div className="stu-stat-box">
-          <div
-            className={`stu-stat-box__val ${stats.pass_rate >= 50 ? 'stu-stat-box__val--success' : 'stu-stat-box__val--danger'}`}
-          >
-            {stats.pass_rate}%
-          </div>
-          <div className="stu-stat-box__label">Pass Rate</div>
-        </div>
-
-        <div className="stu-stat-box">
-          <div className="stu-stat-box__val stu-stat-box__val--navy">
-            {stats.avg_score}%
-          </div>
-          <div className="stu-stat-box__label">Average Score</div>
-        </div>
+        <StatCard label="Assessments Taken" value={stats.total_completed} className="h-full p-3 text-center" />
+        <StatCard label="Pass Rate" value={`${stats.pass_rate}%`} className="h-full p-3 text-center" />
+        <StatCard label="Average Score" value={`${stats.avg_score}%`} className="h-full p-3 text-center" />
       </div>
 
       {/* Horizontal Filter Pills for Navigation Tabs */}
@@ -178,7 +170,7 @@ export const StudentProfileView: React.FC = () => {
       {activeTab === 'academic' && (
         <div className="core-display-flex core-layout--column core-layout--gap-3">
           {/* Personal Information Card */}
-          <div className="stu-card">
+          <Card className="stu-card">
             <h3 className="core-type--weight-bold core-space--margin-bottom-3 stu-card__title--sm stu-text-navy">
               <AppIcon name="contact" className="core-text--primary core-space--margin-end-2" />
               Personal Information
@@ -207,20 +199,24 @@ export const StudentProfileView: React.FC = () => {
                 <strong className="core-text--dark">{personal.email || '—'}</strong>
               </div>
             </div>
-          </div>
+          </Card>
 
           {/* Class Enrollment History Card */}
-          <div className="stu-card">
+          <Card className="stu-card">
             <div className="core-display-flex core-layout--justify-between core-layout--align-center core-space--margin-bottom-3">
               <h3 className="core-type--weight-bold core-space--margin-bottom-0 stu-card__title--sm stu-text-navy">
                 <AppIcon name="history" className="core-text--primary core-space--margin-end-2" />
                 Class Enrollment History
               </h3>
-              <span className="stu-badge stu-badge--sky">{enrollments.length} Records</span>
+              <Badge variant="secondary">{enrollments.length} records</Badge>
             </div>
 
             {enrollments.length === 0 ? (
-              <p className="core-text--muted core-type--small core-space--margin-bottom-0">No class enrollment records found.</p>
+              <EmptyState
+                title="No class history yet"
+                description="Class enrollment records will appear here when available."
+                className="py-4"
+              />
             ) : (
               <div className="core-display-flex core-layout--column core-layout--gap-2">
                 {enrollments.map((enr) => (
@@ -233,9 +229,9 @@ export const StudentProfileView: React.FC = () => {
                         <strong className="core-text--dark">{enr.class_name}</strong>
                         {enr.class_code && <span className="core-text--muted core-type--small core-space--margin-start-2">({enr.class_code})</span>}
                       </div>
-                      <span className={`stu-badge ${enr.is_active ? 'stu-badge--success' : 'stu-badge--muted'}`}>
+                      <Badge variant={enr.is_active ? 'success' : 'secondary'}>
                         {enr.is_active ? 'Active' : 'Past'}
-                      </span>
+                      </Badge>
                     </div>
                     <div className="core-type--small core-text--muted core-display-flex core-layout--wrap core-layout--gap-2">
                       <span>Year: {enr.academic_year || '—'}</span>
@@ -252,28 +248,32 @@ export const StudentProfileView: React.FC = () => {
                 ))}
               </div>
             )}
-          </div>
+          </Card>
         </div>
       )}
 
       {/* Tab 2: Performance & Assessment Records */}
       {activeTab === 'performance' && (
         <div className="core-display-flex core-layout--column core-layout--gap-3">
-          <div className="stu-card">
+          <Card className="stu-card">
             <h3 className="core-type--weight-bold core-space--margin-bottom-3 stu-card__title--sm stu-text-navy">
               Recent Assessment Activity
             </h3>
 
             {stats.recent_activity.length === 0 ? (
-              <p className="core-text--muted core-type--small core-space--margin-bottom-0">No recent assessments on record.</p>
+              <EmptyState
+                title="No recent assessments"
+                description="Your recent assessment activity will appear here."
+                className="py-4"
+              />
             ) : (
               <div className="stu-card-list core-space--margin-bottom-0">
                 {stats.recent_activity.map((item) => (
-                  <div key={item.id} className="stu-result-card">
+                  <Card key={item.id} className="stu-result-card">
                     <div className="stu-result-card__info">
                       <h4 className="stu-result-card__title">{item.quiz_title}</h4>
                       <div className="stu-result-card__sub">
-                        <span className="stu-badge stu-badge--sky core-space--margin-end-2">{item.subject_name}</span>
+                        <Badge variant="primary">{item.subject_name}</Badge>
                         {item.submitted_at && (
                           <span>{new Date(item.submitted_at).toLocaleDateString()}</span>
                         )}
@@ -281,9 +281,9 @@ export const StudentProfileView: React.FC = () => {
                     </div>
 
                     <div className="stu-result-card__score-box">
-                      <span className={`stu-badge ${item.is_passed ? 'stu-badge--success' : 'stu-badge--neutral'}`}>
+                      <Badge variant={item.is_passed ? 'success' : 'secondary'}>
                         {item.percentage}% ({item.is_passed ? 'Passed' : 'Not yet passed'})
-                      </span>
+                      </Badge>
                       <Link
                         to={`/student/attempts/${item.id}/result`}
                         className="stu-section-head__link stu-action-link-small"
@@ -291,11 +291,11 @@ export const StudentProfileView: React.FC = () => {
                         Scorecard
                       </Link>
                     </div>
-                  </div>
+                  </Card>
                 ))}
               </div>
             )}
-          </div>
+          </Card>
         </div>
       )}
     </div>

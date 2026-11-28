@@ -1,8 +1,7 @@
+import './index.css';
 import { StrictMode } from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
-import './index.css';
-import './components/layout/core-shell.css';
 
 const rootElement = document.getElementById('root');
 if (window.location.pathname === '/') {

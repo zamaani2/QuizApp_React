@@ -28,7 +28,7 @@ export const EmptyState: FC<EmptyStateProps> = ({
       role="region"
       aria-labelledby={titleId}
     >
-      <div className="core-empty-state__icon">
+      <div aria-hidden="true" className="core-empty-state__icon">
         {icon || <AppIcon name="inbox" aria-hidden="true" />}
       </div>
       <h3 id={titleId} className="core-empty-state__title text-base font-semibold text-foreground">

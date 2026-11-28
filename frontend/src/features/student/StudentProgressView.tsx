@@ -3,8 +3,13 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { studentApi } from '../../api/student';
 import type { StudentProfileData } from '../../types/student';
-import { LoadingSpinner } from '../../components/common/LoadingSpinner';
+import { Badge } from '../../components/common/Badge';
 import { Alert } from '../../components/common/Alert';
+import { Button } from '../../components/common/Button';
+import { Card } from '../../components/common/Card';
+import { EmptyState } from '../../components/common/EmptyState';
+import { DashboardPanelSkeleton, MetricCardSkeleton } from '../../components/common/Skeleton';
+import { StatCard } from '../../components/common/StatCard';
 import './student.css';
 
 export const StudentProgressView: React.FC = () => {
@@ -31,8 +36,14 @@ export const StudentProgressView: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="core-display-flex core-layout--justify-center core-space--padding-y-5" data-testid="student-progress-loading">
-        <LoadingSpinner size="lg" message="Loading your academic progress..." />
+      <div data-testid="student-progress-loading" aria-busy="true" role="status" aria-label="Loading academic progress">
+        <span className="core-visually-hidden">Loading your academic progress...</span>
+        <div className="stu-stats-grid">
+          <MetricCardSkeleton />
+          <MetricCardSkeleton />
+          <MetricCardSkeleton />
+        </div>
+        <DashboardPanelSkeleton rows={3} />
       </div>
     );
   }
@@ -41,11 +52,11 @@ export const StudentProgressView: React.FC = () => {
     return (
       <div data-testid="student-progress-error">
         <Alert variant="danger" dismissible={false}>
-          <h5>Unable to load progress</h5>
+          <h2 className="text-base font-semibold">Unable to load progress</h2>
           <p className="core-space--margin-bottom-2">{error || 'An unexpected error occurred.'}</p>
-          <button className="stu-btn-outline" onClick={loadProgress}>
+          <Button variant="outline-danger" size="sm" onClick={loadProgress}>
             Retry
-          </button>
+          </Button>
         </Alert>
       </div>
     );
@@ -70,30 +81,13 @@ export const StudentProgressView: React.FC = () => {
 
       {/* Primary Overview Cards */}
       <div className="stu-stats-grid">
-        <div className="stu-stat-box">
-          <div className="stu-stat-box__val" style={{ color: 'var(--stu-sky)' }}>
-            {stats.total_completed}
-          </div>
-          <div className="stu-stat-box__label">Quizzes Completed</div>
-        </div>
-
-        <div className="stu-stat-box">
-          <div className="stu-stat-box__val" style={{ color: stats.pass_rate >= 50 ? 'var(--stu-success)' : 'var(--stu-danger)' }}>
-            {stats.pass_rate}%
-          </div>
-          <div className="stu-stat-box__label">Pass Rate</div>
-        </div>
-
-        <div className="stu-stat-box">
-          <div className="stu-stat-box__val" style={{ color: 'var(--stu-navy)' }}>
-            {stats.avg_score}%
-          </div>
-          <div className="stu-stat-box__label">Average Score</div>
-        </div>
+        <StatCard label="Quizzes Completed" value={stats.total_completed} className="h-full p-3 text-center" />
+        <StatCard label="Pass Rate" value={`${stats.pass_rate}%`} className="h-full p-3 text-center" />
+        <StatCard label="Average Score" value={`${stats.avg_score}%`} className="h-full p-3 text-center" />
       </div>
 
       {/* Prominent Progress CTA */}
-      <div className="stu-cta-card">
+      <Card className="stu-cta-card">
         <div className="stu-cta-card__top">
           <div className="stu-cta-card__icon-box">
             <AppIcon name="trophy" aria-hidden="true" />
@@ -106,10 +100,10 @@ export const StudentProgressView: React.FC = () => {
             </p>
           </div>
         </div>
-        <Link to="/student/quizzes" className="stu-cta-card__btn">
-          Practise More Quizzes →
-        </Link>
-      </div>
+        <Button asChild variant="primary" size="sm">
+          <Link to="/student/quizzes">Practise More Quizzes →</Link>
+        </Button>
+      </Card>
 
       {/* Recent Assessment Milestones */}
       <div className="stu-section-head">
@@ -123,12 +117,12 @@ export const StudentProgressView: React.FC = () => {
       </div>
 
       {stats.recent_activity.length === 0 ? (
-        <div className="stu-card core-text--center core-space--padding-y-4">
-          <AppIcon name="clipboardCheck" className="core-text--muted" style={{ fontSize: '2rem' }} aria-hidden="true" />
-          <p className="core-text--muted core-space--margin-top-2 core-space--margin-bottom-0" style={{ fontSize: '0.875rem' }}>
-            No assessments completed yet. Take your first quiz to see your progress here!
-          </p>
-        </div>
+        <EmptyState
+          title="No milestones yet"
+          description="Take your first quiz to see your progress here."
+          icon={<AppIcon name="clipboardCheck" className="text-muted-foreground" />}
+          className="stu-card core-space--padding-y-4"
+        />
       ) : (
         <div className="stu-card-list">
           {stats.recent_activity.map((item) => (
@@ -136,21 +130,17 @@ export const StudentProgressView: React.FC = () => {
               <div className="stu-result-card__info">
                 <h3 className="stu-result-card__title">{item.quiz_title}</h3>
                 <div className="stu-result-card__sub">
-                  <span className="stu-badge stu-badge--sky core-space--margin-end-2">{item.subject_name}</span>
+                  <Badge variant="primary">{item.subject_name}</Badge>
                   {item.submitted_at && <span>{new Date(item.submitted_at).toLocaleDateString()}</span>}
                 </div>
               </div>
               <div className="stu-result-card__score-box">
-                <span className={`stu-badge ${item.is_passed ? 'stu-badge--success' : 'stu-badge--danger'}`}>
+                <Badge variant={item.is_passed ? 'success' : 'secondary'}>
                   {item.percentage}% ({item.is_passed ? 'Passed' : 'Failed'})
-                </span>
-                <Link
-                  to={`/student/attempts/${item.id}/result`}
-                  className="stu-section-head__link"
-                  style={{ fontSize: '0.75rem' }}
-                >
-                  Scorecard →
-                </Link>
+                </Badge>
+                <Button asChild variant="link" size="sm">
+                  <Link to={`/student/attempts/${item.id}/result`}>Scorecard →</Link>
+                </Button>
               </div>
             </div>
           ))}

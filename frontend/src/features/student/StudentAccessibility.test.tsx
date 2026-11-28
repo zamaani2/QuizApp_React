@@ -744,6 +744,10 @@ describe('S-6: Accessibility, Readability, and Keyboard Navigation', () => {
         <MemoryRouter initialEntries={['/student/take/999']}>
           <Routes>
             <Route path="/student/take/:attemptId" element={<StudentQuizTake />} />
+            <Route
+              path="/student/attempts/:attemptId/result"
+              element={<div>Attempt result page</div>}
+            />
           </Routes>
         </MemoryRouter>
       );
@@ -811,6 +815,7 @@ describe('S-6: Accessibility, Readability, and Keyboard Navigation', () => {
       await waitFor(() => {
         expect(submitPayload).not.toBeNull();
       });
+      expect(await screen.findByText('Attempt result page')).toBeInTheDocument();
       expect(submitPayload).toBeDefined();
     });
   });

@@ -36,6 +36,53 @@ describe('question type registry', () => {
     });
   });
 
+  it('renders true/false questions as a selectable choice group', () => {
+    const onChange = vi.fn();
+    const Player = getQuestionType('true_false').Player;
+    const question: StudentTakeQuestion = {
+      id: 6,
+      order: 1,
+      question_type: 'true_false',
+      question_text: 'The Earth orbits the Sun.',
+      marks: 1,
+      choices: [{ id: 1, choice_text: 'True' }, { id: 2, choice_text: 'False' }],
+    };
+
+    render(<Player question={question} response={emptyResponse} onChange={onChange} />);
+    fireEvent.click(screen.getByRole('radio', { name: 'True' }));
+
+    expect(onChange).toHaveBeenCalledWith({
+      selected_choice_id: 1,
+      selected_choice_ids: [1],
+      answer_data: { choice_ids: [1] },
+    });
+  });
+
+  it.each(['short_answer', 'essay'] as const)(
+    'renders %s responses as labeled text fields',
+    (questionType) => {
+      const onChange = vi.fn();
+      const Player = getQuestionType(questionType).Player;
+      const question: StudentTakeQuestion = {
+        id: 7,
+        order: 1,
+        question_type: questionType,
+        question_text: 'Write your response.',
+        marks: 2,
+        choices: [],
+      };
+
+      render(<Player question={question} response={emptyResponse} onChange={onChange} />);
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'A response' } });
+
+      expect(screen.getByRole('textbox')).toBeInTheDocument();
+      expect(onChange).toHaveBeenCalledWith({
+        text_answer: 'A response',
+        answer_data: { text: 'A response' },
+      }, false);
+    }
+  );
+
   it('saves matching selections and exposes keyboard-operable controls', () => {
     const onChange = vi.fn();
     const Player = getQuestionType('matching').Player;

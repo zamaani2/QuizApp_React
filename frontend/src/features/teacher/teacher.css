@@ -151,9 +151,6 @@
   box-shadow: var(--qa-shadow-xs, 0 1px 2px rgba(15, 41, 66, 0.04));
   transition: all 150ms ease;
   height: 100%;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
 }
 
 .teacher-stat-card:hover {
@@ -162,9 +159,15 @@
 }
 
 .teacher-stat-card--primary { border-left: 4px solid var(--qa-sky, #0284c7); }
-.teacher-stat-card--success { border-left: 4px solid #16a34a; }
-.teacher-stat-card--warning { border-left: 4px solid #d97706; }
+.teacher-stat-card--success { border-left: 4px solid var(--qa-success, #16a34a); }
+.teacher-stat-card--warning { border-left: 4px solid var(--qa-warning, #d97706); }
 .teacher-stat-card--info { border-left: 4px solid var(--qa-navy, #0f2942); }
+
+.teacher-stat-card__details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
 
 .teacher-stat-card__label {
   font-size: 0.75rem;
@@ -186,17 +189,75 @@
 .teacher-stat-card__sub {
   font-size: 0.8125rem;
   color: var(--qa-text-muted, #64748b);
-  margin-bottom: 0.75rem;
 }
 
 .teacher-stat-card__link {
   font-size: 0.8125rem;
   font-weight: 600;
+  color: var(--qa-sky, #0284c7);
   text-decoration: none;
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
   transition: color 150ms ease;
+}
+
+.teacher-stat-card__link:hover {
+  text-decoration: underline;
+}
+
+/* ── Tool Tiles in Assessment Tools Card ── */
+.teacher-tools-card {
+  border: 1px solid var(--qa-border, #e0eef8);
+  border-radius: var(--qa-radius-lg, 16px);
+  background: var(--qa-surface, #ffffff);
+  box-shadow: var(--qa-shadow-xs, 0 1px 2px rgba(15, 41, 66, 0.04));
+  overflow: hidden;
+}
+
+.teacher-tool-tile {
+  padding: 1.25rem;
+  border: 1px solid var(--qa-border, #e0eef8);
+  border-radius: var(--qa-radius-md, 12px);
+  background: var(--qa-surface-alt, #f8fafc);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1rem;
+  transition: all 150ms ease;
+}
+
+.teacher-tool-tile:hover {
+  border-color: var(--qa-sky-border, #bae6fd);
+  background: var(--qa-sky-subtle, #f0f9ff);
+  transform: translateY(-1px);
+}
+
+.teacher-tool-tile__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--qa-radius-sm, 8px);
+  background: var(--qa-sky-light, #e0f2fe);
+  color: var(--qa-sky, #0284c7);
+  margin-bottom: 0.75rem;
+}
+
+.teacher-tool-tile__title {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--qa-navy, #0f2942);
+  margin: 0 0 0.35rem 0;
+}
+
+.teacher-tool-tile__desc {
+  font-size: 0.8125rem;
+  color: var(--qa-text-muted, #64748b);
+  line-height: 1.5;
+  margin: 0;
 }
 
 /* ── Performance Chart & Analytics Cards ── */

@@ -317,24 +317,28 @@ export const UserList: React.FC = () => {
       id: 'username',
       header: 'Username',
       sortable: true,
+      sortValue: (row) => row.username,
       accessor: (row) => <span className="directory-name">{row.username}</span>,
     },
     {
       id: 'full_name',
       header: 'Full name',
       sortable: true,
+      sortValue: (row) => row.full_name,
       accessor: (row) => row.full_name,
     },
     {
       id: 'email',
       header: 'Email',
       sortable: true,
+      sortValue: (row) => row.email,
       accessor: (row) => row.email || '—',
     },
     {
       id: 'role',
       header: 'Role',
       sortable: true,
+      sortValue: (row) => row.role,
       accessor: (row) => (
         <span className="directory-tag directory-tag--department">
           {row.role}
@@ -345,12 +349,14 @@ export const UserList: React.FC = () => {
       id: 'school',
       header: 'School',
       sortable: true,
+      sortValue: (row) => row.school?.name,
       accessor: (row) => row.school?.name || '—',
     },
     {
       id: 'last_login',
       header: 'Last login',
       sortable: true,
+      sortValue: (row) => row.last_login ? new Date(row.last_login) : null,
       accessor: (row) => row.last_login ? new Date(row.last_login).toLocaleString() : 'Never',
     },
     {

@@ -1448,10 +1448,18 @@ class SchoolInformation(models.Model):
 
     # Metadata
     created_by = models.ForeignKey(
-        User, on_delete=models.SET_NULL, null=True, related_name="created_school_info"
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_school_info",
     )
     updated_by = models.ForeignKey(
-        User, on_delete=models.SET_NULL, null=True, related_name="updated_school_info"
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="updated_school_info",
     )
     date_created = models.DateTimeField(auto_now_add=True)
     last_updated = models.DateTimeField(auto_now=True)

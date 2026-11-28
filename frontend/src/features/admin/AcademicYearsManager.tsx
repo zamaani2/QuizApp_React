@@ -148,6 +148,7 @@ export const AcademicYearsManager: React.FC = () => {
       id: 'name',
       header: 'Academic Year',
       sortable: true,
+      sortValue: (row) => row.name,
       accessor: (row) => (
         <div className="academic-admin__year-name">
           <span>{row.name}</span>
@@ -164,6 +165,7 @@ export const AcademicYearsManager: React.FC = () => {
       id: 'dates',
       header: 'Calendar Span',
       sortable: true,
+      sortValue: (row) => row.start_date,
       accessor: (row) => (
         <span className="academic-admin__date-range">
           <AppIcon name="calendarDays" aria-hidden="true" />{' '}

@@ -413,7 +413,8 @@
 .core-content .core-surface--warning { background: var(--warning) !important; color: var(--warning-foreground) !important; border-color: transparent !important; }
 .core-content .core-surface--info { background: var(--info) !important; color: var(--info-foreground) !important; border-color: transparent !important; }
 .core-content .core-surface--secondary { background: var(--secondary) !important; color: var(--secondary-foreground) !important; border-color: transparent !important; }
-.core-content .core-surface--white { background: var(--card) !important; color: var(--card-foreground); }
+.core-content .core-surface--white,
+.dark .core-surface--white { background: var(--card) !important; color: var(--card-foreground); }
 .core-content .core-surface--light { background: var(--muted-background) !important; color: var(--foreground); }
 .core-content .core-surface--dark { background: var(--primary) !important; color: var(--primary-foreground) !important; border-color: transparent !important; }
 

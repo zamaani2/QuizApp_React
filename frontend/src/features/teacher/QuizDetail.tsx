@@ -9,6 +9,8 @@ import {
 import type { QuizDetailData } from '../../types';
 import { Alert } from '../../components/common/Alert';
 import { Button } from '../../components/common/Button';
+import { Badge } from '../../components/common/Badge';
+import { StatCard } from '../../components/common/StatCard';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 
@@ -233,24 +235,24 @@ export const QuizDetail: React.FC = () => {
             {quiz.title}
           </h1>
           <div className="core-display-flex core-layout--wrap core-layout--align-center core-layout--gap-2 core-space--margin-top-1">
-            <span
-              className={`core-badge ${
+            <Badge
+              variant={
                 quiz.status === 'published'
-                  ? 'core-surface--success'
+                  ? 'success'
                   : quiz.status === 'draft'
-                  ? 'core-surface--warning core-text--dark'
-                  : 'core-surface--secondary'
-              }`}
+                  ? 'warning'
+                  : 'secondary'
+              }
             >
               {quiz.status?.toUpperCase() ?? ''}
-            </span>
-            <span className="core-badge core-surface--primary-subtle core-text--primary core-border">
+            </Badge>
+            <Badge variant="info">
               {quiz.subject_name || 'Subject'}
-            </span>
+            </Badge>
             {(quiz.academic_year || quiz.term) && (
-              <span className="core-badge core-surface--light core-text--dark core-border">
+              <Badge variant="outline">
                 {quiz.academic_year} {quiz.term && `· ${quiz.term}`}
-              </span>
+              </Badge>
             )}
           </div>
         </div>
@@ -379,55 +381,41 @@ export const QuizDetail: React.FC = () => {
       {/* 3. Summary Cards */}
       <div className="core-grid core-grid--gap-3 core-space--margin-bottom-4">
         <div className="core-grid__span-6 core-grid__span-md-2">
-          <div className="core-card core-shadow--sm core-border--none core-text--center core-space--padding-3">
-            <div className="core-text--muted core-type--small">Questions</div>
-            <div className="core-type--heading-4 core-type--weight-bold core-space--margin-bottom-0">
-              {quiz.total_questions}
-            </div>
-          </div>
+          <StatCard
+            label="Questions"
+            value={quiz.total_questions}
+          />
         </div>
 
         <div className="core-grid__span-6 core-grid__span-md-2">
-          <div className="core-card core-shadow--sm core-border--none core-text--center core-space--padding-3">
-            <div className="core-text--muted core-type--small">Total Marks</div>
-            <div className="core-type--heading-4 core-type--weight-bold core-space--margin-bottom-0">
-              {quiz.total_marks}
-            </div>
-          </div>
+          <StatCard
+            label="Total Marks"
+            value={quiz.total_marks}
+          />
         </div>
 
         <div className="core-grid__span-6 core-grid__span-md-3">
-          <div className="core-card core-shadow--sm core-border--none core-text--center core-space--padding-3">
-            <div className="core-text--muted core-type--small">Pass Mark</div>
-            <div className="core-type--heading-4 core-type--weight-bold core-space--margin-bottom-0">
-              {quiz.pass_percentage}%
-            </div>
-            <div className="core-type--small core-text--muted">
-              {quiz.passing_marks ?? 0} marks
-            </div>
-          </div>
+          <StatCard
+            label="Pass Mark"
+            value={`${quiz.pass_percentage}%`}
+            description={`${quiz.passing_marks ?? 0} marks`}
+          />
         </div>
 
         <div className="core-grid__span-6 core-grid__span-md-2">
-          <div className="core-card core-shadow--sm core-border--none core-text--center core-space--padding-3">
-            <div className="core-text--muted core-type--small">Attempts</div>
-            <div className="core-type--heading-4 core-type--weight-bold core-space--margin-bottom-0">
-              {quiz.max_attempts}
-            </div>
-            <div className="core-type--small core-text--muted">allowed</div>
-          </div>
+          <StatCard
+            label="Attempts"
+            value={quiz.max_attempts}
+            description="allowed"
+          />
         </div>
 
         <div className="core-grid__span-12 core-grid__span-md-3">
-          <div className="core-card core-shadow--sm core-border--none core-text--center core-space--padding-3">
-            <div className="core-text--muted core-type--small">Time Limit</div>
-            <div className="core-type--heading-4 core-type--weight-bold core-space--margin-bottom-0">
-              {quiz.duration_minutes ? `${quiz.duration_minutes}m` : 'Untimed'}
-            </div>
-            <div className="core-type--small core-text--muted">
-              {quiz.duration_minutes ? 'per attempt' : 'unlimited'}
-            </div>
-          </div>
+          <StatCard
+            label="Time Limit"
+            value={quiz.duration_minutes ? `${quiz.duration_minutes}m` : 'Untimed'}
+            description={quiz.duration_minutes ? 'per attempt' : 'unlimited'}
+          />
         </div>
       </div>
 
@@ -444,15 +432,15 @@ export const QuizDetail: React.FC = () => {
                   Progress: {checklist.completedCount} of {checklist.items.length} completed
                 </div>
               </div>
-              <span
-                className={`core-badge ${
+              <Badge
+                variant={
                   checklist.completedCount === checklist.items.length
-                    ? 'core-surface--success'
-                    : 'core-surface--secondary-subtle'
-                }`}
+                    ? 'success'
+                    : 'secondary'
+                }
               >
                 {checklist.completedCount} of {checklist.items.length}
-              </span>
+              </Badge>
             </div>
             <div className="core-card__body core-space--padding-0">
               <div className="core-list core-list--flush">

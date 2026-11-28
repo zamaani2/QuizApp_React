@@ -161,6 +161,7 @@ export const TermsManager: React.FC = () => {
       id: 'term_name',
       header: 'Term',
       sortable: true,
+      sortValue: (row) => row.term_number,
       accessor: (row) => (
         <div className="academic-admin__year-name">
           <span>{row.term_display || `Term ${row.term_number}`}</span>
@@ -177,6 +178,7 @@ export const TermsManager: React.FC = () => {
       id: 'academic_year',
       header: 'Academic Year',
       sortable: true,
+      sortValue: (row) => row.academic_year_name,
       accessor: (row) => (
         <span className="academic-admin__status academic-admin__status--year">
           <AppIcon name="calendarDays" aria-hidden="true" />{' '}
@@ -188,6 +190,7 @@ export const TermsManager: React.FC = () => {
       id: 'dates',
       header: 'Term Dates',
       sortable: true,
+      sortValue: (row) => row.start_date,
       accessor: (row) => (
         <span className="academic-admin__date-range">
           <AppIcon name="clock" aria-hidden="true" />{' '}

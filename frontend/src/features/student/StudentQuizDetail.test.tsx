@@ -71,6 +71,42 @@ describe('StudentQuizDetail - S-3 Before you start', () => {
     );
   };
 
+  it('announces the loading state while quiz details are pending', () => {
+    global.fetch = vi.fn().mockReturnValue(new Promise(() => {}));
+
+    render(
+      <MemoryRouter initialEntries={['/student/quizzes/101']}>
+        <Routes>
+          <Route path="/student/quizzes/:id" element={<StudentQuizDetail />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole('status', { name: 'Loading quiz details' })).toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
+  });
+
+  it('shows retry and back navigation when quiz details cannot be loaded', async () => {
+    global.fetch = vi.fn().mockRejectedValue(new Error('Network unavailable'));
+
+    render(
+      <MemoryRouter initialEntries={['/student/quizzes/101']}>
+        <Routes>
+          <Route path="/student/quizzes/:id" element={<StudentQuizDetail />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByTestId('student-quiz-detail-error')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to Available Quizzes' })).toHaveAttribute(
+      'href',
+      '/student/quizzes',
+    );
+  });
+
   it('renders "Before you start" header, fact tiles, sections summary, and rules', async () => {
     const mock = createMockQuiz();
     renderDetail(mock);

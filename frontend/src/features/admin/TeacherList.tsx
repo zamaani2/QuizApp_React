@@ -277,12 +277,14 @@ export const TeacherList: React.FC = () => {
       id: 'staff_id',
       header: 'Staff ID',
       sortable: true,
+      sortValue: (row) => row.staff_id,
       accessor: (row) => <code className="directory-code">{row.staff_id}</code>,
     },
     {
       id: 'full_name',
       header: 'Faculty Name',
       sortable: true,
+      sortValue: (row) => row.full_name,
       accessor: (row) => <span className="directory-name">{row.full_name}</span>,
     },
     {
@@ -290,6 +292,7 @@ export const TeacherList: React.FC = () => {
       header: 'Gender',
       sortable: true,
       align: 'center',
+      sortValue: (row) => row.gender,
       accessor: (row) => (
         <Badge variant="outline" className="directory-tag directory-tag--neutral">
           {row.gender === 'M' ? 'Male' : row.gender === 'F' ? 'Female' : row.gender || '—'}
@@ -300,6 +303,7 @@ export const TeacherList: React.FC = () => {
       id: 'department',
       header: 'Department',
       sortable: true,
+      sortValue: (row) => row.department_name,
       accessor: (row) => (
         <Badge variant="info" className="directory-tag">
           {row.department_name || 'Unassigned'}
@@ -311,6 +315,7 @@ export const TeacherList: React.FC = () => {
       header: 'Assigned Classes',
       sortable: true,
       align: 'center',
+      sortValue: (row) => row.assigned_classes_count,
       accessor: (row) => (
         <Badge variant="primary" className="directory-tag">
           {row.assigned_classes_count} classes
@@ -332,6 +337,7 @@ export const TeacherList: React.FC = () => {
       header: 'Status',
       sortable: true,
       align: 'center',
+      sortValue: (row) => row.is_active,
       accessor: (row) => (
         <Badge variant={row.is_active ? 'success' : 'danger'} className="directory-tag">
           {row.is_active ? 'Active' : 'Inactive'}

@@ -5,6 +5,9 @@ import type { GradingQueueItem } from '../../types';
 import { DataTable, type Column } from '../../components/table/DataTable';
 import { Alert } from '../../components/common/Alert';
 import { Button } from '../../components/common/Button';
+import { Badge } from '../../components/common/Badge';
+import { StatCard } from '../../components/common/StatCard';
+import { AppIcon } from '../../components/common/AppIcon';
 import './teacher.css';
 
 export const GradingQueue: React.FC = () => {
@@ -45,6 +48,7 @@ export const GradingQueue: React.FC = () => {
       id: 'student',
       header: 'Student',
       sortable: true,
+      sortValue: (row) => row.student_name,
       accessor: (row) => (
         <div>
           <span className="core-type--weight-semibold core-text--dark">{row.student_name}</span>
@@ -56,6 +60,7 @@ export const GradingQueue: React.FC = () => {
       id: 'quiz',
       header: 'Quiz',
       sortable: true,
+      sortValue: (row) => row.quiz_title,
       accessor: (row) => <span className="core-type--weight-medium core-text--dark">{row.quiz_title}</span>,
     },
     {
@@ -63,20 +68,20 @@ export const GradingQueue: React.FC = () => {
       header: showCompleted ? 'Grading status' : 'Pending Responses',
       sortable: true,
       align: 'center',
+      sortValue: (row) => row.ungraded_responses_count,
       accessor: (row) => (
-        <span className={`core-badge core-border ${row.is_graded
-          ? 'core-surface--success-subtle core-text--success-emphasis'
-          : 'core-surface--warning-subtle core-text--warning-emphasis'}`}>
+        <Badge variant={row.is_graded ? 'success' : 'warning'}>
           {row.is_graded
             ? 'All graded'
             : `${row.ungraded_responses_count} response${row.ungraded_responses_count === 1 ? '' : 's'}`}
-        </span>
+        </Badge>
       ),
     },
     {
       id: 'submitted_at',
       header: 'Submitted',
       sortable: true,
+      sortValue: (row) => row.submitted_at,
       accessor: (row) => {
         if (!row.submitted_at) return '—';
         return <small className="core-text--muted">{row.submitted_at.split('T')[0]}</small>;
@@ -134,22 +139,28 @@ export const GradingQueue: React.FC = () => {
       {/* Metrics */}
       <div className="core-grid core-grid--gap-3 core-space--margin-bottom-4">
         <div className="core-grid__span-12 core-grid__span-sm-6">
-          <div className="teacher-stat-card teacher-stat-card--warning">
-            <div className="core-card__body">
-              <div className="teacher-stat-card__label">
-                {showCompleted ? 'Completed Attempts' : 'Attempts to Grade'}
-              </div>
-              <div className="teacher-stat-card__val">{totalCount}</div>
-            </div>
-          </div>
+          <StatCard
+            label={showCompleted ? 'Completed Attempts' : 'Attempts to Grade'}
+            value={totalCount}
+            icon={
+              <span className="core-badge core-surface--warning-subtle core-text--warning core-space--padding-2 rounded-xl">
+                <AppIcon name="squarePen" className="core-type--size-4" />
+              </span>
+            }
+            className="teacher-stat-card teacher-stat-card--warning"
+          />
         </div>
         <div className="core-grid__span-12 core-grid__span-sm-6">
-          <div className="teacher-stat-card teacher-stat-card--primary">
-            <div className="core-card__body">
-              <div className="teacher-stat-card__label">Affected Quizzes</div>
-              <div className="teacher-stat-card__val">{uniqueQuizzesCount}</div>
-            </div>
-          </div>
+          <StatCard
+            label="Affected Quizzes"
+            value={uniqueQuizzesCount}
+            icon={
+              <span className="core-badge core-surface--primary-subtle core-text--primary core-space--padding-2 rounded-xl">
+                <AppIcon name="badgeHelp" className="core-type--size-4" />
+              </span>
+            }
+            className="teacher-stat-card teacher-stat-card--primary"
+          />
         </div>
       </div>
 

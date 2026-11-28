@@ -4,7 +4,8 @@ import { fetchTeacherResult } from '../../api/teacher';
 import type { TeacherResultDetail } from '../../types';
 import { Alert } from '../../components/common/Alert';
 import { Button } from '../../components/common/Button';
-import { LoadingSpinner } from '../../components/common/LoadingSpinner';
+import { Badge } from '../../components/common/Badge';
+import { ResultsPanelSkeleton } from '../../components/common/Skeleton';
 import { getQuestionType } from '../../question-types';
 import './teacher.css';
 
@@ -28,7 +29,13 @@ export const QuizResultDetail: React.FC = () => {
   }, [id]);
 
   useEffect(() => { void load(); }, [load]);
-  if (loading && !result) return <LoadingSpinner size="lg" message="Loading result..." />;
+  if (loading && !result) {
+    return (
+      <div className="assessment-page core-container core-space--padding-y-4 teacher-result-detail-page" aria-busy="true">
+        <ResultsPanelSkeleton />
+      </div>
+    );
+  }
 
   return (
     <div className="assessment-page core-container core-space--padding-y-4 teacher-result-detail-page">
@@ -56,9 +63,9 @@ export const QuizResultDetail: React.FC = () => {
               </div>
               <div className="teacher-result-summary__item">
                 <div className="core-type--small core-text--muted">Grading</div>
-                <span className={`teacher-status-badge ${result.is_graded ? 'teacher-status-badge--complete' : 'teacher-status-badge--pending'}`}>
+                <Badge variant={result.is_graded ? 'success' : 'warning'}>
                   {result.is_graded ? 'Complete' : 'Pending'}
-                </span>
+                </Badge>
               </div>
             </div>
           </div>
@@ -99,7 +106,11 @@ export const QuizResultDetail: React.FC = () => {
                     />
                   );
                 })()}
-                <p className={`teacher-status-badge ${response.is_correct ? 'teacher-status-badge--passed' : 'teacher-status-badge--failed'}`}>{response.is_correct ? 'Correct' : 'Incorrect'}</p>
+                <div className="core-space--margin-y-2">
+                  <Badge variant={response.is_correct ? 'success' : 'danger'}>
+                    {response.is_correct ? 'Correct' : 'Incorrect'}
+                  </Badge>
+                </div>
                 {response.grading_notes && <p className="core-text--muted core-space--margin-bottom-0"><strong>Grading notes: </strong>{response.grading_notes}</p>}
               </div>
             </section>

@@ -4,7 +4,7 @@ import { fetchQuizFormOptions, saveQuiz } from '../../api/teacher';
 import type { QuizFormOptions } from '../../types';
 import { Alert } from '../../components/common/Alert';
 import { Button } from '../../components/common/Button';
-import { LoadingSpinner } from '../../components/common/LoadingSpinner';
+import { Skeleton } from '../../components/common/Skeleton';
 import { QUIZ_PRESETS, type QuizPresetType } from './quizPresets';
 import './teacher.css';
 
@@ -94,8 +94,20 @@ export const QuizCreate: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="core-container core-space--padding-y-5 core-display-flex core-layout--justify-center">
-        <LoadingSpinner size="lg" message="Loading form options..." />
+      <div className="assessment-page core-container core-space--padding-y-4 teacher-create-page" aria-busy="true">
+        <div className="space-y-4 max-w-2xl">
+          <Skeleton className="h-8 w-48 mb-2" />
+          <Skeleton className="h-4 w-72 mb-6" />
+          <div className="rounded-xl border border-[var(--qa-border,#e0eef8)] bg-[var(--qa-surface,#ffffff)] p-5 space-y-4">
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <Skeleton className="h-44 rounded-xl" />
+            <Skeleton className="h-44 rounded-xl" />
+            <Skeleton className="h-44 rounded-xl" />
+          </div>
+        </div>
       </div>
     );
   }
@@ -264,7 +276,7 @@ export const QuizCreate: React.FC = () => {
           </div>
 
           {selectedPreset === 'practice' && (
-            <div className="core-card core-shadow--sm core-border--none core-surface--white core-space--margin-top-3">
+            <div className="core-card core-shadow--sm core-border--none teacher-form-card core-space--margin-top-3">
               <div className="core-card__body core-space--padding-3">
                 <label className="core-field__check core-display-flex core-layout--align-center core-layout--gap-2 core-space--margin-bottom-0">
                   <input

@@ -231,6 +231,34 @@ describe('S-4: Home, Navigation and Quiz List', () => {
         '/student/attempts/90/result'
       );
     });
+
+    it('announces the dashboard loading state while content is pending', () => {
+      global.fetch = vi.fn().mockReturnValue(new Promise(() => {}));
+
+      render(
+        <MemoryRouter>
+          <StudentDashboard />
+        </MemoryRouter>
+      );
+
+      expect(screen.getByRole('status', { name: 'Loading dashboard' })).toHaveAttribute(
+        'aria-busy',
+        'true',
+      );
+    });
+
+    it('shows a retry action when dashboard loading fails', async () => {
+      global.fetch = vi.fn().mockRejectedValue(new Error('Network unavailable'));
+
+      render(
+        <MemoryRouter>
+          <StudentDashboard />
+        </MemoryRouter>
+      );
+
+      expect(await screen.findByTestId('student-dashboard-error')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    });
   });
 
   describe('Quizzes Screen (Segmented Control & Filtering)', () => {
@@ -442,6 +470,46 @@ describe('S-4: Home, Navigation and Quiz List', () => {
       // Clear search
       fireEvent.change(searchInput, { target: { value: '' } });
       expect(screen.getAllByTestId(/^quiz-card-/)).toHaveLength(3);
+    });
+
+    it('uses the shared empty state when search returns no quizzes', async () => {
+      renderQuizList();
+
+      const searchInput = await screen.findByTestId('quiz-search-input');
+      fireEvent.change(searchInput, { target: { value: 'No matching quiz' } });
+
+      expect(screen.getByRole('region', { name: 'No quizzes found' })).toBeInTheDocument();
+      expect(screen.queryAllByTestId(/^quiz-card-/)).toHaveLength(0);
+    });
+
+    it('announces the loading state and renders assessment skeletons', () => {
+      global.fetch = vi.fn().mockReturnValue(new Promise(() => {}));
+
+      render(
+        <MemoryRouter>
+          <StudentQuizList />
+        </MemoryRouter>
+      );
+
+      expect(screen.getByRole('status', { name: 'Loading quizzes' })).toHaveAttribute(
+        'aria-busy',
+        'true',
+      );
+      expect(screen.getByTestId('quiz-list-loading')).toBeInTheDocument();
+    });
+
+    it('shows a retry action without a false empty state when quiz loading fails', async () => {
+      global.fetch = vi.fn().mockRejectedValue(new Error('Network unavailable'));
+
+      render(
+        <MemoryRouter>
+          <StudentQuizList />
+        </MemoryRouter>
+      );
+
+      expect(await screen.findByTestId('student-quiz-list-error')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'No quizzes found' })).not.toBeInTheDocument();
     });
   });
 

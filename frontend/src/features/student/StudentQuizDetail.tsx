@@ -3,10 +3,13 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { studentApi } from '../../api/student';
 import type { StudentQuizDetail as IStudentQuizDetail } from '../../types/student';
-import { LoadingSpinner } from '../../components/common/LoadingSpinner';
+import { Badge } from '../../components/common/Badge';
 import { Alert } from '../../components/common/Alert';
 import { Button } from '../../components/common/Button';
+import { Card } from '../../components/common/Card';
 import { Modal } from '../../components/common/Modal';
+import { AssessmentCardSkeleton } from '../../components/common/Skeleton';
+import { StatCard } from '../../components/common/StatCard';
 import './student.css';
 
 export const StudentQuizDetail: React.FC = () => {
@@ -76,8 +79,14 @@ export const StudentQuizDetail: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="core-display-flex core-layout--justify-center core-space--padding-y-5" data-testid="student-quiz-detail-loading">
-        <LoadingSpinner size="lg" message="Loading quiz details..." />
+      <div
+        className="stu-card-list max-w-3xl"
+        data-testid="student-quiz-detail-loading"
+        aria-busy="true"
+        role="status"
+        aria-label="Loading quiz details"
+      >
+        <AssessmentCardSkeleton />
       </div>
     );
   }
@@ -86,15 +95,15 @@ export const StudentQuizDetail: React.FC = () => {
     return (
       <div data-testid="student-quiz-detail-error">
         <Alert variant="danger" dismissible={false}>
-          <h5>Unable to load quiz</h5>
+          <h2 className="text-base font-semibold">Unable to load quiz</h2>
           <p className="core-space--margin-bottom-2">{error || 'Quiz not found or not assigned to your class.'}</p>
           <div className="core-display-flex core-layout--gap-2">
-            <button className="stu-btn-outline" onClick={loadDetail}>
+            <Button variant="outline-danger" size="sm" onClick={loadDetail}>
               Retry
-            </button>
-            <Link to="/student/quizzes" className="stu-btn-outline">
-              Back to Available Quizzes
-            </Link>
+            </Button>
+            <Button asChild size="sm" variant="outline-secondary">
+              <Link to="/student/quizzes">Back to Available Quizzes</Link>
+            </Button>
           </div>
         </Alert>
       </div>
@@ -168,9 +177,9 @@ export const StudentQuizDetail: React.FC = () => {
           <h1 className="stu-welcome__name" data-testid="quiz-title">
             {quiz.title}
           </h1>
-          <span className="stu-badge stu-badge--sky" data-testid="quiz-subject-badge">
+          <Badge variant="primary" data-testid="quiz-subject-badge">
             {quiz.subject_name}
-          </span>
+          </Badge>
         </div>
         <p className="stu-welcome__subtitle core-space--margin-top-1">
           Teacher: {quiz.teacher_name}
@@ -185,34 +194,37 @@ export const StudentQuizDetail: React.FC = () => {
 
       {/* 2. Three Fact Tiles */}
       <div className="stu-stats-grid core-space--margin-bottom-4" data-testid="fact-tiles">
-        <div className="stu-stat-box" data-testid="fact-tile-time">
-          <div className="stu-stat-box__val stu-stat-box__val--navy">
-            {quiz.duration_minutes > 0 ? `${quiz.duration_minutes} min` : 'Untimed'}
-          </div>
-          <div className="stu-stat-box__label">Time limit</div>
+        <div data-testid="fact-tile-time">
+          <StatCard
+            label="Time limit"
+            value={quiz.duration_minutes > 0 ? `${quiz.duration_minutes} min` : 'Untimed'}
+            className="h-full p-3 text-center"
+          />
         </div>
 
-        <div className="stu-stat-box" data-testid="fact-tile-structure">
-          <div className="stu-stat-box__val stu-stat-box__val--sky">
-            {quiz.sections && quiz.sections.length > 0
-              ? `${quiz.sections.length} ${quiz.sections.length === 1 ? 'section' : 'sections'}`
-              : `${quiz.total_questions} questions`}
-          </div>
-          <div className="stu-stat-box__label">
-            {quiz.sections && quiz.sections.length > 0 ? 'Sections' : 'Questions'}
-          </div>
+        <div data-testid="fact-tile-structure">
+          <StatCard
+            label={quiz.sections && quiz.sections.length > 0 ? 'Sections' : 'Questions'}
+            value={
+              quiz.sections && quiz.sections.length > 0
+                ? `${quiz.sections.length} ${quiz.sections.length === 1 ? 'section' : 'sections'}`
+                : `${quiz.total_questions} questions`
+            }
+            className="h-full p-3 text-center"
+          />
         </div>
 
-        <div className="stu-stat-box" data-testid="fact-tile-attempts">
-          <div className="stu-stat-box__val stu-stat-box__val--success">
-            {quiz.remaining_attempts} left
-          </div>
-          <div className="stu-stat-box__label">Attempts left</div>
+        <div data-testid="fact-tile-attempts">
+          <StatCard
+            label="Attempts left"
+            value={`${quiz.remaining_attempts} left`}
+            className="h-full p-3 text-center"
+          />
         </div>
       </div>
 
       {/* 3. 'How it works' Card */}
-      <div className="stu-card core-space--margin-bottom-4" data-testid="how-it-works-card">
+      <Card className="stu-card core-space--margin-bottom-4" data-testid="how-it-works-card">
         <h2 className="core-type--weight-bold core-space--margin-bottom-3 stu-card__title--md stu-text-navy">
           How it works
         </h2>
@@ -229,9 +241,9 @@ export const StudentQuizDetail: React.FC = () => {
                     {section.title}
                   </h3>
                   {section.time_limit ? (
-                    <span className="stu-badge stu-badge--neutral">
+                    <Badge variant="secondary">
                       {section.time_limit} min
-                    </span>
+                    </Badge>
                   ) : null}
                 </div>
                 <div className="core-type--small core-text--muted core-display-flex core-layout--gap-2 core-layout--align-center">
@@ -255,9 +267,9 @@ export const StudentQuizDetail: React.FC = () => {
                 All Questions
               </h3>
               {quiz.duration_minutes > 0 && (
-                <span className="stu-badge stu-badge--neutral">
+                <Badge variant="secondary">
                   {quiz.duration_minutes} min
-                </span>
+                </Badge>
               )}
             </div>
             <div className="core-type--small core-text--muted core-display-flex core-layout--gap-2 core-layout--align-center">
@@ -267,10 +279,10 @@ export const StudentQuizDetail: React.FC = () => {
             </div>
           </div>
         )}
-      </div>
+      </Card>
 
       {/* 4. Short Rules List */}
-      <div className="stu-card core-space--margin-bottom-4" data-testid="short-rules-card">
+      <Card className="stu-card core-space--margin-bottom-4" data-testid="short-rules-card">
         <h2 className="core-type--weight-bold core-space--margin-bottom-2 stu-card__title--md stu-text-navy">
           Assessment Rules
         </h2>
@@ -284,11 +296,11 @@ export const StudentQuizDetail: React.FC = () => {
               : 'Results are released by your teacher after review.'}
           </li>
         </ul>
-      </div>
+      </Card>
 
       {/* 5. Availability dates and closing hint */}
       {(quiz.available_from || quiz.available_until) && (
-        <div className="stu-card core-space--margin-bottom-4" data-testid="closing-schedule-card">
+        <Card className="stu-card core-space--margin-bottom-4" data-testid="closing-schedule-card">
           <div className="core-display-flex core-layout--justify-between core-layout--align-center core-layout--wrap core-layout--gap-2">
             <div>
               {quiz.available_from && (
@@ -311,16 +323,16 @@ export const StudentQuizDetail: React.FC = () => {
               )}
             </div>
             {quiz.available_until && getRelativeHint(quiz.available_until) && (
-              <span className="stu-badge stu-badge--warning" data-testid="closing-relative-hint">
+              <Badge variant="warning" data-testid="closing-relative-hint">
                 {getRelativeHint(quiz.available_until)}
-              </span>
+              </Badge>
             )}
           </div>
-        </div>
+        </Card>
       )}
 
       {/* 6. Teacher's Instructions */}
-      <div className="stu-card core-space--margin-bottom-4" data-testid="teacher-instructions-card">
+      <Card className="stu-card core-space--margin-bottom-4" data-testid="teacher-instructions-card">
         <h2 className="core-type--weight-bold core-space--margin-bottom-2 stu-card__title--md stu-text-navy">
           Teacher's Instructions
         </h2>
@@ -342,11 +354,11 @@ export const StudentQuizDetail: React.FC = () => {
             {quiz.description}
           </p>
         )}
-      </div>
+      </Card>
 
       {/* 7. Password Field with Show/Hide and Error beside the field */}
       {quiz.require_password && !quiz.in_progress_attempt_id && (
-        <div className="stu-card core-space--margin-bottom-4" data-testid="password-card">
+        <Card className="stu-card core-space--margin-bottom-4" data-testid="password-card">
           <label
             htmlFor="quiz-password"
             className="core-field__label core-type--small core-type--weight-bold stu-text-navy"
@@ -387,12 +399,12 @@ export const StudentQuizDetail: React.FC = () => {
               </span>
             )}
           </div>
-        </div>
+        </Card>
       )}
 
       {/* 8. Instructions Checkbox (Required for timed quizzes) */}
       {!quiz.in_progress_attempt_id && quiz.can_attempt && (
-        <div className="stu-card core-space--margin-bottom-4" data-testid="instructions-agreement-card">
+        <Card className="stu-card core-space--margin-bottom-4" data-testid="instructions-agreement-card">
           <label
             className="core-display-flex core-layout--align-center core-layout--gap-2 stu-cursor-pointer stu-user-select-none"
           >
@@ -414,7 +426,7 @@ export const StudentQuizDetail: React.FC = () => {
               Required before starting this timed quiz.
             </p>
           )}
-        </div>
+        </Card>
       )}
 
       {/* 9. Past Attempts */}
@@ -428,7 +440,7 @@ export const StudentQuizDetail: React.FC = () => {
           </div>
           <div className="stu-card-list">
             {quiz.past_attempts.map((att) => (
-              <div key={att.id} className="stu-result-card">
+              <Card key={att.id} className="stu-result-card">
                 <div className="stu-result-card__info">
                   <h3 className="stu-result-card__title">Attempt #{att.attempt_number}</h3>
                   <div className="stu-result-card__sub">
@@ -443,11 +455,11 @@ export const StudentQuizDetail: React.FC = () => {
 
                 <div className="stu-result-card__score-box">
                   {att.results_available && att.is_submitted ? (
-                    <span className={`stu-badge ${att.is_passed ? 'stu-badge--success' : 'stu-badge--neutral'}`}>
+                    <Badge variant={att.is_passed ? 'success' : 'secondary'}>
                       {att.percentage}% ({att.is_passed ? 'Passed' : 'Not yet passed'})
-                    </span>
+                    </Badge>
                   ) : att.is_submitted ? (
-                    <span className="stu-badge stu-badge--warning">Results pending</span>
+                    <Badge variant="warning">Results pending</Badge>
                   ) : null}
                   {att.is_submitted && att.results_available ? (
                     <Link
@@ -465,7 +477,7 @@ export const StudentQuizDetail: React.FC = () => {
                     </Link>
                   ) : null}
                 </div>
-              </div>
+                </Card>
             ))}
           </div>
         </div>

@@ -5,6 +5,10 @@ import { fetchTeacherDashboard } from '../../api/teacher';
 import type { TeacherDashboardData } from '../../types';
 import { Alert } from '../../components/common/Alert';
 import { Button } from '../../components/common/Button';
+import { Badge } from '../../components/common/Badge';
+import { Card, CardHeader, CardTitle, CardContent } from '../../components/common/Card';
+import { StatCard } from '../../components/common/StatCard';
+import { EmptyState } from '../../components/common/EmptyState';
 import { MetricCardSkeleton, DashboardPanelSkeleton } from '../../components/common/Skeleton';
 import './teacher.css';
 
@@ -43,7 +47,8 @@ export const TeacherDashboard: React.FC = () => {
         </div>
         <div className="core-display-flex core-layout--gap-2">
           <Button variant="secondary" size="sm" onClick={loadDashboard} disabled={loading}>
-            Refresh
+            <AppIcon name="rotateClockwise" className="size-4" aria-hidden="true" />
+            <span>Refresh</span>
           </Button>
         </div>
       </div>
@@ -109,178 +114,177 @@ export const TeacherDashboard: React.FC = () => {
           {/* Key Metric Cards */}
           <div className="core-grid core-grid--gap-4 core-space--margin-bottom-4">
             <div className="core-grid__span-12 core-grid__span-sm-6 core-grid__span-xl-3">
-              <div className="teacher-stat-card teacher-stat-card--primary">
-                <div className="core-card__body">
-                  <div className="core-display-flex core-layout--justify-between core-layout--align-start">
-                    <div>
-                      <div className="teacher-stat-card__label">My Quizzes</div>
-                      <div className="teacher-stat-card__val">
-                        {data?.total_quizzes ?? 0}
-                      </div>
-                      <small className="teacher-stat-card__sub">
-                        {data?.published_quizzes ?? 0} published · {data?.draft_quizzes ?? 0} draft
-                      </small>
+              <StatCard
+                label="My Quizzes"
+                value={data?.total_quizzes ?? 0}
+                icon={
+                  <span className="core-badge core-surface--primary-subtle core-text--primary core-space--padding-2 rounded-xl">
+                    <AppIcon name="badgeHelp" className="core-type--size-4" />
+                  </span>
+                }
+                className="teacher-stat-card teacher-stat-card--primary"
+                description={
+                  <div className="teacher-stat-card__details">
+                    <span className="teacher-stat-card__sub">{data?.published_quizzes ?? 0} published · {data?.draft_quizzes ?? 0} draft</span>
+                    <div className="core-space--margin-top-2">
+                      <Link to="/teacher/quizzes" className="teacher-stat-card__link">
+                        View All Quizzes &rarr;
+                      </Link>
                     </div>
-                    <span className="core-badge core-surface--primary-subtle core-text--primary core-space--padding-2">
-                      <AppIcon name="badgeHelp" className="core-type--size-4" />
-                    </span>
                   </div>
-                  <div className="core-space--margin-top-3">
-                    <Link to="/teacher/quizzes" className="core-type--small core-text--decoration-none core-type--weight-semibold">
-                      View All Quizzes &rarr;
-                    </Link>
-                  </div>
-                </div>
-              </div>
+                }
+              />
             </div>
 
             <div className="core-grid__span-12 core-grid__span-sm-6 core-grid__span-xl-3">
-              <div className="teacher-stat-card teacher-stat-card--success">
-                <div className="core-card__body">
-                  <div className="core-display-flex core-layout--justify-between core-layout--align-start">
-                    <div>
-                      <div className="teacher-stat-card__label">Student Attempts</div>
-                      <div className="teacher-stat-card__val">
-                        {data?.completed_attempts_count ?? 0}
-                      </div>
-                      <small className="teacher-stat-card__sub">
-                        {data?.total_attempts ?? 0} total submissions
-                      </small>
+              <StatCard
+                label="Student Attempts"
+                value={data?.completed_attempts_count ?? 0}
+                icon={
+                  <span className="core-badge core-surface--success-subtle core-text--success core-space--padding-2 rounded-xl">
+                    <AppIcon name="clipboardCheck" className="core-type--size-4" />
+                  </span>
+                }
+                className="teacher-stat-card teacher-stat-card--success"
+                description={
+                  <div className="teacher-stat-card__details">
+                    <span className="teacher-stat-card__sub">{data?.total_attempts ?? 0} total submissions</span>
+                    <div className="core-space--margin-top-2">
+                      <Link to="/teacher/results" className="teacher-stat-card__link core-text--success">
+                        View Results &rarr;
+                      </Link>
                     </div>
-                    <span className="core-badge core-surface--success-subtle core-text--success core-space--padding-2">
-                      <AppIcon name="clipboardCheck" className="core-type--size-4" />
-                    </span>
                   </div>
-                  <div className="core-space--margin-top-3">
-                    <Link to="/teacher/results" className="core-type--small core-text--decoration-none core-type--weight-semibold core-text--success">
-                      View Results &rarr;
-                    </Link>
-                  </div>
-                </div>
-              </div>
+                }
+              />
             </div>
 
             <div className="core-grid__span-12 core-grid__span-sm-6 core-grid__span-xl-3">
-              <div className="teacher-stat-card teacher-stat-card--warning">
-                <div className="core-card__body">
-                  <div className="core-display-flex core-layout--justify-between core-layout--align-start">
-                    <div>
-                      <div className="teacher-stat-card__label">Needs Grading</div>
-                      <div className="teacher-stat-card__val">
-                        {data?.quizzes_needing_grading_count ?? 0}
-                      </div>
-                      <small className="teacher-stat-card__sub">
-                        Quizzes waiting for manual essay grading
-                      </small>
+              <StatCard
+                label="Needs Grading"
+                value={data?.quizzes_needing_grading_count ?? 0}
+                icon={
+                  <span className="core-badge core-surface--warning-subtle core-text--warning core-space--padding-2 rounded-xl">
+                    <AppIcon name="squarePen" className="core-type--size-4" />
+                  </span>
+                }
+                className="teacher-stat-card teacher-stat-card--warning"
+                description={
+                  <div className="teacher-stat-card__details">
+                    <span className="teacher-stat-card__sub">Quizzes waiting for manual essay grading</span>
+                    <div className="core-space--margin-top-2">
+                      <Link to="/teacher/grading" className="teacher-stat-card__link core-text--warning">
+                        Open Grading Queue &rarr;
+                      </Link>
                     </div>
-                    <span className="core-badge core-surface--warning-subtle core-text--warning core-space--padding-2">
-                      <AppIcon name="squarePen" className="core-type--size-4" />
-                    </span>
                   </div>
-                  <div className="core-space--margin-top-3">
-                    <Link to="/teacher/grading" className="core-type--small core-text--decoration-none core-type--weight-semibold core-text--warning">
-                      Open Grading Queue &rarr;
-                    </Link>
-                  </div>
-                </div>
-              </div>
+                }
+              />
             </div>
 
             <div className="core-grid__span-12 core-grid__span-sm-6 core-grid__span-xl-3">
-              <div className="teacher-stat-card teacher-stat-card--info">
-                <div className="core-card__body">
-                  <div className="core-display-flex core-layout--justify-between core-layout--align-start">
-                    <div>
-                      <div className="teacher-stat-card__label">Average Score</div>
-                      <div className="teacher-stat-card__val">
-                        {data?.avg_score ? `${data.avg_score}%` : '0%'}
-                      </div>
-                      <small className="teacher-stat-card__sub">
-                        Across all completed student attempts
-                      </small>
+              <StatCard
+                label="Average Score"
+                value={data?.avg_score ? `${data.avg_score}%` : '0%'}
+                icon={
+                  <span className="core-badge core-surface--info-subtle core-text--info core-space--padding-2 rounded-xl">
+                    <AppIcon name="chartUp" className="core-type--size-4" />
+                  </span>
+                }
+                className="teacher-stat-card teacher-stat-card--info"
+                description={
+                  <div className="teacher-stat-card__details">
+                    <span className="teacher-stat-card__sub">Across all completed student attempts</span>
+                    <div className="core-space--margin-top-2">
+                      <Link to="/teacher/results" className="teacher-stat-card__link core-text--info">
+                        Analytics Breakdown &rarr;
+                      </Link>
                     </div>
-                    <span className="core-badge core-surface--info-subtle core-text--info core-space--padding-2">
-                      <AppIcon name="chartUp" className="core-type--size-4" />
-                    </span>
                   </div>
-                  <div className="core-space--margin-top-3">
-                    <Link to="/teacher/results" className="core-type--small core-text--decoration-none core-type--weight-semibold core-text--info">
-                      Analytics Breakdown &rarr;
-                    </Link>
-                  </div>
-                </div>
-              </div>
+                }
+              />
             </div>
           </div>
 
           {/* Quick Action Navigation */}
-          <div className="core-card core-shadow--sm core-border--none core-space--margin-bottom-4">
-            <div className="core-card__header core-surface--white core-border--bottom core-space--padding-y-3">
-              <h5 className="core-space--margin-bottom-0 core-type--weight-bold core-text--dark">Teacher Assessment Tools</h5>
-            </div>
-            <div className="core-card__body">
+          <Card className="teacher-tools-card core-space--margin-bottom-4">
+            <CardHeader className="core-border--bottom">
+              <CardTitle className="core-type--heading-5 core-type--weight-bold core-text--dark">
+                Teacher Assessment Tools
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="core-space--padding-4">
               <div className="core-grid core-grid--gap-3">
                 <div className="core-grid__span-12 core-grid__span-md-4">
-                  <div className="core-space--padding-3 core-border core-radius core-surface--light core-size--height-full core-display-flex core-layout--column core-layout--justify-between">
+                  <div className="teacher-tool-tile">
                     <div>
-                      <h6 className="core-type--weight-bold core-space--margin-bottom-1">Quizzes</h6>
-                      <p className="core-type--small core-text--muted core-space--margin-bottom-3">
+                      <div className="teacher-tool-tile__icon">
+                        <AppIcon name="badgeHelp" aria-hidden="true" />
+                      </div>
+                      <h4 className="teacher-tool-tile__title">Quizzes</h4>
+                      <p className="teacher-tool-tile__desc">
                         Review published and draft assessments, manage questions, and preview layouts.
                       </p>
                     </div>
-                    <Link to="/teacher/quizzes" className="core-button core-button--sm core-button--primary core-layout--self-start">
+                    <Link to="/teacher/quizzes" className="core-button core-button--sm core-button--primary">
                       Open Quizzes
                     </Link>
                   </div>
                 </div>
                 <div className="core-grid__span-12 core-grid__span-md-4">
-                  <div className="core-space--padding-3 core-border core-radius core-surface--light core-size--height-full core-display-flex core-layout--column core-layout--justify-between">
+                  <div className="teacher-tool-tile">
                     <div>
-                      <h6 className="core-type--weight-bold core-space--margin-bottom-1">Manual Grading Queue</h6>
-                      <p className="core-type--small core-text--muted core-space--margin-bottom-3">
+                      <div className="teacher-tool-tile__icon">
+                        <AppIcon name="squarePen" aria-hidden="true" />
+                      </div>
+                      <h4 className="teacher-tool-tile__title">Manual Grading Queue</h4>
+                      <p className="teacher-tool-tile__desc">
                         Evaluate student essay responses, assign marks, and provide constructive feedback.
                       </p>
                     </div>
-                    <Link to="/teacher/grading" className="core-button core-button--sm core-button--warning core-layout--self-start">
+                    <Link to="/teacher/grading" className="core-button core-button--sm core-button--warning">
                       Open Grading Queue
                     </Link>
                   </div>
                 </div>
                 <div className="core-grid__span-12 core-grid__span-md-4">
-                  <div className="core-space--padding-3 core-border core-radius core-surface--light core-size--height-full core-display-flex core-layout--column core-layout--justify-between">
+                  <div className="teacher-tool-tile">
                     <div>
-                      <h6 className="core-type--weight-bold core-space--margin-bottom-1">Results & Performance</h6>
-                      <p className="core-type--small core-text--muted core-space--margin-bottom-3">
+                      <div className="teacher-tool-tile__icon">
+                        <AppIcon name="chartColumn" aria-hidden="true" />
+                      </div>
+                      <h4 className="teacher-tool-tile__title">Results & Performance</h4>
+                      <p className="teacher-tool-tile__desc">
                         Analyze class pass rates, individual scores, and submission history.
                       </p>
                     </div>
-                    <Link to="/teacher/results" className="core-button core-button--sm core-button--success core-layout--self-start">
+                    <Link to="/teacher/results" className="core-button core-button--sm core-button--success">
                       View Results
                     </Link>
                   </div>
                 </div>
               </div>
-            </div>
-          </div>
+            </CardContent>
+          </Card>
 
           {/* Performance & Status Analytics (where real data exists) */}
           {((data?.recent_attempts && data.recent_attempts.length > 0) || (data?.total_quizzes ?? 0) > 0) && (
             <div className="core-grid core-grid--gap-4 core-space--margin-bottom-4">
               {data?.recent_attempts && data.recent_attempts.length > 0 && (
                 <div className={`core-grid__span-12 ${data.total_quizzes > 0 ? 'core-grid__span-lg-7' : ''}`}>
-                  <div className="teacher-chart-card">
-                    <div className="teacher-chart-card__header">
-                      <h4 className="teacher-chart-card__title">Recent Student Performance</h4>
-                      <Link to="/teacher/results" className="core-type--small core-text--decoration-none">
+                  <Card className="teacher-chart-card">
+                    <CardHeader className="teacher-chart-card__header">
+                      <CardTitle className="teacher-chart-card__title">Recent Student Performance</CardTitle>
+                      <Link to="/teacher/results" className="core-type--small core-text--primary core-type--weight-semibold core-text--decoration-none">
                         All analytics &rarr;
                       </Link>
-                    </div>
-                    <div>
+                    </CardHeader>
+                    <CardContent className="core-space--padding-0">
                       {data.recent_attempts.slice(0, 4).map((att) => {
                         const pct = Math.min(100, Math.max(0, Math.round(att.percentage)));
                         const isGood = pct >= 70;
                         const isMid = pct >= 50 && pct < 70;
-                        const barColor = isGood ? '#10b981' : isMid ? '#0284c7' : '#ef4444';
+                        const barColor = isGood ? 'var(--qa-success, #10b981)' : isMid ? 'var(--qa-sky, #0284c7)' : 'var(--qa-danger, #ef4444)';
                         return (
                           <div key={att.id} className="teacher-perf-item">
                             <div>
@@ -304,33 +308,26 @@ export const TeacherDashboard: React.FC = () => {
                               />
                             </div>
                             <div>
-                              <span
-                                className="teacher-perf-badge"
-                                style={{
-                                  backgroundColor: isGood ? '#ecfdf5' : isMid ? '#f0f9ff' : '#fef2f2',
-                                  color: isGood ? '#166534' : isMid ? '#0369a1' : '#991b1b',
-                                  border: `1px solid ${isGood ? '#86efac' : isMid ? '#bae6fd' : '#fecaca'}`,
-                                }}
-                              >
+                              <Badge variant={isGood ? 'success' : isMid ? 'info' : 'danger'}>
                                 {pct}%
-                              </span>
+                              </Badge>
                             </div>
                           </div>
                         );
                       })}
-                    </div>
-                  </div>
+                    </CardContent>
+                  </Card>
                 </div>
               )}
 
               {data && data.total_quizzes > 0 && (
                 <div className={`core-grid__span-12 ${data.recent_attempts && data.recent_attempts.length > 0 ? 'core-grid__span-lg-5' : ''}`}>
-                  <div className="teacher-chart-card">
-                    <div className="teacher-chart-card__header">
-                      <h4 className="teacher-chart-card__title">Quiz Status Breakdown</h4>
+                  <Card className="teacher-chart-card">
+                    <CardHeader className="teacher-chart-card__header">
+                      <CardTitle className="teacher-chart-card__title">Quiz Status Breakdown</CardTitle>
                       <span className="core-type--small core-text--muted">{data.total_quizzes} total</span>
-                    </div>
-                    <div>
+                    </CardHeader>
+                    <CardContent>
                       <div
                         className="teacher-dist-bar"
                         role="img"
@@ -354,22 +351,22 @@ export const TeacherDashboard: React.FC = () => {
                       </div>
                       <div className="teacher-dist-legend">
                         <div className="teacher-dist-legend-item">
-                          <span className="teacher-dist-dot" style={{ backgroundColor: '#10b981' }} />
+                          <span className="teacher-dist-dot" style={{ backgroundColor: 'var(--qa-success, #10b981)' }} />
                           <span>Published ({data.published_quizzes})</span>
                         </div>
                         <div className="teacher-dist-legend-item">
-                          <span className="teacher-dist-dot" style={{ backgroundColor: '#f59e0b' }} />
+                          <span className="teacher-dist-dot" style={{ backgroundColor: 'var(--qa-warning, #f59e0b)' }} />
                           <span>Draft ({data.draft_quizzes})</span>
                         </div>
                         {data.archived_quizzes > 0 && (
                           <div className="teacher-dist-legend-item">
-                            <span className="teacher-dist-dot" style={{ backgroundColor: '#94a3b8' }} />
+                            <span className="teacher-dist-dot" style={{ backgroundColor: 'var(--qa-text-muted, #94a3b8)' }} />
                             <span>Archived ({data.archived_quizzes})</span>
                           </div>
                         )}
                       </div>
-                    </div>
-                  </div>
+                    </CardContent>
+                  </Card>
                 </div>
               )}
             </div>
@@ -378,14 +375,16 @@ export const TeacherDashboard: React.FC = () => {
           {/* Recent Quizzes & Recent Attempts Grid */}
           <div className="core-grid core-grid--gap-4 core-space--margin-bottom-4">
             <div className="core-grid__span-12 core-grid__span-lg-6">
-              <div className="core-card core-shadow--sm core-border--none core-size--height-full teacher-list-card">
-                <div className="core-card__header core-surface--white core-border--bottom core-space--padding-y-3 core-display-flex core-layout--justify-between core-layout--align-center">
-                  <h6 className="core-space--margin-bottom-0 core-type--weight-bold core-text--dark">Recent Quizzes</h6>
-                  <Link to="/teacher/quizzes" className="core-type--small core-text--decoration-none">
+              <Card className="teacher-list-card core-size--height-full">
+                <CardHeader className="core-display-flex core-layout--justify-between core-layout--align-center core-border--bottom">
+                  <CardTitle className="core-type--heading-5 core-type--weight-bold core-text--dark">
+                    Recent Quizzes
+                  </CardTitle>
+                  <Link to="/teacher/quizzes" className="core-type--small core-text--primary core-type--weight-semibold core-text--decoration-none">
                     View all &rarr;
                   </Link>
-                </div>
-                <div className="core-card__body core-space--padding-0">
+                </CardHeader>
+                <CardContent className="core-space--padding-0">
                   {data?.recent_quizzes && data.recent_quizzes.length > 0 ? (
                     <div className="core-list core-list--flush">
                       {data.recent_quizzes.map((quiz) => (
@@ -398,36 +397,48 @@ export const TeacherDashboard: React.FC = () => {
                               {quiz.subject_name} · {quiz.total_questions} questions · {quiz.total_marks} marks
                             </div>
                           </div>
-                          <span
-                            className={`core-badge teacher-status-badge teacher-status-badge--${quiz.status} ${
+                          <Badge
+                            variant={
                               quiz.status === 'published'
-                                ? 'core-surface--success'
+                                ? 'success'
                                 : quiz.status === 'draft'
-                                ? 'core-surface--warning core-text--dark'
-                                : 'core-surface--secondary'
-                            }`}
+                                ? 'warning'
+                                : 'secondary'
+                            }
+                            className="capitalize"
                           >
                             {quiz.status}
-                          </span>
+                          </Badge>
                         </div>
                       ))}
                     </div>
                   ) : (
-                    <div className="core-space--padding-4 core-text--center core-text--muted core-type--small">No quizzes created yet.</div>
+                    <EmptyState
+                      title="No quizzes created yet."
+                      description="Create your first assessment to begin evaluating student performance."
+                      action={
+                        <Link to="/teacher/quizzes/new" className="core-button core-button--primary core-button--sm">
+                          + Create Quiz
+                        </Link>
+                      }
+                      className="py-6"
+                    />
                   )}
-                </div>
-              </div>
+                </CardContent>
+              </Card>
             </div>
 
             <div className="core-grid__span-12 core-grid__span-lg-6">
-              <div className="core-card core-shadow--sm core-border--none core-size--height-full teacher-list-card">
-                <div className="core-card__header core-surface--white core-border--bottom core-space--padding-y-3 core-display-flex core-layout--justify-between core-layout--align-center">
-                  <h6 className="core-space--margin-bottom-0 core-type--weight-bold core-text--dark">Recent Submissions</h6>
-                  <Link to="/teacher/results" className="core-type--small core-text--decoration-none">
+              <Card className="teacher-list-card core-size--height-full">
+                <CardHeader className="core-display-flex core-layout--justify-between core-layout--align-center core-border--bottom">
+                  <CardTitle className="core-type--heading-5 core-type--weight-bold core-text--dark">
+                    Recent Submissions
+                  </CardTitle>
+                  <Link to="/teacher/results" className="core-type--small core-text--primary core-type--weight-semibold core-text--decoration-none">
                     View all &rarr;
                   </Link>
-                </div>
-                <div className="core-card__body core-space--padding-0">
+                </CardHeader>
+                <CardContent className="core-space--padding-0">
                   {data?.recent_attempts && data.recent_attempts.length > 0 ? (
                     <div className="core-list core-list--flush">
                       {data.recent_attempts.map((att) => (
@@ -438,24 +449,26 @@ export const TeacherDashboard: React.FC = () => {
                               {att.quiz_title} · {att.admission_number}
                             </div>
                           </div>
-                          <div className="core-text--end">
-                            <span className="core-badge teacher-score-chip">
+                          <div className="core-text--end core-display-flex core-layout--column core-layout--align-end core-layout--gap-1">
+                            <span className="teacher-score-chip">
                               {att.score}/{att.total_marks} ({att.percentage}%)
                             </span>
-                            <div>
-                              <small className={`teacher-status-badge teacher-status-badge--${att.is_graded ? 'complete' : 'pending'}`}>
-                                {att.is_graded ? 'Graded' : 'Needs Review'}
-                              </small>
-                            </div>
+                            <Badge variant={att.is_graded ? 'success' : 'warning'}>
+                              {att.is_graded ? 'Graded' : 'Needs Review'}
+                            </Badge>
                           </div>
                         </div>
                       ))}
                     </div>
                   ) : (
-                    <div className="core-space--padding-4 core-text--center core-text--muted core-type--small">No student attempts recorded yet.</div>
+                    <EmptyState
+                      title="No student attempts recorded yet."
+                      description="Submissions will appear here once students begin taking published assessments."
+                      className="py-6"
+                    />
                   )}
-                </div>
-              </div>
+                </CardContent>
+              </Card>
             </div>
           </div>
         </>

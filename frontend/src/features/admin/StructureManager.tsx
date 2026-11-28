@@ -204,6 +204,7 @@ export const StructureManager: React.FC<StructureManagerProps> = ({ resource }) 
       id: 'form_number',
       header: 'Form Number',
       sortable: true,
+      sortValue: (item) => item.form_number,
       accessor: (item) => <span className="academic-admin__status academic-admin__status--info">{item.form_number}</span>,
     });
   } else {
@@ -211,6 +212,7 @@ export const StructureManager: React.FC<StructureManagerProps> = ({ resource }) 
       id: 'code',
       header: 'Code',
       sortable: true,
+      sortValue: (item) => item.code,
       accessor: (item) => <code>{item.code}</code>,
     });
   }
@@ -218,6 +220,7 @@ export const StructureManager: React.FC<StructureManagerProps> = ({ resource }) 
     id: 'name',
     header: 'Name',
     sortable: true,
+    sortValue: (item) => item.name,
     accessor: (item) => <span className="academic-admin__catalog-name">{item.name}</span>,
   });
   if (resource === 'departments') {
@@ -225,6 +228,7 @@ export const StructureManager: React.FC<StructureManagerProps> = ({ resource }) 
       id: 'head_of_department_name',
       header: 'Head of Department',
       sortable: true,
+      sortValue: (item) => item.head_of_department_name,
       accessor: (item) => item.head_of_department_name || <span className="academic-admin__catalog-secondary">Not assigned</span>,
     });
   }
@@ -237,6 +241,7 @@ export const StructureManager: React.FC<StructureManagerProps> = ({ resource }) 
     id: 'association_count',
     header: resource === 'departments' ? 'Teachers' : 'Students',
     sortable: true,
+    sortValue: (item) => resource === 'departments' ? item.teacher_count : item.student_count,
     accessor: (item) => (
       <span className="academic-admin__status academic-admin__status--info">
         {resource === 'departments' ? item.teacher_count : item.student_count}

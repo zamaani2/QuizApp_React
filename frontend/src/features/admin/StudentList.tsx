@@ -301,12 +301,14 @@ export const StudentList: React.FC = () => {
       id: 'admission_number',
       header: 'Admission No',
       sortable: true,
+      sortValue: (row) => row.admission_number,
       accessor: (row) => <code className="directory-code">{row.admission_number}</code>,
     },
     {
       id: 'full_name',
       header: 'Full Name',
       sortable: true,
+      sortValue: (row) => row.full_name,
       accessor: (row) => <span className="directory-name">{row.full_name}</span>,
     },
     {
@@ -314,6 +316,7 @@ export const StudentList: React.FC = () => {
       header: 'Gender',
       sortable: true,
       align: 'center',
+      sortValue: (row) => row.gender,
       accessor: (row) => (
         <Badge variant="outline" className="directory-tag directory-tag--neutral">
           {row.gender === 'M' ? 'Male' : row.gender === 'F' ? 'Female' : row.gender || '—'}
@@ -324,6 +327,7 @@ export const StudentList: React.FC = () => {
       id: 'class_info',
       header: 'Class / Form',
       sortable: true,
+      sortValue: (row) => row.class_name,
       accessor: (row) => (
         <div>
           <div>{row.class_name || 'Unassigned'}</div>
@@ -335,6 +339,7 @@ export const StudentList: React.FC = () => {
       id: 'learning_area',
       header: 'Program / Area',
       sortable: true,
+      sortValue: (row) => row.learning_area,
       accessor: (row) => (
         <span className="directory-secondary">{row.learning_area || '—'}</span>
       ),
@@ -354,6 +359,7 @@ export const StudentList: React.FC = () => {
       header: 'Status',
       sortable: true,
       align: 'center',
+      sortValue: (row) => row.is_active,
       accessor: (row) => (
         <Badge variant={row.is_active ? 'success' : 'danger'} className="directory-tag">
           {row.is_active ? 'Active' : 'Inactive'}

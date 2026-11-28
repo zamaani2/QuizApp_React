@@ -41,13 +41,13 @@ export const StatCard = ({
     >
       <div className="min-w-0">
         <p className="text-sm font-medium text-muted-foreground">{label}</p>
-        <p className="mt-1 truncate text-2xl font-semibold tracking-tight">{value}</p>
-        {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
+        <div className="mt-1 truncate text-2xl font-semibold tracking-tight">{value}</div>
+        {description && <div className="mt-1 text-sm text-muted-foreground">{description}</div>}
         {trend && (
-          <p className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
+          <div className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
             {TrendIcon && <TrendIcon aria-hidden="true" className="size-4" />}
             {trend.label}
-          </p>
+          </div>
         )}
       </div>
       {icon && (

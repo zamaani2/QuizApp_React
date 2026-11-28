@@ -20,6 +20,7 @@ from django.utils import timezone
 from django.utils.text import slugify
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
+from django.contrib.auth.password_validation import validate_password
 
 from .account_security import (
     generate_account_setup_password,
@@ -359,31 +360,73 @@ def _unique_school_slug(name, school_id=None):
     return slug
 
 
+def _get_request_payload(request):
+    if request.POST:
+        return request.POST
+    if getattr(request, "content_type", "").startswith("application/json") and request.body:
+        try:
+            return json.loads(request.body.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return {}
+    return request.POST
+
+
 def _apply_school_form_data(school, request):
-    form = request.POST
-    school.name = form.get("name", "").strip()
-    school.short_name = form.get("short_name", "").strip()
-    school.address = form.get("address", "").strip()
-    school.phone_number = form.get("phone_number", "").strip()
-    school.postal_code = form.get("postal_code", "").strip() or None
-    school.email = form.get("email", "").strip() or None
-    school.website = form.get("website", "").strip() or None
-    school.school_code = form.get("school_code", "").strip() or None
-    school.motto = form.get("motto", "").strip() or None
-    school.vision = form.get("vision", "").strip() or None
-    school.mission = form.get("mission", "").strip() or None
-    school.report_header = form.get("report_header", "").strip() or None
-    school.report_footer = form.get("report_footer", "").strip() or None
-    school.grading_system_description = (
-        form.get("grading_system_description", "").strip() or None
-    )
+    form = _get_request_payload(request)
+    if "name" in form:
+        school.name = form.get("name", "").strip()
+    elif school.pk is None:
+        school.name = ""
+
+    if "short_name" in form:
+        school.short_name = form.get("short_name", "").strip()
+    elif school.pk is None:
+        school.short_name = ""
+
+    if "address" in form:
+        school.address = form.get("address", "").strip()
+    elif school.pk is None:
+        school.address = ""
+
+    if "phone_number" in form:
+        school.phone_number = form.get("phone_number", "").strip()
+    elif school.pk is None:
+        school.phone_number = ""
+
+    optional_fields = [
+        "postal_code",
+        "email",
+        "website",
+        "school_code",
+        "motto",
+        "vision",
+        "mission",
+        "report_header",
+        "report_footer",
+        "grading_system_description",
+    ]
+    for field in optional_fields:
+        if field in form:
+            val = form.get(field)
+            if val is None:
+                setattr(school, field, None)
+            elif isinstance(val, str):
+                setattr(school, field, val.strip() or None)
+            else:
+                setattr(school, field, str(val).strip() or None)
 
     if "is_active" in form:
-        school.is_active = form.get("is_active", "").lower() in {"on", "true", "1"}
-    if "logo" in request.FILES:
-        school.logo = request.FILES["logo"]
-    if "school_stamp" in request.FILES:
-        school.school_stamp = request.FILES["school_stamp"]
+        val = form.get("is_active")
+        if isinstance(val, bool):
+            school.is_active = val
+        else:
+            school.is_active = str(val).strip().lower() in {"on", "true", "1"}
+
+    if hasattr(request, "FILES"):
+        if "logo" in request.FILES:
+            school.logo = request.FILES["logo"]
+        if "school_stamp" in request.FILES:
+            school.school_stamp = request.FILES["school_stamp"]
 
 
 def _school_period_from_form(school, form, preserve_omitted=False):
@@ -391,7 +434,7 @@ def _school_period_from_form(school, form, preserve_omitted=False):
     term = school.current_term if preserve_omitted else None
 
     if "current_academic_year" in form:
-        year_id = form.get("current_academic_year", "").strip()
+        year_id = str(form.get("current_academic_year", "")).strip()
         year = None
         if year_id:
             year = AcademicYear.objects.filter(pk=year_id, school=school).first()
@@ -401,7 +444,7 @@ def _school_period_from_form(school, form, preserve_omitted=False):
                 )
 
     if "current_term" in form:
-        term_id = form.get("current_term", "").strip()
+        term_id = str(form.get("current_term", "")).strip()
         term = None
         if term_id:
             term = Term.objects.filter(pk=term_id, school=school).first()
@@ -499,14 +542,15 @@ def superadmin_schools_api_view(request):
             created_by=request.user,
             updated_by=request.user,
         )
+        form = _get_request_payload(request)
         try:
             _apply_school_form_data(school, request)
             period_fields_present = any(
-                key in request.POST
+                key in form
                 for key in ("current_academic_year", "current_term")
             )
             if period_fields_present:
-                year, term = _school_period_from_form(school, request.POST)
+                year, term = _school_period_from_form(school, form)
 
             school.slug = _unique_school_slug(school.name)
             school.full_clean(exclude=["created_by"])
@@ -593,13 +637,21 @@ def superadmin_school_detail_api_view(request, school_id):
         return JsonResponse({"school": _serialize_superadmin_school_detail(request, school)})
 
     if request.method == "DELETE":
-        if school.users.exists() or school.students.exists() or school.teachers.exists():
+        if (
+            school.users.exists()
+            or school.students.exists()
+            or school.teachers.exists()
+            or school.classes.exists()
+            or school.quizzes.exists()
+            or school.student_classes.exists()
+            or school.quiz_attempts.exists()
+        ):
             return JsonResponse(
                 {
                     "code": "SCHOOL_HAS_ASSOCIATED_RECORDS",
                     "message": (
                         "Cannot delete school. It has associated users, students, "
-                        "or teachers."
+                        "teachers, classes, quizzes, enrollments, or attempts."
                     ),
                 },
                 status=400,
@@ -610,15 +662,16 @@ def superadmin_school_detail_api_view(request, school_id):
             {"success": True, "message": f"School {school_name} deleted successfully."}
         )
 
+    form = _get_request_payload(request)
     try:
         _apply_school_form_data(school, request)
         period_fields_present = any(
-            key in request.POST
+            key in form
             for key in ("current_academic_year", "current_term")
         )
         if period_fields_present:
             year, term = _school_period_from_form(
-                school, request.POST, preserve_omitted=True
+                school, form, preserve_omitted=True
             )
             school.current_academic_year = year
             school.current_term = term
@@ -836,17 +889,21 @@ def superadmin_admin_detail_api_view(request, admin_id):
             }
         )
 
-    form = request.POST
-    email = form.get("email", "").strip()
-    full_name = form.get("full_name", "").strip()
-    school_id = form.get("school", "").strip()
-    password = form.get("password", "").strip()
+    form = _get_request_payload(request)
+    email = form.get("email", "").strip() if "email" in form else admin.email
+    full_name = form.get("full_name", "").strip() if "full_name" in form else admin.full_name
+    school_id = str(form.get("school", "")).strip() if "school" in form else str(admin.school_id or "")
+    password = form.get("password", "")
+    if isinstance(password, str):
+        password = password.strip()
+    else:
+        password = ""
     errors = {}
-    if not email:
+    if "email" in form and not email:
         errors["email"] = ["Email is required."]
-    if not full_name:
+    if "full_name" in form and not full_name:
         errors["full_name"] = ["Full name is required."]
-    if not school_id:
+    if "school" in form and not school_id:
         errors["school"] = ["School is required."]
     if errors:
         return _admin_validation_error(ValidationError(errors))
@@ -866,8 +923,19 @@ def superadmin_admin_detail_api_view(request, admin_id):
     admin.email = email
     admin.full_name = full_name
     admin.school = school
-    admin.is_active = form.get("is_active", "").lower() in {"on", "true", "1"}
+    if "is_active" in form:
+        val = form.get("is_active")
+        if isinstance(val, bool):
+            admin.is_active = val
+        else:
+            admin.is_active = str(val).strip().lower() in {"on", "true", "1"}
     if password:
+        try:
+            validate_password(password, user=admin)
+        except ValidationError as error:
+            return _admin_validation_error(
+                ValidationError({"password": error.messages})
+            )
         admin.set_password(password)
     try:
         admin.full_clean(exclude=["password"])
