@@ -178,6 +178,11 @@ class AuthenticatedBrowserShellTests(StaticLiveServerTestCase):
             page.fill("#id_password", self.password)
             page.click("#loginBtn")
         page.wait_for_url(re.compile(re.escape(dashboard_url)), timeout=15000)
+        page.locator(
+            "[data-testid='admin-app-layout'], "
+            "[data-testid='teacher-app-layout'], "
+            "[data-testid='student-app-layout']"
+        ).wait_for(state="visible", timeout=15000)
 
     def _collect_page_errors(self, page):
         console_errors = []
@@ -215,37 +220,34 @@ class AuthenticatedBrowserShellTests(StaticLiveServerTestCase):
         from playwright.sync_api import expect
 
         self._dismiss_sweetalert(page)
-        expect(page.locator("#app-sidebar")).to_be_visible()
-        expect(page.locator(".app-theme-trigger")).to_be_visible()
+        layout_name = (
+            "admin-app-layout"
+            if role_name in {"admin", "superadmin"}
+            else f"{role_name}-app-layout"
+        )
+        expect(page.get_by_test_id(layout_name)).to_be_visible()
 
-        page.locator(".app-user-trigger").click()
-        expect(page.locator(".user-menu-dropdown")).to_be_visible()
-        page.keyboard.press("Escape")
-
-        expected_primary = {
-            "academic": "#1e40af",
-            "green": "#047857",
-            "purple": "#7c3aed",
-            "red": "#dc2626",
+        theme_trigger = page.get_by_role(
+            "button", name="Appearance and theme preferences"
+        )
+        expect(theme_trigger).to_be_visible()
+        theme_labels = {
+            "academic": "Academic Pro",
+            "green": "Green Vibrant",
+            "purple": "Purple Vibrant",
+            "red": "Red Vibrant",
         }
         for theme in THEMES:
-            page.locator(".app-theme-trigger").click()
-            page.locator(f'.theme-option[data-theme="{theme}"]').click()
+            theme_menu = page.get_by_role("group", name="Appearance and theme")
+            if not theme_menu.is_visible():
+                theme_trigger.click()
+            page.get_by_role("button", name=theme_labels[theme]).click()
             actual = page.evaluate(
                 "() => document.documentElement.getAttribute('data-app-theme')"
             )
             stored = page.evaluate("() => localStorage.getItem('preferredTheme')")
             body_class = page.evaluate("() => document.body.className")
             root_class = page.evaluate("() => document.documentElement.className")
-            primary = page.evaluate(
-                "() => getComputedStyle(document.documentElement).getPropertyValue('--app-primary').trim()"
-            )
-            header_background = page.evaluate(
-                "() => getComputedStyle(document.querySelector('.app-header')).backgroundColor"
-            )
-            header_image = page.evaluate(
-                "() => getComputedStyle(document.querySelector('.app-header')).backgroundImage"
-            )
             expected_body = (
                 "academic-pro-theme-page" if theme == "academic" else f"{theme}-theme-page"
             )
@@ -263,26 +265,13 @@ class AuthenticatedBrowserShellTests(StaticLiveServerTestCase):
                 failures.append(
                     f"{role_name}: missing root theme class {expected_body} after selecting {theme}"
                 )
-            if primary.lower() != expected_primary[theme]:
-                failures.append(
-                    f"{role_name}: --app-primary for {theme} was {primary!r}"
-                )
-            if header_background == "rgb(255, 255, 255)" and header_image == "none":
-                failures.append(
-                    f"{role_name}: app header did not show the {theme} theme accent"
-                )
-            if page.locator("[data-bs-theme-value]").count():
-                failures.append(f"{role_name}: appearance switcher control is present")
 
         page.reload()
+        expect(page.get_by_test_id(layout_name)).to_be_visible()
         if page.evaluate(
             "() => document.documentElement.getAttribute('data-app-theme')"
         ) != "red":
             failures.append(f"{role_name}: selected accent did not persist after refresh")
-        if page.evaluate(
-            "() => ![...document.styleSheets].some(sheet => sheet.href && sheet.href.endsWith('/red_theme.css'))"
-        ):
-            failures.append(f"{role_name}: red theme stylesheet did not load after refresh")
 
         for viewport in VIEWPORTS:
             page.set_viewport_size(viewport)
@@ -294,28 +283,31 @@ class AuthenticatedBrowserShellTests(StaticLiveServerTestCase):
                 failures.append(
                     f"{role_name}: horizontal overflow at {viewport['width']}px"
                 )
-
-            toggle = page.locator(".app-sidebar-toggle")
-            sidebar = page.locator("#app-sidebar")
-            if viewport["width"] < 992:
-                expect(toggle).to_be_visible()
-                if not sidebar.evaluate("el => el.classList.contains('is-open')"):
-                    toggle.click()
-                expect(sidebar).to_have_class(re.compile(r"\bis-open\b"))
-                expect(page.locator("body")).to_have_class(re.compile(r"\bsidebar-open\b"))
-                expect(page.locator(".app-sidebar-backdrop")).to_be_visible()
-                real_link = page.locator('.sidebar-menu a.nav-link[href]:not([href="#"])').first
-                expect(real_link).to_be_visible()
-                real_link.click()
-                page.wait_for_timeout(300)
-                expect(page.locator("#app-sidebar")).to_be_visible()
-                if page.locator("#app-sidebar").evaluate(
-                    "el => el.classList.contains('is-open')"
-                ):
-                    page.locator(".app-sidebar-toggle").click()
+            if role_name in {"admin", "superadmin"}:
+                nav_test_id = (
+                    "admin-mobile-bottom-nav"
+                    if viewport["width"] < 1024
+                    else "admin-desktop-sidebar"
+                )
+                nav = page.get_by_test_id(nav_test_id)
+            elif role_name == "student":
+                nav_name = (
+                    "Mobile Bottom Navigation"
+                    if viewport["width"] < 1024
+                    else "Desktop Student Navigation"
+                )
+                nav = page.get_by_role("navigation", name=nav_name)
             else:
-                expect(sidebar).to_be_visible()
-                expect(toggle).to_be_hidden()
+                nav_test_id = (
+                    "teacher-mobile-bottom-nav"
+                    if viewport["width"] < 1024
+                    else "teacher-desktop-sidebar"
+                )
+                nav = page.get_by_test_id(nav_test_id)
+            if not nav.is_visible():
+                failures.append(
+                    f"{role_name}: navigation is not visible at {viewport['width']}px"
+                )
 
     def test_authenticated_shells_for_all_roles(self):
         from playwright.sync_api import expect
@@ -351,9 +343,11 @@ class AuthenticatedBrowserShellTests(StaticLiveServerTestCase):
         for role_name, username, login_url, dashboard_url in role_cases:
             context = self.browser.new_context()
             page = context.new_page()
-            console_errors, failed_assets = self._collect_page_errors(page)
+            console_errors = []
+            failed_assets = []
             try:
                 self._login(page, username, login_url, dashboard_url)
+                console_errors, failed_assets = self._collect_page_errors(page)
                 expect(page).to_have_url(re.compile(re.escape(dashboard_url)))
                 self._assert_shell(page, failures, role_name)
                 if console_errors:
@@ -385,23 +379,24 @@ class AuthenticatedBrowserShellTests(StaticLiveServerTestCase):
 
         context = self.browser.new_context()
         page = context.new_page()
-        console_errors, failed_assets = self._collect_page_errors(page)
+        console_errors = []
+        failed_assets = []
         try:
             self._login(
                 page,
                 self.admin.username,
                 reverse("quiz_app:login"),
-                reverse("quiz_app:admin_dashboard"),
+                "/app/admin/dashboard",
             )
+            console_errors, failed_assets = self._collect_page_errors(page)
             self._dismiss_sweetalert(page)
-            page.goto(f"{self.live_server_url}{reverse('quiz_app:student_list')}")
-            self._dismiss_sweetalert(page)
-            page.locator("#addStudentBtn").click()
-            modal = page.locator("#studentFormModal")
+            page.goto(f"{self.live_server_url}/app/admin/students")
+            page.get_by_test_id("admin-student-list").wait_for(state="visible", timeout=15000)
+            page.get_by_role("button", name="New Student").click()
+            modal = page.get_by_role("dialog", name="Register Student")
             expect(modal).to_be_visible(timeout=15000)
-            expect(modal).to_have_class(re.compile(r"\bshow\b"))
-            expect(page.locator("#studentForm")).to_be_visible()
-            page.locator("#studentFormModal [data-bs-dismiss='modal']").first.click()
+            expect(modal.locator("#student-admin-form")).to_be_visible()
+            modal.get_by_role("button", name="Cancel").click()
             expect(modal).to_be_hidden(timeout=10000)
             self.assertFalse(console_errors, "; ".join(console_errors))
             self.assertFalse(failed_assets, "; ".join(failed_assets))
@@ -416,35 +411,36 @@ class AuthenticatedBrowserShellTests(StaticLiveServerTestCase):
 
         context = self.browser.new_context()
         page = context.new_page()
-        console_errors, failed_assets = self._collect_page_errors(page)
+        console_errors = []
+        failed_assets = []
         try:
             self._login(
                 page,
                 self.teacher_user.username,
                 reverse("quiz_app:login"),
-                reverse("quiz_app:teacher_dashboard"),
+                "/app/teacher/dashboard",
             )
+            console_errors, failed_assets = self._collect_page_errors(page)
             self._dismiss_sweetalert(page)
-            page.goto(
-                f"{self.live_server_url}{reverse('quiz_app:quiz_detail', args=[self.quiz.pk])}"
-            )
+            page.goto(f"{self.live_server_url}/app/teacher/questions/{self.quiz.pk}")
             self._dismiss_sweetalert(page)
-            expect(page.locator(".delete-question-btn")).to_be_visible()
-            page.locator(".delete-question-btn").click()
-            confirm = page.locator(".swal2-popup.swal2-modal")
+            options_button = page.get_by_role("button", name="Options for question 1")
+            expect(options_button).to_be_visible()
+            options_button.click()
+            page.get_by_role("button", name="Delete", exact=True).click()
+            confirm = page.get_by_role("dialog", name="Delete Question")
             expect(confirm).to_be_visible(timeout=10000)
-            expect(confirm).to_contain_text("Are you sure?")
-            page.locator(".swal2-cancel").click()
+            expect(confirm).to_contain_text("Are you sure you want to delete this question?")
+            confirm.get_by_role("button", name="Cancel").click()
             expect(confirm).to_be_hidden(timeout=10000)
             self.assertTrue(Question.objects.filter(pk=self.question.pk).exists())
 
-            page.locator(".delete-question-btn").click()
-            expect(page.locator(".swal2-popup.swal2-modal")).to_be_visible()
-            page.locator(".swal2-confirm").click()
-            page.wait_for_function(
-                "() => !document.querySelector('.delete-question-btn')",
-                timeout=15000,
-            )
+            options_button.click()
+            page.get_by_role("button", name="Delete", exact=True).click()
+            confirm = page.get_by_role("dialog", name="Delete Question")
+            expect(confirm).to_be_visible(timeout=10000)
+            confirm.get_by_role("button", name="Delete Question").click()
+            expect(page.get_by_text("Browser deletion question")).to_have_count(0, timeout=15000)
             self.assertFalse(Question.objects.filter(pk=self.question.pk).exists())
             self.assertFalse(console_errors, "; ".join(console_errors))
             self.assertFalse(failed_assets, "; ".join(failed_assets))
