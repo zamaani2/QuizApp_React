@@ -63,11 +63,9 @@ describe('Phase 4 Teacher Feature Components', () => {
         </BrowserRouter>
       );
 
-      await waitFor(() => {
-        expect(
-          screen.getByText('Prof. Minerva McGonagall — Home')
-        ).toBeInTheDocument();
-      });
+      expect(
+        await screen.findByRole('heading', { name: 'Prof. Minerva McGonagall — Home' })
+      ).toBeInTheDocument();
 
       expect(screen.getByText('12')).toBeInTheDocument();
       expect(screen.getByText('135')).toBeInTheDocument();

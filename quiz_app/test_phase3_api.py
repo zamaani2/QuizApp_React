@@ -27,6 +27,9 @@ from .models import (
     TeacherSubjectAssignment,
     StudentClass,
     Subject,
+    ClassTeacher,
+    Quiz,
+    QuizAttempt,
 )
 
 
@@ -713,3 +716,291 @@ class Phase3ApiTests(TestCase):
         self.assertEqual(data["total_teachers"], 1)
         self.assertEqual(data["total_classes"], 1)
         self.assertEqual(data["active_term"], self.term_a.get_term_number_display())
+
+    def test_superadmin_admin_update_without_is_active_leaves_it_active(self):
+        """Updating an admin without is_active leaves its active status unchanged."""
+        self.client.force_login(self.superadmin)
+        detail_url = reverse("quiz_app:api_superadmin_admin_detail", args=[self.admin_a.pk])
+
+        # Initially admin_a is active
+        self.assertTrue(self.admin_a.is_active)
+
+        # Update without is_active key in payload - remains active
+        res = self.client.post(
+            detail_url,
+            {
+                "email": "updated_active_admin@alpha.test",
+                "full_name": "Updated Name",
+                "school": str(self.school_a.pk),
+            },
+        )
+        self.assertEqual(res.status_code, 200, res.content)
+        self.admin_a.refresh_from_db()
+        self.assertTrue(self.admin_a.is_active)
+        self.assertEqual(self.admin_a.full_name, "Updated Name")
+
+        # Explicitly deactivate with is_active="false"
+        res2 = self.client.post(
+            detail_url,
+            {
+                "email": "updated_active_admin@alpha.test",
+                "full_name": "Updated Name",
+                "school": str(self.school_a.pk),
+                "is_active": "false",
+            },
+        )
+        self.assertEqual(res2.status_code, 200, res2.content)
+        self.admin_a.refresh_from_db()
+        self.assertFalse(self.admin_a.is_active)
+
+        # Update again without is_active key - should remain inactive (unchanged)
+        res3 = self.client.post(
+            detail_url,
+            {
+                "email": "updated_active_admin@alpha.test",
+                "full_name": "Updated Name 2",
+                "school": str(self.school_a.pk),
+            },
+        )
+        self.assertEqual(res3.status_code, 200, res3.content)
+        self.admin_a.refresh_from_db()
+        self.assertFalse(self.admin_a.is_active)
+
+        # Explicitly reactivate with is_active="true"
+        res4 = self.client.post(
+            detail_url,
+            {
+                "email": "updated_active_admin@alpha.test",
+                "full_name": "Updated Name 3",
+                "school": str(self.school_a.pk),
+                "is_active": "true",
+            },
+        )
+        self.assertEqual(res4.status_code, 200, res4.content)
+        self.admin_a.refresh_from_db()
+        self.assertTrue(self.admin_a.is_active)
+
+    def test_superadmin_admin_update_weak_password_rejected(self):
+        """Updating an admin with a weak password is rejected with validation error."""
+        self.client.force_login(self.superadmin)
+        detail_url = reverse("quiz_app:api_superadmin_admin_detail", args=[self.admin_a.pk])
+
+        # Weak passwords rejected
+        for weak_pwd in ["123", "password", "short"]:
+            res = self.client.post(
+                detail_url,
+                {
+                    "email": self.admin_a.email,
+                    "full_name": "Admin Alpha",
+                    "school": str(self.school_a.pk),
+                    "password": weak_pwd,
+                },
+            )
+            self.assertEqual(res.status_code, 400, f"Weak password '{weak_pwd}' was not rejected")
+            data = res.json()
+            self.assertEqual(data["code"], "VALIDATION_ERROR")
+            self.assertIn("password", data["fields"])
+
+        # Password remains unchanged on the admin
+        self.admin_a.refresh_from_db()
+        self.assertTrue(self.admin_a.check_password(self.password))
+
+    def test_superadmin_admin_delete_keeps_records_it_created(self):
+        """Deleting an admin user sets foreign keys to NULL without deleting the records."""
+        self.client.force_login(self.superadmin)
+        creator_admin = User.objects.create_user(
+            username="record_creator_admin",
+            email="creator@alpha.test",
+            password=self.password,
+            role="admin",
+            school=self.school_a,
+        )
+        test_school = SchoolInformation.objects.create(
+            name="School By Admin",
+            short_name="SBA",
+            slug="school-by-admin",
+            address="Some address",
+            phone_number="12345678",
+            created_by=creator_admin,
+            updated_by=creator_admin,
+        )
+        teacher_assignment = ClassTeacher.objects.create(
+            teacher=self.teacher_a_profile,
+            class_assigned=self.class_a,
+            academic_year=self.academic_year_a,
+            school=self.school_a,
+            assigned_by=creator_admin,
+        )
+
+        detail_url = reverse("quiz_app:api_superadmin_admin_detail", args=[creator_admin.pk])
+        del_res = self.client.delete(detail_url)
+        self.assertEqual(del_res.status_code, 200, del_res.content)
+        self.assertFalse(User.objects.filter(pk=creator_admin.pk).exists())
+
+        # School still exists and created_by / updated_by are SET_NULL
+        self.assertTrue(SchoolInformation.objects.filter(pk=test_school.pk).exists())
+        test_school.refresh_from_db()
+        self.assertIsNone(test_school.created_by)
+        self.assertIsNone(test_school.updated_by)
+
+        # Assignment still exists and assigned_by is SET_NULL
+        self.assertTrue(ClassTeacher.objects.filter(pk=teacher_assignment.pk).exists())
+        teacher_assignment.refresh_from_db()
+        self.assertIsNone(teacher_assignment.assigned_by)
+
+    def test_superadmin_school_with_quiz_cannot_be_deleted(self):
+        """School deletion is blocked when it has quizzes, classes, enrollments or attempts."""
+        self.client.force_login(self.superadmin)
+        isolated_school = SchoolInformation.objects.create(
+            name="Isolated School",
+            short_name="ISOLATED",
+            slug="isolated-school",
+            address="Addr",
+            phone_number="987654321",
+        )
+        detail_url = reverse("quiz_app:api_superadmin_school_detail", args=[isolated_school.pk])
+
+        subject = Subject.objects.create(
+            subject_code="SB-TEST",
+            subject_name="Test Subject",
+            school=isolated_school,
+        )
+        # Add a quiz to isolated_school
+        quiz = Quiz.objects.create(
+            title="School Quiz",
+            school=isolated_school,
+            subject=subject,
+            teacher=self.teacher_a_profile,
+            pass_percentage=50,
+        )
+
+        # Delete should be blocked because it has a quiz
+        res = self.client.delete(detail_url)
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(res.json()["code"], "SCHOOL_HAS_ASSOCIATED_RECORDS")
+        self.assertTrue(SchoolInformation.objects.filter(pk=isolated_school.pk).exists())
+
+        # Add attempt to isolated_school
+        attempt = QuizAttempt.objects.create(
+            quiz=quiz,
+            student=self.student_a1_profile,
+            school=isolated_school,
+        )
+        # Remove quiz directly would cascade attempt, so test attempt blocking first:
+        res_attempt = self.client.delete(detail_url)
+        self.assertEqual(res_attempt.status_code, 400)
+        self.assertEqual(res_attempt.json()["code"], "SCHOOL_HAS_ASSOCIATED_RECORDS")
+        attempt.delete()
+        quiz.delete()
+
+        # Add a class to isolated_school
+        school_class = Class.objects.create(
+            name="Class Isolated 1",
+            academic_year=self.academic_year_a,
+            school=isolated_school,
+        )
+        res_class = self.client.delete(detail_url)
+        self.assertEqual(res_class.status_code, 400)
+        self.assertEqual(res_class.json()["code"], "SCHOOL_HAS_ASSOCIATED_RECORDS")
+
+        # Add student enrollment (StudentClass) to isolated_school
+        enrollment = StudentClass.objects.create(
+            student=self.student_a1_profile,
+            assigned_class=self.class_a,
+            school=isolated_school,
+        )
+        school_class.delete()
+        res_enrollment = self.client.delete(detail_url)
+        self.assertEqual(res_enrollment.status_code, 400)
+        self.assertEqual(res_enrollment.json()["code"], "SCHOOL_HAS_ASSOCIATED_RECORDS")
+
+        # Remove enrollment, now deletion should succeed
+        enrollment.delete()
+        subject.delete()
+        res_success = self.client.delete(detail_url)
+        self.assertEqual(res_success.status_code, 200)
+        self.assertFalse(SchoolInformation.objects.filter(pk=isolated_school.pk).exists())
+
+    def test_superadmin_school_update_preserves_omitted_optional_fields(self):
+        """School update preserves absent optional fields and allows explicit empty/false."""
+        self.client.force_login(self.superadmin)
+        school = SchoolInformation.objects.create(
+            name="Field Test School",
+            short_name="FTS",
+            slug="field-test-school",
+            address="Original Address",
+            phone_number="12345678",
+            postal_code="90210",
+            email="fts@example.com",
+            website="https://fts.example.com",
+            school_code="CODE-123",
+            motto="Learn and grow",
+            vision="A bright future",
+            mission="Educate all",
+            report_header="Header text",
+            report_footer="Footer text",
+            grading_system_description="Standard grading",
+            is_active=True,
+        )
+        detail_url = reverse("quiz_app:api_superadmin_school_detail", args=[school.pk])
+
+        # Partial update: only name and address changed; optional fields and is_active omitted
+        res = self.client.post(
+            detail_url,
+            {
+                "name": "Field Test School Updated",
+                "short_name": "FTS",
+                "address": "New Address",
+                "phone_number": "12345678",
+            },
+        )
+        self.assertEqual(res.status_code, 200, res.content)
+        school.refresh_from_db()
+        self.assertEqual(school.name, "Field Test School Updated")
+        self.assertEqual(school.address, "New Address")
+        self.assertEqual(school.postal_code, "90210")
+        self.assertEqual(school.email, "fts@example.com")
+        self.assertEqual(school.website, "https://fts.example.com")
+        self.assertEqual(school.school_code, "CODE-123")
+        self.assertEqual(school.motto, "Learn and grow")
+        self.assertEqual(school.vision, "A bright future")
+        self.assertEqual(school.mission, "Educate all")
+        self.assertEqual(school.report_header, "Header text")
+        self.assertEqual(school.report_footer, "Footer text")
+        self.assertEqual(school.grading_system_description, "Standard grading")
+        self.assertTrue(school.is_active)
+
+        # Explicit empty values and is_active=false
+        res2 = self.client.post(
+            detail_url,
+            {
+                "name": "Field Test School Updated",
+                "short_name": "FTS",
+                "address": "New Address",
+                "phone_number": "12345678",
+                "postal_code": "",
+                "email": "",
+                "website": "",
+                "school_code": "",
+                "motto": "",
+                "vision": "",
+                "mission": "",
+                "report_header": "",
+                "report_footer": "",
+                "grading_system_description": "",
+                "is_active": "false",
+            },
+        )
+        self.assertEqual(res2.status_code, 200, res2.content)
+        school.refresh_from_db()
+        self.assertIsNone(school.postal_code)
+        self.assertIsNone(school.email)
+        self.assertIsNone(school.website)
+        self.assertIsNone(school.school_code)
+        self.assertIsNone(school.motto)
+        self.assertIsNone(school.vision)
+        self.assertIsNone(school.mission)
+        self.assertIsNone(school.report_header)
+        self.assertIsNone(school.report_footer)
+        self.assertIsNone(school.grading_system_description)
+        self.assertFalse(school.is_active)
