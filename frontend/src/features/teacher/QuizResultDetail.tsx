@@ -3,8 +3,9 @@ import { Link, useParams } from 'react-router-dom';
 import { fetchTeacherResult } from '../../api/teacher';
 import type { TeacherResultDetail } from '../../types';
 import { Alert } from '../../components/common/Alert';
-import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
+import { Button } from '../../components/common/Button';
+import { MathText } from '../../components/common/MathText';
 import { ResultsPanelSkeleton } from '../../components/common/Skeleton';
 import { getQuestionType } from '../../question-types';
 import './teacher.css';
@@ -89,7 +90,7 @@ export const QuizResultDetail: React.FC = () => {
                 <span className="teacher-result-score">{response.marks_awarded}/{response.marks} marks</span>
               </div>
               <div className="core-card__body">
-                <p className="question-review__question-title">{response.question_text}</p>
+                <p className="question-review__question-title"><MathText text={response.question_text} /></p>
                 {(() => {
                   const Review = getQuestionType(response.question_type).Review;
                   return (

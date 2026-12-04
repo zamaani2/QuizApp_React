@@ -8,6 +8,7 @@ import { Alert } from '../../components/common/Alert';
 import { Button } from '../../components/common/Button';
 import { Card } from '../../components/common/Card';
 import { EmptyState } from '../../components/common/EmptyState';
+import { MathText } from '../../components/common/MathText';
 import { ResultsPanelSkeleton } from '../../components/common/Skeleton';
 import { getQuestionType } from '../../question-types';
 import { formatStudentDate } from '../../utils/studentDate';
@@ -465,7 +466,7 @@ export const StudentQuizResult: React.FC = () => {
                 </div>
 
                 <p className="core-type--base core-type--weight-medium core-space--margin-bottom-3">
-                  {q.question_text}
+                  <MathText text={q.question_text} />
                 </p>
 
                 {(() => {
@@ -493,7 +494,7 @@ export const StudentQuizResult: React.FC = () => {
                     <strong className="stu-text-navy">
                       <AppIcon name="lightbulb" className="core-space--margin-end-1" aria-hidden="true" /> Explanation:
                     </strong>{' '}
-                    {q.explanation}
+                    <MathText text={q.explanation} />
                   </div>
                 )}
               </Card>

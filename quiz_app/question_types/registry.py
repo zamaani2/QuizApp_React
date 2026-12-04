@@ -1,5 +1,6 @@
 from .choice import ChoiceQuestionType
 from .matching import MatchingQuestionType
+from .maths import MathExpressionQuestionType, NumericQuestionType
 from .ordering import OrderingQuestionType
 from .text import EssayQuestionType, TextQuestionType
 
@@ -38,6 +39,14 @@ class EssayRegistryType(EssayQuestionType):
     key = "essay"
 
 
+class NumericRegistryType(NumericQuestionType):
+    key = "numeric"
+
+
+class MathExpressionRegistryType(MathExpressionQuestionType):
+    key = "math_expression"
+
+
 question_type_registry = {
     question_type.key: question_type()
     for question_type in (
@@ -48,6 +57,8 @@ question_type_registry = {
         MatchingRegistryType,
         OrderingRegistryType,
         EssayRegistryType,
+        NumericRegistryType,
+        MathExpressionRegistryType,
     )
 }
 

@@ -10,6 +10,7 @@ import type { GradingAttemptData, GradingQueueItem, GradingResponse } from '../.
 import { Alert } from '../../components/common/Alert';
 import { Button } from '../../components/common/Button';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
+import { MathText } from '../../components/common/MathText';
 import './teacher.css';
 
 function formatQuestionType(questionType?: string): string {
@@ -372,7 +373,7 @@ export const GradingAttempt: React.FC = () => {
             </span>
           </div>
           <div className="core-card__body">
-            <p className="core-type--weight-semibold">{response.question_text}</p>
+            <p className="core-type--weight-semibold"><MathText text={response.question_text} /></p>
             {response.auto_marks_awarded !== undefined && response.auto_marks_awarded !== null && (
               <p className="core-text--muted">
                 Auto score: {response.auto_marks_awarded}/{response.question_marks}

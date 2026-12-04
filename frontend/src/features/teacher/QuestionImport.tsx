@@ -49,6 +49,16 @@ const FORMAT_ROWS = [
     example: ['Explain your reasoning.', 'essay', '5', 'hard', '', '', '', '', '', 'Essay questions are manually graded.'],
     hint: 'Essay questions are manually graded; correct_answer can be left blank.',
   },
+  {
+    type: 'Numeric',
+    example: ['What is $9.8 \\times 2$?', 'numeric', '2', 'medium', '19.6 m/s', '', '', '', '', 'Multiply acceleration by time.'],
+    hint: 'Enter the expected number (optionally followed by a unit, e.g. 19.6 m/s).',
+  },
+  {
+    type: 'Math expression',
+    example: ['Simplify $x + x + 1$.', 'math_expression', '2', 'medium', '2x + 1', '', '', '', '', 'Combine like terms.'],
+    hint: 'Enter one or more equivalent expressions separated by semicolons.',
+  },
 ];
 
 const TEMPLATE_HEADERS = [

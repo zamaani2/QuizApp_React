@@ -214,6 +214,8 @@ export interface StudentTakeSection {
 export interface StudentAnswerData {
   choice_ids?: number[];
   text?: string | string[];
+  value?: string;
+  unit?: string;
   matches?: Record<string, string>;
   items?: string[];
 }

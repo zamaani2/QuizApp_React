@@ -2277,6 +2277,8 @@ class Question(models.Model):
         ("fill_blank", "Fill in the Blank"),
         ("matching", "Matching"),
         ("ordering", "Ordering"),
+        ("numeric", "Numeric"),
+        ("math_expression", "Math Expression"),
     ]
 
     DIFFICULTY_CHOICES = [
@@ -2597,6 +2599,28 @@ class Question(models.Model):
                     return False
                 normalized = question_type.validate_config({"items": items})["items"]
                 return len(normalized) >= 2
+
+            if self.question_type == "numeric":
+                if config.get("value") not in (None, "") or config.get("raw_value") not in (None, ""):
+                    question_type.validate_config(config)
+                    return True
+                if legacy_answer.strip():
+                    from .question_types.maths import _split_numeric_and_unit
+                    num_part, unit_part = _split_numeric_and_unit(legacy_answer)
+                    question_type.validate_config({"raw_value": num_part, "value": num_part, "unit": unit_part})
+                    return True
+                return False
+
+            if self.question_type == "math_expression":
+                answers = config.get("accepted_answers")
+                if answers:
+                    normalized = question_type.validate_config(config)
+                    return bool(normalized.get("accepted_answers"))
+                legacy_items = [item.strip() for item in legacy_answer.split(";") if item.strip()]
+                if not legacy_items:
+                    return False
+                normalized = question_type.validate_config({"accepted_answers": legacy_items})
+                return bool(normalized.get("accepted_answers"))
         except (TypeError, ValueError):
             return False
         return False
@@ -2959,6 +2983,32 @@ class QuizAttempt(models.Model):
                 question.question_type in ["short_answer", "fill_blank"]
                 and not config.get("accepted_answers")
                 and not config.get("blanks")
+                and question.correct_answer_text
+            ):
+                config = question_type_handler.validate_config({
+                    "accepted_answers": [
+                        answer.strip()
+                        for answer in question.correct_answer_text.split(";")
+                        if answer.strip()
+                    ]
+                })
+            elif (
+                question.question_type == "numeric"
+                and config.get("value") in (None, "")
+                and config.get("raw_value") in (None, "")
+                and question.correct_answer_text
+            ):
+                from .question_types.maths import _split_numeric_and_unit
+
+                num_part, unit_part = _split_numeric_and_unit(question.correct_answer_text)
+                config = question_type_handler.validate_config({
+                    "raw_value": num_part,
+                    "value": num_part,
+                    "unit": unit_part,
+                })
+            elif (
+                question.question_type == "math_expression"
+                and not config.get("accepted_answers")
                 and question.correct_answer_text
             ):
                 config = question_type_handler.validate_config({

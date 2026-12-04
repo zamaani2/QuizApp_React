@@ -4,9 +4,11 @@ import {
   AlignLeft,
   ArrowDown,
   ArrowUp,
+  Calculator,
   CheckCircle2,
   FileText,
   GitCompareArrows,
+  Hash,
   ListChecks,
   ListOrdered,
   Type,
@@ -18,6 +20,7 @@ import type { StudentQuestionResponse, StudentTakeQuestion } from '../../types/s
 import { Alert } from '../../components/common/Alert';
 import { Button } from '../../components/common/Button';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
+import { MathText } from '../../components/common/MathText';
 import { getQuestionType, type QuestionConfig } from '../../question-types';
 import './QuestionEditor.css';
 import '../student/student.css';
@@ -44,7 +47,23 @@ const QUESTION_TYPES = [
   { value: 'matching', label: 'Matching', description: 'Connect related pairs.', icon: GitCompareArrows },
   { value: 'ordering', label: 'Ordering', description: 'Arrange items in the correct order.', icon: ListOrdered },
   { value: 'essay', label: 'Essay', description: 'Collect a longer written response.', icon: FileText },
+  { value: 'numeric', label: 'Numeric', description: 'Check a number with tolerance, units, or sig figs.', icon: Hash },
+  { value: 'math_expression', label: 'Math expression', description: 'Check algebraic or symbolic equivalence.', icon: Calculator },
 ] as const;
+
+function isValidNumericInput(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  const fractionMatch = trimmed.match(
+    /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*\/\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)$/
+  );
+  if (fractionMatch) {
+    const den = Number(fractionMatch[2]);
+    return Number.isFinite(Number(fractionMatch[1])) && Number.isFinite(den) && den !== 0;
+  }
+  const simpleMatch = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(trimmed);
+  return simpleMatch && Number.isFinite(Number(trimmed));
+}
 
 const QUESTION_TEXT_MARKER = '_____';
 
@@ -286,12 +305,29 @@ export const QuestionEditor: React.FC = () => {
       setIsRequired(currentQuestion?.is_required ?? true);
       setExplanation(currentQuestion?.explanation ?? '');
       setChoices(initialChoices(currentQuestion));
-      setConfig(currentConfig);
+      if (currentQuestion?.question_type === 'numeric') {
+        const rawNumeric = currentConfig.raw_value ?? currentConfig.value ?? legacyAnswer;
+        setConfig({
+          ...currentConfig,
+          raw_value: rawNumeric !== undefined && rawNumeric !== null ? String(rawNumeric) : '',
+          value: rawNumeric !== undefined && rawNumeric !== null ? String(rawNumeric) : '',
+        });
+        setAcceptedAnswerDraft(rawNumeric !== undefined && rawNumeric !== null ? String(rawNumeric) : '');
+      } else if (currentQuestion?.question_type === 'math_expression') {
+        setConfig({
+          ...currentConfig,
+          accepted_answers: currentAcceptedAnswers,
+          matching_mode: String(currentConfig.matching_mode || 'equivalent'),
+        });
+        setAcceptedAnswerDraft('');
+      } else {
+        setConfig(currentConfig);
+        setAcceptedAnswerDraft('');
+      }
       setMatchingPairs(currentMatchingPairs.length ? currentMatchingPairs : [addMatchingPair(1), addMatchingPair(2)]);
       setOrderingItems(currentOrdering.items.length ? currentOrdering.items : ['', '']);
       setOrderingIds(currentOrdering.items.length ? currentOrdering.ids : ['item-1', 'item-2']);
       setAcceptedAnswers(currentAcceptedAnswers);
-      setAcceptedAnswerDraft('');
       setBlankGroups(currentBlankGroups);
       setBlankDrafts(initialBlankDrafts);
       setTfCorrect(trueFalseChoice?.choice_text.toLowerCase() === 'false' ? 'false' : 'true');
@@ -356,7 +392,22 @@ export const QuestionEditor: React.FC = () => {
   function changeQuestionType(type: string) {
     setQuestionType(type);
     setChoices(initialChoices());
-    setConfig({});
+    if (type === 'numeric') {
+      setConfig({
+        tolerance: '0',
+        tolerance_type: 'absolute',
+        unit: '',
+        significant_figures: '',
+        matching_mode: 'equivalent',
+      });
+    } else if (type === 'math_expression') {
+      setConfig({
+        accepted_answers: [],
+        matching_mode: 'equivalent',
+      });
+    } else {
+      setConfig({});
+    }
     setMatchingPairs([addMatchingPair(1), addMatchingPair(2)]);
     setOrderingItems(['', '']);
     setOrderingIds(['item-1', 'item-2']);
@@ -429,6 +480,15 @@ export const QuestionEditor: React.FC = () => {
       studentConfig = { answer_format: 'blanks', blank_count: blankCount };
     } else if (questionType === 'essay') {
       studentConfig = { rubric: String(config.rubric || '') };
+    } else if (questionType === 'numeric') {
+      const sigFigsRaw = String(config.significant_figures ?? '').trim();
+      studentConfig = {
+        answer_format: 'numeric',
+        requires_unit: Boolean(String(config.unit || '').trim()),
+        ...(sigFigsRaw && Number.isInteger(Number(sigFigsRaw)) ? { significant_figures: Number(sigFigsRaw) } : {}),
+      };
+    } else if (questionType === 'math_expression') {
+      studentConfig = { answer_format: 'math_expression' };
     }
     return {
       id: parsedQuestionId ?? 0,
@@ -485,18 +545,134 @@ export const QuestionEditor: React.FC = () => {
       else if (parsedGroups.slice(0, blankCount).some((group) => !group.some((answer) => answer.trim()))) {
         next.blanks = 'Enter at least one accepted answer for each blank.';
       }
+    } else if (questionType === 'numeric') {
+      const numericRaw = String(config.raw_value ?? acceptedAnswerDraft ?? '').trim();
+      if (!isValidNumericInput(numericRaw)) {
+        next.numeric_value = 'Enter a valid numeric answer (e.g. 0.5 or 1/2).';
+      }
+      const tolRaw = String(config.tolerance ?? '').trim();
+      if (tolRaw && (!Number.isFinite(Number(tolRaw)) || Number(tolRaw) < 0)) {
+        next.numeric_tolerance = 'Tolerance must be 0 or greater.';
+      }
+      const sigFigsRaw = String(config.significant_figures ?? '').trim();
+      if (sigFigsRaw) {
+        const sigFigsNum = Number(sigFigsRaw);
+        if (!Number.isInteger(sigFigsNum) || sigFigsNum < 1 || sigFigsNum > 15) {
+          next.numeric_sig_figs = 'Significant figures must be a whole number between 1 and 15.';
+        }
+      }
+    } else if (questionType === 'math_expression') {
+      const existing = Array.isArray(config.accepted_answers)
+        ? (config.accepted_answers as unknown[]).filter((item): item is string => typeof item === 'string' && Boolean(item.trim()))
+        : [];
+      const all = [...existing, acceptedAnswerDraft.trim()].filter(Boolean);
+      if (!all.length) {
+        next.math_expressions = 'Enter at least one accepted math expression.';
+      }
     }
     return next;
   }
 
   function focusFirstError(next: Record<string, string>) {
-    const order = ['question_text', 'marks', 'negative_marks', 'choices', 'matching', 'ordering', 'accepted_answers', 'blanks'];
+    const order = [
+      'question_text',
+      'marks',
+      'negative_marks',
+      'choices',
+      'matching',
+      'ordering',
+      'accepted_answers',
+      'blanks',
+      'numeric_value',
+      'numeric_tolerance',
+      'numeric_sig_figs',
+      'math_expressions',
+    ];
     const field = order.find((name) => next[name]);
     if (!field) return;
     requestAnimationFrame(() => {
       const target = document.querySelector<HTMLElement>(`[data-error-field="${field}"]`);
       target?.focus();
     });
+  }
+
+  function buildAnswerKeyPayload(blankAnswers: string[][]): Record<string, unknown> {
+    if (questionType === 'multiple_choice') {
+      const completedChoices = choices.filter((choice) => choice.text.trim());
+      return {
+        choices: completedChoices.map((choice) => ({
+          id: choice.id,
+          text: choice.text.trim(),
+          is_correct: choice.isCorrect,
+        })),
+        config: { allow_multiple: completedChoices.filter((choice) => choice.isCorrect).length > 1 },
+      };
+    }
+    if (questionType === 'true_false') return { tf_correct: tfCorrect, config: {} };
+    if (questionType === 'matching') {
+      const pairs = matchingPairs.filter((pair) => pair.left.trim() && pair.right.trim()).map((pair) => ({
+        id: pair.id,
+        left_id: pair.left_id,
+        right_id: pair.right_id,
+        left: pair.left.trim(),
+        right: pair.right.trim(),
+      }));
+      return {
+        correct_answer: pairs.map((pair) => `${pair.left}=${pair.right}`).join('; '),
+        config: { pairs },
+      };
+    }
+    if (questionType === 'ordering') {
+      const rows = orderingItems.map((item, index) => ({ item: item.trim(), id: orderingIds[index] }))
+        .filter((row) => row.item);
+      return {
+        correct_answer: rows.map((row) => row.item).join('; '),
+        config: { items: rows.map((row) => row.item), item_ids: rows.map((row) => row.id) },
+      };
+    }
+    if (questionType === 'short_answer') {
+      const answers = [...acceptedAnswers, acceptedAnswerDraft.trim()].filter(Boolean);
+      return {
+        correct_answer: answers.join('; '),
+        config: { ...config, accepted_answers: answers },
+      };
+    }
+    if (questionType === 'fill_blank') {
+      return { config: { ...config, accepted_answers: [], blanks: blankAnswers } };
+    }
+    if (questionType === 'numeric') {
+      const rawValue = String(config.raw_value ?? acceptedAnswerDraft ?? '').trim();
+      const unit = String(config.unit || '').trim();
+      const tolRaw = String(config.tolerance ?? '0').trim();
+      const sigFigsRaw = String(config.significant_figures ?? '').trim();
+      return {
+        correct_answer: unit ? `${rawValue} ${unit}` : rawValue,
+        config: {
+          raw_value: rawValue,
+          value: rawValue,
+          tolerance: tolRaw ? Number(tolRaw) : 0,
+          tolerance_type: String(config.tolerance_type || 'absolute'),
+          unit,
+          significant_figures: sigFigsRaw ? Number(sigFigsRaw) : null,
+          matching_mode: String(config.matching_mode || 'equivalent'),
+        },
+      };
+    }
+    if (questionType === 'math_expression') {
+      const existing = Array.isArray(config.accepted_answers)
+        ? (config.accepted_answers as unknown[]).filter((item): item is string => typeof item === 'string' && Boolean(item.trim()))
+        : [];
+      const draft = acceptedAnswerDraft.trim();
+      const allExpressions = draft && !existing.includes(draft) ? [...existing, draft] : existing;
+      return {
+        correct_answer: allExpressions.join('; '),
+        config: {
+          accepted_answers: allExpressions,
+          matching_mode: String(config.matching_mode || 'equivalent'),
+        },
+      };
+    }
+    return { config: { ...config, rubric: String(config.rubric || '') } };
   }
 
   async function handleSave(mode: 'save' | 'add'): Promise<void> {
@@ -510,6 +686,7 @@ export const QuestionEditor: React.FC = () => {
       return;
     }
 
+    const answerPayload = buildAnswerKeyPayload(parsedBlankGroups);
     const payload: Record<string, unknown> = {
       question_type: questionType,
       question_text: questionText.trim(),
@@ -519,41 +696,8 @@ export const QuestionEditor: React.FC = () => {
       explanation: explanation.trim(),
       is_required: isRequired,
       tf_correct: tfCorrect,
+      ...answerPayload,
     };
-    if (questionType === 'multiple_choice') {
-      const completedChoices = choices.filter((choice) => choice.text.trim());
-      payload.choices = completedChoices.map((choice) => ({
-        id: choice.id,
-        text: choice.text.trim(),
-        is_correct: choice.isCorrect,
-      }));
-      payload.config = { allow_multiple: completedChoices.filter((choice) => choice.isCorrect).length > 1 };
-    } else if (questionType === 'true_false') {
-      payload.config = {};
-    } else if (questionType === 'matching') {
-      const pairs = matchingPairs.filter((pair) => pair.left.trim() && pair.right.trim()).map((pair) => ({
-        id: pair.id,
-        left_id: pair.left_id,
-        right_id: pair.right_id,
-        left: pair.left.trim(),
-        right: pair.right.trim(),
-      }));
-      payload.correct_answer = pairs.map((pair) => `${pair.left}=${pair.right}`).join('; ');
-      payload.config = { pairs };
-    } else if (questionType === 'ordering') {
-      const rows = orderingItems.map((item, index) => ({ item: item.trim(), id: orderingIds[index] }))
-        .filter((row) => row.item);
-      payload.correct_answer = rows.map((row) => row.item).join('; ');
-      payload.config = { items: rows.map((row) => row.item), item_ids: rows.map((row) => row.id) };
-    } else if (questionType === 'short_answer') {
-      const answers = [...acceptedAnswers, acceptedAnswerDraft.trim()].filter(Boolean);
-      payload.correct_answer = answers.join('; ');
-      payload.config = { ...config, accepted_answers: answers };
-    } else if (questionType === 'fill_blank') {
-      payload.config = { ...config, accepted_answers: [], blanks: parsedBlankGroups };
-    } else {
-      payload.config = { ...config, rubric: String(config.rubric || '') };
-    }
 
     setSaving(true);
     setError(null);
@@ -568,7 +712,13 @@ export const QuestionEditor: React.FC = () => {
         setExplanation('');
         setChoices(initialChoices());
         setTfCorrect('true');
-        setConfig({});
+        setConfig(
+          questionType === 'numeric'
+            ? { tolerance: '0', tolerance_type: 'absolute', unit: '', significant_figures: '', matching_mode: 'equivalent' }
+            : questionType === 'math_expression'
+              ? { accepted_answers: [], matching_mode: 'equivalent' }
+              : {}
+        );
         setMatchingPairs([addMatchingPair(1), addMatchingPair(2)]);
         setOrderingItems(['', '']);
         setOrderingIds(['item-1', 'item-2']);
@@ -597,8 +747,10 @@ export const QuestionEditor: React.FC = () => {
           : questionType === 'ordering' ? 'ordering'
             : questionType === 'short_answer' ? 'accepted_answers'
               : questionType === 'fill_blank' ? 'blanks'
-                : questionType === 'multiple_choice' || questionType === 'true_false' ? 'choices'
-                  : null;
+                : questionType === 'numeric' ? 'numeric_value'
+                  : questionType === 'math_expression' ? 'math_expressions'
+                    : questionType === 'multiple_choice' || questionType === 'true_false' ? 'choices'
+                      : null;
         const fieldMap: Record<string, string | null> = {
           question_text: 'question_text',
           marks: 'marks',
@@ -629,49 +781,9 @@ export const QuestionEditor: React.FC = () => {
   }
 
   function questionKeyPayload(blankAnswers: string[][]): Record<string, unknown> {
-    if (questionType === 'multiple_choice') {
-      const completedChoices = choices.filter((choice) => choice.text.trim());
-      return {
-        choices: completedChoices.map((choice) => ({
-          id: choice.id,
-          text: choice.text.trim(),
-          is_correct: choice.isCorrect,
-        })),
-        config: { allow_multiple: completedChoices.filter((choice) => choice.isCorrect).length > 1 },
-      };
-    }
+    const payload = buildAnswerKeyPayload(blankAnswers);
     if (questionType === 'true_false') return { tf_correct: tfCorrect };
-    if (questionType === 'matching') {
-      const pairs = matchingPairs.filter((pair) => pair.left.trim() && pair.right.trim()).map((pair) => ({
-        id: pair.id,
-        left_id: pair.left_id,
-        right_id: pair.right_id,
-        left: pair.left.trim(),
-        right: pair.right.trim(),
-      }));
-      return {
-        correct_answer: pairs.map((pair) => `${pair.left}=${pair.right}`).join('; '),
-        config: { pairs },
-      };
-    }
-    if (questionType === 'ordering') {
-      const rows = orderingItems.map((item, index) => ({ item: item.trim(), id: orderingIds[index] }))
-        .filter((row) => row.item);
-      return {
-        correct_answer: rows.map((row) => row.item).join('; '),
-        config: { items: rows.map((row) => row.item), item_ids: rows.map((row) => row.id) },
-      };
-    }
-    if (questionType === 'short_answer') {
-      const answers = [...acceptedAnswers, acceptedAnswerDraft.trim()].filter(Boolean);
-      return {
-        correct_answer: answers.join('; '),
-        config: { ...config, accepted_answers: answers },
-      };
-    }
-    return {
-      config: { ...config, accepted_answers: [], blanks: blankAnswers },
-    };
+    return payload;
   }
 
   function markQuestionKeySaved(blankAnswers: string[][]) {
@@ -695,6 +807,22 @@ export const QuestionEditor: React.FC = () => {
       saved.blankGroups = blankAnswers;
       saved.blankDrafts = blankDrafts;
       setBlankGroups(blankAnswers);
+    }
+    if (questionType === 'numeric') {
+      saved.config = config;
+      saved.acceptedAnswerDraft = acceptedAnswerDraft;
+    }
+    if (questionType === 'math_expression') {
+      const existing = Array.isArray(config.accepted_answers)
+        ? (config.accepted_answers as unknown[]).filter((item): item is string => typeof item === 'string' && Boolean(item.trim()))
+        : [];
+      const draft = acceptedAnswerDraft.trim();
+      const allExpressions = draft && !existing.includes(draft) ? [...existing, draft] : existing;
+      const nextConfig = { ...config, accepted_answers: allExpressions };
+      saved.config = nextConfig;
+      saved.acceptedAnswerDraft = '';
+      setConfig(nextConfig);
+      setAcceptedAnswerDraft('');
     }
     setBaseline(JSON.stringify(saved));
   }
@@ -740,11 +868,17 @@ export const QuestionEditor: React.FC = () => {
         <span className="stu-badge stu-badge--sky">Question preview</span>
         <span className="stu-badge stu-badge--muted">{liveQuestion.marks} {liveQuestion.marks === 1 ? 'mark' : 'marks'}</span>
       </div>
-      <div className="stu-exam-question-text">{liveQuestion.question_text}</div>
+      <div className="stu-exam-question-text"><MathText text={liveQuestion.question_text} /></div>
       {(() => {
         const Player = getQuestionType(questionType).Player;
         return <Player question={liveQuestion} response={previewResponse} onChange={updatePreviewResponse} />;
       })()}
+      {explanation.trim() && (
+        <div className="core-space--margin-top-3 core-space--padding-2 core-radius core-type--small stu-panel-alt" data-testid="preview-explanation">
+          <strong>Explanation: </strong>
+          <MathText text={explanation.trim()} />
+        </div>
+      )}
     </div>
   );
 
@@ -1000,6 +1134,21 @@ export const QuestionEditor: React.FC = () => {
                   <textarea id="question-rubric" className="core-field__input" rows={3} value={String(config.rubric || '')} onChange={(event) => setConfig((current) => ({ ...current, rubric: event.target.value }))} />
                 </div>
               )}
+
+              {(questionType === 'numeric' || questionType === 'math_expression') && (() => {
+                const Editor = getQuestionType(questionType).Editor;
+                return (
+                  <Editor
+                    questionType={questionType}
+                    config={config}
+                    onChange={setConfig}
+                    answerKey={acceptedAnswerDraft}
+                    onAnswerKeyChange={setAcceptedAnswerDraft}
+                    fieldErrors={fieldErrors}
+                    onClearFieldError={updateFieldError}
+                  />
+                );
+              })()}
             </div>
           </section>
 

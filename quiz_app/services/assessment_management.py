@@ -48,6 +48,8 @@ VALID_QUESTION_TYPES = [
     "matching",
     "ordering",
     "essay",
+    "numeric",
+    "math_expression",
 ]
 
 
@@ -790,7 +792,7 @@ def save_question(quiz, school, data, question=None):
         _sync_true_false(question, school, payload)
     elif question.question_type == "multiple_choice":
         _sync_multiple_choice(question, school, data)
-    elif question.question_type in {"short_answer", "fill_blank", "matching", "ordering"}:
+    elif question.question_type in {"short_answer", "fill_blank", "matching", "ordering", "numeric", "math_expression"}:
         _apply_text_answer(question, data)
     _validate_quiz_sections(quiz)
     quiz.calculate_total_marks()
@@ -1079,6 +1081,22 @@ def _validate_question_import_row(row):
         config = {"items": items}
     elif question_type == "essay":
         config = {"rubric": ""}
+    elif question_type == "numeric":
+        if not correct_answer:
+            errors.append({"field": "correct_answer", "message": "Provide a numeric answer (optionally followed by a unit)."})
+        else:
+            from ..question_types.maths import _split_numeric_and_unit
+
+            try:
+                num_part, unit_part = _split_numeric_and_unit(correct_answer)
+                config = {"raw_value": num_part, "value": num_part, "unit": unit_part}
+            except ValueError as error:
+                errors.append({"field": "correct_answer", "message": str(error)})
+    elif question_type == "math_expression":
+        answers = [answer.strip() for answer in correct_answer.split(";") if answer.strip()]
+        if not answers:
+            errors.append({"field": "correct_answer", "message": "Provide at least one accepted math expression."})
+        config = {"accepted_answers": answers}
 
     if question_type in VALID_QUESTION_TYPES and not errors:
         try:

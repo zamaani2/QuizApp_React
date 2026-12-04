@@ -161,12 +161,12 @@ class AuthenticatedWorkflowTests(TestCase):
         quiz_detail = self.client.get(reverse("quiz_app:quiz_detail", args=[self.quiz.pk]))
         self.assertRedirects(
             create_page,
-            f"/app/teacher/quizzes/{self.quiz.pk}/questions/new",
+            f"/app/teacher/questions/{self.quiz.pk}/new",
             fetch_redirect_response=False,
         )
         self.assertRedirects(
             import_page,
-            f"/app/teacher/quizzes/{self.quiz.pk}/questions/import",
+            f"/app/teacher/questions/{self.quiz.pk}/import",
             fetch_redirect_response=False,
         )
         self.assertRedirects(
@@ -388,7 +388,7 @@ class AuthenticatedWorkflowTests(TestCase):
         )
         self.assertRedirects(
             create_page,
-            f"/app/teacher/quizzes/{self.quiz.pk}/questions/new",
+            f"/app/teacher/questions/{self.quiz.pk}/new",
             fetch_redirect_response=False,
         )
 
@@ -410,7 +410,7 @@ class AuthenticatedWorkflowTests(TestCase):
         )
         self.assertRedirects(
             edit_page,
-            f"/app/teacher/quizzes/{self.quiz.pk}/questions/{question.pk}/edit",
+            f"/app/teacher/questions/{self.quiz.pk}/{question.pk}/edit",
             fetch_redirect_response=False,
         )
         edit_response = self.client.patch(
@@ -433,7 +433,7 @@ class AuthenticatedWorkflowTests(TestCase):
         )
         self.assertRedirects(
             delete_page,
-            f"/app/teacher/quizzes/{self.quiz.pk}",
+            f"/app/teacher/questions/{self.quiz.pk}",
             fetch_redirect_response=False,
         )
         ajax_delete = self.client.delete(
@@ -458,12 +458,12 @@ class AuthenticatedWorkflowTests(TestCase):
         grading = self.client.get(reverse("quiz_app:quiz_grading_list"))
         self.assertRedirects(
             import_page,
-            f"/app/teacher/quizzes/{self.quiz.pk}/questions/import",
+            f"/app/teacher/questions/{self.quiz.pk}/import",
             fetch_redirect_response=False,
         )
         self.assertRedirects(
             assignments,
-            "/app/teacher/quizzes",
+            "/app/teacher/assignments",
             fetch_redirect_response=False,
         )
         self.assertRedirects(
@@ -509,18 +509,17 @@ class AuthenticatedWorkflowTests(TestCase):
         )
 
         start_response = self.client.post(
-            reverse("quiz_app:student_quiz_start", args=[self.quiz.pk])
+            reverse("quiz_app:api_student_quiz_start", args=[self.quiz.pk]),
+            data={},
+            content_type="application/json",
         )
         attempt = QuizAttempt.objects.get(
             quiz=self.quiz,
             student=self.student,
             is_submitted=False,
         )
-        self.assertRedirects(
-            start_response,
-            reverse("quiz_app:student_quiz_take", args=[attempt.pk]),
-            fetch_redirect_response=False,
-        )
+        self.assertEqual(start_response.status_code, 200)
+        self.assertEqual(start_response.json()["attempt_id"], attempt.pk)
         take_page = self.client.get(
             reverse("quiz_app:student_quiz_take", args=[attempt.pk])
         )
@@ -531,11 +530,13 @@ class AuthenticatedWorkflowTests(TestCase):
         )
 
         save_response = self.client.post(
-            reverse("quiz_app:student_quiz_save", args=[attempt.pk]),
-            {
+            reverse("quiz_app:api_student_quiz_save", args=[attempt.pk]),
+            data={
                 "question_id": self.question.pk,
                 "choice_ids": [self.correct_choice.pk],
+                "client_sequence": 1,
             },
+            content_type="application/json",
         )
         self.assertEqual(save_response.status_code, 200, save_response.content)
         self.assertTrue(save_response.json()["success"])
@@ -550,17 +551,21 @@ class AuthenticatedWorkflowTests(TestCase):
         )
 
         first_submit = self.client.post(
-            reverse("quiz_app:student_quiz_submit", args=[attempt.pk])
+            reverse("quiz_app:api_student_quiz_submit", args=[attempt.pk]),
+            data={},
+            content_type="application/json",
         )
         attempt.refresh_from_db()
         submitted_at = attempt.submitted_at
         score = attempt.score
         second_submit = self.client.post(
-            reverse("quiz_app:student_quiz_submit", args=[attempt.pk])
+            reverse("quiz_app:api_student_quiz_submit", args=[attempt.pk]),
+            data={},
+            content_type="application/json",
         )
         attempt.refresh_from_db()
-        self.assertEqual(first_submit.status_code, 302)
-        self.assertEqual(second_submit.status_code, 302)
+        self.assertEqual(first_submit.status_code, 200)
+        self.assertEqual(second_submit.status_code, 200)
         self.assertTrue(attempt.is_submitted)
         self.assertEqual(attempt.submitted_at, submitted_at)
         self.assertEqual(attempt.score, score)

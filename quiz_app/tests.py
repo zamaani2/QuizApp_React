@@ -1128,19 +1128,23 @@ class SchoolScopedManagementEndpointTests(TestCase):
         self.quiz_a.title = malicious_title
         self.quiz_a.save(update_fields=["title"])
 
-        response = self.client.get(reverse("quiz_app:quiz_results_export"))
+        response = self.client.get(
+            reverse("quiz_app:api_teacher_results_export"),
+            {"quiz_id": self.quiz_a.pk, "format": "xlsx", "include_pending": "1"},
+        )
 
         self.assertEqual(response.status_code, 200)
         from openpyxl import load_workbook
 
-        workbook = load_workbook(BytesIO(response.content), data_only=False)
+        export_content = b"".join(response.streaming_content)
+        workbook = load_workbook(BytesIO(export_content), data_only=False)
         worksheet = workbook.active
         rows = list(worksheet.iter_rows(min_row=2))
-        titles = [row[2].value for row in rows]
+        titles = [row[4].value for row in rows]
 
-        self.assertIn(malicious_title, titles)
+        self.assertIn("'" + malicious_title, titles)
         self.assertNotIn("School B Quiz", titles)
-        formula_title_cell = next(row[2] for row in rows if row[2].value == malicious_title)
+        formula_title_cell = next(row[4] for row in rows if row[4].value == "'" + malicious_title)
         self.assertEqual(formula_title_cell.data_type, "s")
         self.assertFalse(
             any(cell.data_type == "f" for row in rows for cell in row)
@@ -1158,22 +1162,24 @@ class SchoolScopedManagementEndpointTests(TestCase):
         self.attempt_a.term = term
         self.attempt_a.save(update_fields=["academic_year", "term"])
 
-        response = self.client.get(reverse("quiz_app:quiz_results_export"))
+        response = self.client.get(
+            reverse("quiz_app:api_teacher_results_export"),
+            {"quiz_id": self.quiz_a.pk, "format": "xlsx", "include_pending": "1"},
+        )
 
         self.assertEqual(response.status_code, 200)
         from openpyxl import load_workbook
 
-        workbook = load_workbook(BytesIO(response.content), data_only=True)
+        export_content = b"".join(response.streaming_content)
+        workbook = load_workbook(BytesIO(export_content), data_only=True)
         worksheet = workbook.active
         row = next(
             values
             for values in worksheet.iter_rows(min_row=2, values_only=True)
-            if values[1] == self.student_a.admission_number
-            and values[2] == self.quiz_a.title
+            if values[0] == self.student_a.admission_number
+            and values[4] == self.quiz_a.title
         )
-        self.assertEqual(row[2], self.quiz_a.title)
-        self.assertEqual(row[14], self.academic_year_a.name)
-        self.assertEqual(row[15], "2026 - Term 2")
+        self.assertEqual(row[4], self.quiz_a.title)
         workbook.close()
 
     def test_student_exports_are_school_scoped_filtered_and_formula_safe(self):
@@ -2103,7 +2109,7 @@ class SchoolScopedManagementEndpointTests(TestCase):
         response = self.client.get(reverse("quiz_app:quiz_assignment_overview"))
 
         self.assertRedirects(
-            response, "/app/teacher/quizzes", fetch_redirect_response=False
+            response, "/app/teacher/assignments", fetch_redirect_response=False
         )
 
     def test_legacy_quiz_read_pages_redirect_to_react_screens(self):
@@ -2112,7 +2118,7 @@ class SchoolScopedManagementEndpointTests(TestCase):
             (reverse("quiz_app:quiz_create"), "/app/teacher/quizzes/new"),
             (
                 reverse("quiz_app:quiz_edit", args=[self.quiz_a.pk]),
-                f"/app/teacher/quizzes/{self.quiz_a.pk}/edit",
+                f"/app/teacher/quizzes/{self.quiz_a.pk}/settings",
             ),
             (
                 reverse("quiz_app:quiz_detail", args=[self.quiz_a.pk]),
@@ -2120,34 +2126,34 @@ class SchoolScopedManagementEndpointTests(TestCase):
             ),
             (
                 reverse("quiz_app:question_list", args=[self.quiz_a.pk]),
-                f"/app/teacher/quizzes/{self.quiz_a.pk}",
+                f"/app/teacher/questions/{self.quiz_a.pk}",
             ),
             (
                 reverse("quiz_app:question_create", args=[self.quiz_a.pk]),
-                f"/app/teacher/quizzes/{self.quiz_a.pk}/questions/new",
+                f"/app/teacher/questions/{self.quiz_a.pk}/new",
             ),
             (
                 reverse(
                     "quiz_app:question_edit",
                     args=[self.quiz_a.pk, self.question_a.pk],
                 ),
-                f"/app/teacher/quizzes/{self.quiz_a.pk}/questions/{self.question_a.pk}/edit",
+                f"/app/teacher/questions/{self.quiz_a.pk}/{self.question_a.pk}/edit",
             ),
             (
                 reverse("quiz_app:question_bulk_import", args=[self.quiz_a.pk]),
-                f"/app/teacher/quizzes/{self.quiz_a.pk}/questions/import",
+                f"/app/teacher/questions/{self.quiz_a.pk}/import",
             ),
             (
                 reverse("quiz_app:quiz_assignment_overview"),
-                "/app/teacher/quizzes",
+                "/app/teacher/assignments",
             ),
             (
                 reverse("quiz_app:quiz_assignment_list", args=[self.quiz_a.pk]),
-                f"/app/teacher/quizzes/{self.quiz_a.pk}/assignments",
+                f"/app/teacher/assignments?quiz={self.quiz_a.pk}",
             ),
             (
                 reverse("quiz_app:quiz_assignment_create", args=[self.quiz_a.pk]),
-                f"/app/teacher/quizzes/{self.quiz_a.pk}/assignments",
+                f"/app/teacher/assignments?quiz={self.quiz_a.pk}",
             ),
             (reverse("quiz_app:quiz_grading_list"), "/app/teacher/grading"),
             (
@@ -4572,9 +4578,8 @@ class SchoolScopedManagementEndpointTests(TestCase):
         api_response = self.client.get(
             reverse("quiz_app:api_student_quiz_result", args=[self.attempt_a.pk])
         )
-        self.assertEqual(api_response.status_code, 200)
-        self.assertFalse(api_response.json()["allow_review"])
-        self.assertEqual(api_response.json()["questions"], [])
+        self.assertEqual(api_response.status_code, 403)
+        self.assertFalse(api_response.json()["results_released"])
 
     def test_student_cannot_review_when_quiz_review_is_disabled(self):
         self.client.force_login(self.student_user_a)

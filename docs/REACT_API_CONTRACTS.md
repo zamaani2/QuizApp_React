@@ -659,7 +659,7 @@ Teacher and school-admin quiz, question, assignment, and grading writes use the 
 | `GET` | `/api/v1/teacher/grading/{attempt_id}/` | Read submitted responses requiring manual grading, with question type, attempt-snapshot marks, and the student's answer |
 | `GET` | `/api/v1/teacher/grading/{attempt_id}/?include_auto=1` | Include all responses with `auto_marks_awarded` and an `overridden` flag, allowing teachers to review or override auto-graded answers |
 
-Manual grading includes essays and responses whose attempt snapshot has no usable answer key. Matching, ordering, choice, short-answer, and fill-blank questions with valid keys remain automatically graded and do not enter the queue.
+Manual grading includes essays and responses whose attempt snapshot has no usable answer key. Matching, ordering, choice, short-answer, fill-blank, numeric, and math-expression questions with valid keys remain automatically graded and do not enter the queue.
 
 When `show_results_immediately` is false and `results_released_at` is null, results stay hidden until explicitly released, except that an individual attempt becomes visible to its student once all its manual responses have been graded. Pending manual attempts and automatically graded attempts remain hidden until the teacher releases results. Student attempt lists, quiz summaries, submission responses, and progress metrics follow the same per-attempt visibility. Releasing results sets the timestamp once. Changing the immediate-results setting clears that timestamp. `show_correct_answers` and `allow_review` continue to determine which details are available after results are visible. `pass_percentage` remains the write contract; a total-mark recalculation keeps `passing_marks` synchronized.
 
@@ -669,8 +669,8 @@ Quiz `total_marks` is recalculated after question create, update, delete, duplic
 - `POST /api/v1/teacher/quizzes/{id}/questions/import/` accepts multipart fields `import_file` (CSV or XLSX, maximum 5 MB), optional `dry_run=true`, and optional `skip_invalid=true`. Files are limited to 5,000 data rows and 64 columns.
 - A dry run creates no questions and returns `{ "rows": [{ "row", "status", "type", "text_preview", "errors": [{ "field", "message" }] }], "summary": { "total", "valid", "invalid" } }`.
 - A real import with invalid rows and no `skip_invalid=true` returns `400 INVALID_IMPORT_ROWS` and creates nothing. With `skip_invalid=true`, only valid rows are created; the response includes `imported`, `skipped`, `rows`, and `summary`.
-- Import is restricted to the staff member's writable quiz and school. Supported question types are `multiple_choice`, `true_false`, `short_answer`, `fill_blank`, `matching`, `ordering`, and `essay`.
-- The template columns are `question_text`, `question_type`, `marks`, `difficulty`, `correct_answer`, `choice1`–`choice4`, and `explanation`. Multiple-choice correct answers are 1-based choice numbers or exact choice text (comma-separated for multiple correct choices); short-answer aliases use `;` or `|`; fill-blank answer groups use `;` with alternatives separated by `|`; matching pairs and ordering items use `;`.
+- Import is restricted to the staff member's writable quiz and school. Supported question types are `multiple_choice`, `true_false`, `short_answer`, `fill_blank`, `matching`, `ordering`, `essay`, `numeric`, and `math_expression`.
+- The template columns are `question_text`, `question_type`, `marks`, `difficulty`, `correct_answer`, `choice1`–`choice4`, and `explanation`. Multiple-choice correct answers are 1-based choice numbers or exact choice text (comma-separated for multiple correct choices); short-answer aliases use `;` or `|`; fill-blank answer groups use `;` with alternatives separated by `|`; matching pairs and ordering items use `;`; numeric accepts a value with optional trailing unit (e.g. `19.6 m/s`); math_expression accepts expressions separated by `;`.
 - Quiz-scoped CSV and XLSX templates remain available at `/quizzes/{id}/questions/import-template/csv/` and `/quizzes/{id}/questions/import-template/xlsx/`; both require staff access to the quiz.
 
 #### Choose-N and snapshot rules
@@ -917,8 +917,11 @@ Quiz `total_marks` is recalculated after question create, update, delete, duplic
 For other registered types, the same payload uses display-only configuration:
 matching questions expose independent left-side pairs and shuffled
 `right_options`; ordering questions expose a shuffled list of `{id, text}`
-items; fill-in-the-blank questions expose only `blank_count`. These settings
-never contain a correctness flag or correct-answer mapping.
+items; fill-in-the-blank questions expose only `blank_count`; numeric questions
+expose `answer_format: "numeric"`, `requires_unit`, and optional
+`significant_figures` (never the answer value, unit, or tolerance);
+math-expression questions expose `answer_format: "math_expression"`. These
+settings never contain a correctness flag or correct-answer mapping.
 
 ### 5.6 Save Question Response / Autosave (`POST /api/v1/student/attempts/<int:attempt_id>/save/`)
 - **Method:** `POST`

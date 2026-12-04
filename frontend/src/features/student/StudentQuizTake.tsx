@@ -11,6 +11,7 @@ import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 import { TimerPill } from '../../components/common/TimerPill';
 import { Alert } from '../../components/common/Alert';
 import { Button } from '../../components/common/Button';
+import { MathText } from '../../components/common/MathText';
 import { Modal } from '../../components/common/Modal';
 import { getQuestionType, isQuestionAnswered } from '../../question-types';
 import { ApiError } from '../../types';
@@ -1259,7 +1260,7 @@ export const StudentQuizTake: React.FC = () => {
                 </div>
                 {!isPassageCollapsed && (
                   <div className="stu-exam-stimulus__content">
-                    {activeGroup.stimulus_text}
+                    <MathText text={activeGroup.stimulus_text} />
                   </div>
                 )}
               </aside>
@@ -1279,7 +1280,7 @@ export const StudentQuizTake: React.FC = () => {
               className="stu-exam-question-text"
               data-testid="question-heading"
             >
-              {currentQuestion.question_text.replace(/_{5,}/g, '__________')}
+              <MathText text={currentQuestion.question_text.replace(/_{5,}/g, '__________')} />
             </h2>
 
             {currentAnswer && (() => {

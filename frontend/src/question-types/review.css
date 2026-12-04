@@ -144,3 +144,138 @@ ol.question-review__list {
     flex-direction: column;
   }
 }
+
+.math-display {
+  display: block;
+  margin: 0.65rem 0;
+  overflow-x: auto;
+  text-align: center;
+}
+
+.math-inline {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.math-fallback {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.9em;
+}
+
+.math-fallback--display {
+  display: block;
+  margin: 0.5rem 0;
+  text-align: center;
+}
+
+.math-answer-field {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.math-answer-field__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.math-answer-field__label {
+  margin: 0;
+}
+
+.math-answer-field__hint {
+  margin: 0;
+  color: var(--qa-text-muted, #64748b);
+  font-size: 0.875rem;
+}
+
+.math-answer-field__keypad-toggle {
+  font-size: 0.875rem;
+  min-height: 44px;
+  padding: 0.35rem 0.75rem;
+}
+
+.math-keypad {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
+  gap: 0.4rem;
+  padding: 0.6rem;
+  border: 1px solid var(--qa-border, #e0eef8);
+  border-radius: var(--qa-radius-md, 12px);
+  background: var(--qa-surface-alt, #f8fafc);
+}
+
+.math-keypad__key {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--qa-border, #cbd5e1);
+  border-radius: var(--qa-radius-sm, 8px);
+  background: var(--qa-surface, #ffffff);
+  color: var(--qa-text-main, #0f2942);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.math-keypad__key:hover,
+.math-keypad__key:focus-visible {
+  border-color: var(--qa-sky, #0284c7);
+  background: var(--qa-sky-subtle, #f0f9ff);
+}
+
+.math-answer-field__preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid var(--qa-border, #e0eef8);
+  border-radius: var(--qa-radius-sm, 8px);
+  background: var(--qa-surface-alt, #f8fafc);
+}
+
+.math-answer-field__preview-label {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--qa-text-muted, #64748b);
+}
+
+.math-answer-field__preview-value {
+  font-size: 1rem;
+  color: var(--qa-text-main, #0f2942);
+  overflow-x: auto;
+}
+
+.stu-exam-numeric {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.stu-exam-numeric__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+@media (max-width: 480px) {
+  .stu-exam-numeric__grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.question-editor-math-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem 1rem;
+}
+
+@media (max-width: 639px) {
+  .question-editor-math-grid {
+    grid-template-columns: 1fr;
+  }
+}

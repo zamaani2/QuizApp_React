@@ -3141,6 +3141,11 @@ def _answer_data_has_answer(question_type, answer_data, choice_ids=None):
         return bool(answer_data.get("matches"))
     if question_type == "ordering":
         return bool(answer_data.get("items"))
+    if question_type == "numeric":
+        return bool(
+            str(answer_data.get("text") or "").strip()
+            or str(answer_data.get("value") or "").strip()
+        )
     value = answer_data.get("text")
     if isinstance(value, (list, tuple)):
         return any(str(item or "").strip() for item in value)

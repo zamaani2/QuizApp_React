@@ -1,5 +1,14 @@
 import React from 'react';
 import './review.css';
+import { MathText } from '../components/common/MathText';
+import {
+  MathExpressionEditor,
+  MathExpressionPlayer,
+  MathExpressionReview,
+  NumericEditor,
+  NumericPlayer,
+  NumericReview,
+} from './MathQuestionTypes';
 import type {
   StudentQuestionResponse,
   StudentReviewChoice,
@@ -14,6 +23,8 @@ export interface QuestionTypeEditorProps {
   onChange: (config: QuestionConfig) => void;
   answerKey: string;
   onAnswerKeyChange: (value: string) => void;
+  fieldErrors?: Record<string, string>;
+  onClearFieldError?: (field: string) => void;
 }
 
 export interface QuestionTypePlayerProps {
@@ -138,7 +149,7 @@ const ChoicePlayer: React.FC<QuestionTypePlayerProps> = ({
             className={`stu-exam-choice ${selected ? 'stu-exam-choice--selected' : ''}`}
           >
             {control}
-            <span className="stu-exam-choice__label">{choice.choice_text}</span>
+            <span className="stu-exam-choice__label"><MathText text={choice.choice_text} /></span>
           </label>
         );
       })}
@@ -365,7 +376,7 @@ const ChoiceReview: React.FC<QuestionTypeReviewProps> = ({
               : '';
         return (
           <div key={choice.id} className={`question-review__choice ${choiceState}`}>
-            <span>{choice.choice_text}</span>
+            <span><MathText text={choice.choice_text} /></span>
             <div className="question-review__badges">
               {choice.is_selected && <span className="question-review__badge question-review__badge--muted">Your answer</span>}
               {showCorrectAnswers && choice.is_correct && <span className="question-review__badge question-review__badge--success">Correct answer</span>}
@@ -432,6 +443,13 @@ const textAnswered = (response: StudentQuestionResponse) => {
     ? answer.trim().length > 0
     : Array.isArray(answer) ? answer.some((item) => String(item).trim()) : Boolean(response.text_answer?.trim());
 };
+const numericAnswered = (response: StudentQuestionResponse) => {
+  const answer = response.answer_data?.text;
+  const value = (response.answer_data as Record<string, unknown> | undefined)?.value;
+  if (typeof value === 'string' && value.trim().length > 0) return true;
+  if (typeof answer === 'string' && answer.trim().length > 0) return true;
+  return Boolean(response.text_answer?.trim());
+};
 const choiceAnswered = (response: StudentQuestionResponse) =>
   Boolean(response.selected_choice_id !== null
     || response.selected_choice_ids?.length
@@ -485,6 +503,18 @@ export const questionTypeRegistry: Record<string, QuestionTypeDefinition> = {
     Editor: AnswerKeyEditor,
     Player: TextPlayer,
     Review: DefaultReview,
+    isAnswered: textAnswered,
+  },
+  numeric: {
+    Editor: NumericEditor,
+    Player: NumericPlayer,
+    Review: NumericReview,
+    isAnswered: numericAnswered,
+  },
+  math_expression: {
+    Editor: MathExpressionEditor,
+    Player: MathExpressionPlayer,
+    Review: MathExpressionReview,
     isAnswered: textAnswered,
   },
 };

@@ -12,8 +12,9 @@ import type { QuizListItem, QuizDetailData, QuestionDetailItem } from '../../typ
 import { questionTypeRegistry } from '../../question-types';
 import { Alert } from '../../components/common/Alert';
 import { Button } from '../../components/common/Button';
-import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
+import { LoadingSpinner } from '../../components/common/LoadingSpinner';
+import { MathText } from '../../components/common/MathText';
 import { SectionsDrawer } from './SectionsDrawer';
 
 function formatTypeLabel(type: string): string {
@@ -26,6 +27,14 @@ function formatTypeLabel(type: string): string {
 function isAnswerKeyMissing(q: QuestionDetailItem): boolean {
   if (q.question_type === 'multiple_choice' || q.question_type === 'true_false') {
     return !q.choices || q.choices.length === 0 || !q.choices.some((c) => c.is_correct);
+  }
+  if (q.question_type === 'numeric') {
+    const val = q.config?.value;
+    return (val === undefined || val === null || val === '') && !q.correct_answer_text;
+  }
+  if (q.question_type === 'math_expression') {
+    const accepted = Array.isArray(q.config?.accepted_answers) ? q.config.accepted_answers : [];
+    return accepted.length === 0 && !q.correct_answer_text;
   }
   if (
     q.question_type === 'short_answer' ||
@@ -488,6 +497,8 @@ export const QuizQuestionsPage: React.FC = () => {
                     <option value="matching">Matching</option>
                     <option value="ordering">Ordering</option>
                     <option value="essay">Essay</option>
+                    <option value="numeric">Numeric</option>
+                    <option value="math_expression">Math Expression</option>
                   </select>
 
                   <input
@@ -662,7 +673,7 @@ export const QuizQuestionsPage: React.FC = () => {
                         }}
                         onClick={() => toggleExpand(q.id)}
                       >
-                        <span className="quiz-question-clamp">{q.question_text}</span>
+                        <span className="quiz-question-clamp"><MathText text={q.question_text} /></span>
                       </button>
 
                       {/* Badges */}
@@ -760,8 +771,16 @@ export const QuizQuestionsPage: React.FC = () => {
                       <div className="core-border--top core-surface--light core-space--padding-3">
                         {ReviewComponent ? (
                           <ReviewComponent
-                            answer={q.correct_answer_text}
-                            correctAnswer={q.correct_answer_text}
+                            answer={
+                              q.question_type === 'math_expression' && Array.isArray(q.config?.accepted_answers)
+                                ? (q.config.accepted_answers as string[]).join('; ')
+                                : q.correct_answer_text
+                            }
+                            correctAnswer={
+                              q.question_type === 'math_expression' && Array.isArray(q.config?.accepted_answers)
+                                ? q.config.accepted_answers
+                                : q.correct_answer_text
+                            }
                             choices={q.choices?.map((c) => ({
                               id: c.id,
                               choice_text: c.choice_text,
@@ -777,7 +796,7 @@ export const QuizQuestionsPage: React.FC = () => {
                         )}
                         {q.explanation && (
                           <div className="core-alert core-alert--light core-space--margin-top-2 core-type--small core-space--margin-bottom-0">
-                            <strong>Explanation: </strong> {q.explanation}
+                            <strong>Explanation: </strong> <MathText text={q.explanation} />
                           </div>
                         )}
                       </div>
