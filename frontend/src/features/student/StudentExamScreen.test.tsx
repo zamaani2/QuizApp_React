@@ -145,9 +145,12 @@ describe('S-2: Exam Screen Specification', () => {
 
       await renderExam(buildTakeData(), fetchMock);
       const syncStatus = screen.getByTestId('student-sync-status');
+      const progress = screen.getByRole('progressbar', { name: 'Quiz completion progress' });
       expect(syncStatus).toHaveTextContent('Saved');
+      expect(progress).toHaveAttribute('aria-valuenow', '0');
 
       fireEvent.click(screen.getByRole('radio', { name: 'Accra' }));
+      expect(progress).toHaveAttribute('aria-valuenow', '50');
       await waitFor(() => expect(syncStatus).toHaveTextContent('Saving'));
 
       resolveSave?.({
@@ -278,6 +281,18 @@ describe('S-2: Exam Screen Specification', () => {
       const overallTimer = screen.getByTestId('overall-timer');
       expect(overallTimer).toBeInTheDocument();
       expect(overallTimer).toHaveTextContent(/Overall 30:00/);
+    });
+
+    it('clearly identifies untimed exams without presenting a countdown timer', async () => {
+      await renderExam(buildTakeData({
+        attempt_deadline_at: null,
+        time_remaining_seconds: null,
+      }));
+
+      const timerPill = screen.getByTestId('quiz-timer');
+      expect(timerPill).toHaveTextContent('Untimed');
+      expect(timerPill).toHaveAttribute('aria-label', 'Quiz is untimed');
+      expect(timerPill).not.toHaveAttribute('role', 'timer');
     });
   });
 
@@ -517,6 +532,64 @@ describe('S-2: Exam Screen Specification', () => {
       expect(screen.queryByRole('heading', { name: 'Review and Submit' })).not.toBeInTheDocument();
       expect(screen.getByTestId('question-heading')).toHaveTextContent('What is the capital of Ghana?');
     });
+
+    it('submits after review confirmation and navigates to results on success', async () => {
+      const fetchMock = vi.fn().mockImplementation((url: string) => {
+        if (url.includes('/submit/')) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              success: true,
+              attempt_id: 501,
+              score: 5,
+              total_marks: 5,
+              percentage: 100,
+              is_passed: true,
+              results_available: true,
+              message: 'Submitted',
+            }),
+          } as Response);
+        }
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => buildTakeData(),
+        } as Response);
+      }) as typeof fetch;
+
+      global.fetch = fetchMock;
+      render(
+        <MemoryRouter initialEntries={['/student/take/501']}>
+          <Routes>
+            <Route path="/student/take/:attemptId" element={<StudentQuizTake />} />
+            <Route
+              path="/student/attempts/:attemptId/result"
+              element={<div data-testid="result-route">Results</div>}
+            />
+          </Routes>
+        </MemoryRouter>
+      );
+
+      await screen.findByText('West African Geography Examination');
+      expect(fetchMock).not.toHaveBeenCalledWith(
+        expect.stringContaining('/submit/'),
+        expect.anything()
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Review and submit' }));
+      expect(screen.getByRole('heading', { name: 'Review and Submit' })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Submit exam' }));
+
+      expect(await screen.findByTestId('result-route')).toHaveTextContent('Results');
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining('/submit/'),
+        expect.objectContaining({ method: 'POST' })
+      );
+      expect(localStorage.getItem('quiz_draft_501')).toBeNull();
+    });
   });
 
   describe('Session Auth Required, Time Expiry, and Choose-N Review', () => {
@@ -733,9 +806,13 @@ describe('S-2: Exam Screen Specification', () => {
     it('disables animation pulsing under prefers-reduced-motion in student.css', () => {
       const cssPath = path.resolve(__dirname, 'student.css');
       const cssContent = fs.readFileSync(cssPath, 'utf8');
+      const baseCssContent = fs.readFileSync(path.resolve(__dirname, '../../index.css'), 'utf8');
 
       expect(cssContent).toMatch(/@media\s*\(\s*prefers-reduced-motion:\s*reduce\s*\)/);
       expect(cssContent).toMatch(/animation:\s*none\s*!important/);
+      expect(cssContent).toMatch(/\.stu-app-shell,\s*\.stu-app-shell \*,\s*\.stu-app-shell \*::before/);
+      expect(cssContent).not.toMatch(/^\s*\*,\s*$/m);
+      expect(baseCssContent).toMatch(/html\s*\{\s*scroll-behavior:\s*auto\s*!important;/);
     });
 
     it('verifies choices have at least 56px height and touch targets meet 44px minimum', () => {
@@ -750,6 +827,17 @@ describe('S-2: Exam Screen Specification', () => {
       expect(cssContent).toMatch(/\.stu-exam-clear-btn\s*\{[^}]*min-height:\s*44px/);
       expect(cssContent).toMatch(/\.stu-palette-btn\s*\{[^}]*min-height:\s*44px/);
       expect(cssContent).toMatch(/\.stu-exam-question-text\s*\{[^}]*font-size:\s*20px/);
+    });
+
+    it('uses semantic answer-state colors and reflows exam controls on narrow screens', () => {
+      const cssPath = path.resolve(__dirname, 'student.css');
+      const cssContent = fs.readFileSync(cssPath, 'utf8');
+
+      expect(cssContent).toMatch(/\.stu-palette-btn--answered\s*\{[^}]*background-color:\s*var\(--stu-success-bg\)/);
+      expect(cssContent).toMatch(/\.stu-palette-btn--unanswered\s*\{[^}]*color:\s*var\(--stu-text-body\)/);
+      expect(cssContent).toMatch(/\.stu-palette-btn--flagged\s*\{[^}]*background-color:\s*var\(--stu-warning-bg\)/);
+      expect(cssContent).toMatch(/@media\s*\(\s*max-width:\s*480px\s*\)[\s\S]*?\.stu-exam-top-bar__row1\s*\{[^}]*grid-template-areas:/);
+      expect(cssContent).toMatch(/\.stu-exam-bottom-bar \.stu-exam-navigator-btn\s*\{[^}]*min-width:\s*0/);
     });
   });
 });

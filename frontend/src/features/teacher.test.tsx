@@ -64,7 +64,13 @@ describe('Phase 4 Teacher Feature Components', () => {
       );
 
       expect(
-        await screen.findByRole('heading', { name: 'Prof. Minerva McGonagall — Home' })
+        await screen.findByRole('heading', {
+          name: 'Prof. Minerva McGonagall — Home',
+          level: 1,
+        })
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('navigation', { name: 'Quick teaching shortcuts' })
       ).toBeInTheDocument();
 
       expect(screen.getByText('12')).toBeInTheDocument();
@@ -87,6 +93,7 @@ describe('Phase 4 Teacher Feature Components', () => {
       const loadingContainer = document.querySelector('[aria-busy="true"]');
       expect(loadingContainer).toBeInTheDocument();
       expect(loadingContainer).toHaveClass('teacher-dashboard__loading');
+      expect(screen.getByRole('status')).toHaveTextContent('Loading teacher dashboard');
     });
 
     it('renders empty states when there are no recent quizzes and attempts', async () => {
@@ -135,6 +142,11 @@ describe('Phase 4 Teacher Feature Components', () => {
       await waitFor(() => {
         expect(screen.getByText('Network error loading dashboard')).toBeInTheDocument();
       });
+      expect(
+        screen.getByRole('heading', { name: 'Teacher dashboard unavailable' })
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+      expect(screen.queryByText('My Quizzes')).not.toBeInTheDocument();
 
       const dismissBtn = screen.getByRole('button', { name: /close|dismiss/i });
       fireEvent.click(dismissBtn);

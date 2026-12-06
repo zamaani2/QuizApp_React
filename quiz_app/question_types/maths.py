@@ -2,8 +2,8 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from fractions import Fraction
 import math
+import multiprocessing
 import re
-import threading
 
 import sympy
 
@@ -541,33 +541,62 @@ def _compare_sympy_objects(expected, submitted) -> bool:
     return expected.equals(submitted) is True
 
 
+def _compare_math_expressions(expected_raw: str, submitted_raw: str) -> bool:
+    expected_expr = parse_math_expression(expected_raw)
+    submitted_expr = parse_math_expression(submitted_raw)
+    return _compare_sympy_objects(expected_expr, submitted_expr)
+
+
+def _process_call(connection, function, args):
+    try:
+        connection.send((True, function(*args)))
+    except Exception as error:
+        connection.send((False, str(error)))
+    finally:
+        connection.close()
+
+
+def _run_with_timeout(function, args: tuple, timeout: float):
+    context = multiprocessing.get_context("spawn")
+    parent_connection, child_connection = context.Pipe(duplex=False)
+    process = context.Process(
+        target=_process_call,
+        args=(child_connection, function, args),
+        daemon=True,
+    )
+    process.start()
+    child_connection.close()
+    try:
+        if not parent_connection.poll(timeout):
+            raise MathEvaluationTimeoutError(
+                f"Expression equivalence check exceeded {timeout}s time limit."
+            )
+        succeeded, result = parent_connection.recv()
+        if not succeeded:
+            raise ValueError(result)
+        return result
+    finally:
+        parent_connection.close()
+        if process.is_alive():
+            process.terminate()
+        process.join(timeout=0.1)
+        if process.is_alive():
+            process.kill()
+            process.join()
+        process.close()
+
+
 def are_expressions_equivalent(
     expected_raw: str,
     submitted_raw: str,
     timeout: float = DEFAULT_SYMPY_TIMEOUT_SECONDS,
 ) -> bool:
     """Check symbolic equivalence of two expressions behind the restricted parser with a time limit."""
-    expected_expr = parse_math_expression(expected_raw)
-    submitted_expr = parse_math_expression(submitted_raw)
-
-    result_box: dict[str, object] = {}
-
-    def _worker():
-        try:
-            result_box["equal"] = _compare_sympy_objects(expected_expr, submitted_expr)
-        except Exception as exc:  # pragma: no cover - defensive fallback
-            result_box["error"] = exc
-
-    thread = threading.Thread(target=_worker, daemon=True)
-    thread.start()
-    thread.join(timeout=timeout)
-    if thread.is_alive():
-        raise MathEvaluationTimeoutError(
-            f"Expression equivalence check exceeded {timeout}s time limit."
-        )
-    if "error" in result_box:
-        raise ValueError(str(result_box["error"]))
-    return bool(result_box.get("equal", False))
+    return bool(_run_with_timeout(
+        _compare_math_expressions,
+        (expected_raw, submitted_raw),
+        timeout,
+    ))
 
 
 def _canonical_strict_expr(raw: str) -> str:

@@ -38,12 +38,12 @@ export interface MetricCardSkeletonProps extends HTMLAttributes<HTMLDivElement> 
 
 export const MetricCardSkeleton = ({ className, ...props }: MetricCardSkeletonProps) => (
   <div
+    {...props}
     className={cn(
       'rounded-xl border border-[var(--qa-border,#e2e8f0)] bg-[var(--qa-surface,#ffffff)] p-5 shadow-xs',
       className
     )}
     aria-hidden="true"
-    {...props}
   >
     <div className="flex items-center justify-between gap-2">
       <Skeleton className="h-4 w-24" />
@@ -70,12 +70,12 @@ export const DashboardPanelSkeleton = ({
   ...props
 }: DashboardPanelSkeletonProps) => (
   <div
+    {...props}
     className={cn(
       'rounded-xl border border-[var(--qa-border,#e2e8f0)] bg-[var(--qa-surface,#ffffff)] p-6 shadow-xs',
       className
     )}
     aria-hidden="true"
-    {...props}
   >
     <div className="mb-5 flex items-center justify-between">
       <div className="space-y-1.5">
@@ -111,12 +111,12 @@ export const AssessmentCardSkeleton = ({
   ...props
 }: AssessmentCardSkeletonProps) => (
   <div
+    {...props}
     className={cn(
       'rounded-xl border border-[var(--qa-border,#e2e8f0)] bg-[var(--qa-surface,#ffffff)] p-5 shadow-xs flex flex-col justify-between gap-4',
       className
     )}
     aria-hidden="true"
-    {...props}
   >
     <div className="space-y-2">
       <div className="flex items-start justify-between gap-3">
@@ -155,9 +155,9 @@ export const DataTableSkeleton = ({
   ...props
 }: DataTableSkeletonProps) => (
   <div
+    {...props}
     className={cn('w-full space-y-4', className)}
     aria-hidden="true"
-    {...props}
   >
     {searchable && (
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -212,12 +212,12 @@ export const ProfileSummarySkeleton = ({
   ...props
 }: ProfileSummarySkeletonProps) => (
   <div
+    {...props}
     className={cn(
       'rounded-xl border border-[var(--qa-border,#e2e8f0)] bg-[var(--qa-surface,#ffffff)] p-6 shadow-xs flex flex-col items-center text-center',
       className
     )}
     aria-hidden="true"
-    {...props}
   >
     <Skeleton shape="circular" className="h-20 w-20 mb-3" />
     <Skeleton className="h-6 w-44 mb-1.5" />
@@ -242,12 +242,12 @@ export const ResultsPanelSkeleton = ({
   ...props
 }: ResultsPanelSkeletonProps) => (
   <div
+    {...props}
     className={cn(
       'rounded-xl border border-[var(--qa-border,#e2e8f0)] bg-[var(--qa-surface,#ffffff)] p-6 shadow-xs text-center space-y-4',
       className
     )}
     aria-hidden="true"
-    {...props}
   >
     <Skeleton shape="circular" className="h-24 w-24 mx-auto" />
     <div className="space-y-1">

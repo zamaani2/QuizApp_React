@@ -67,7 +67,7 @@ export const StudentProfileView: React.FC = () => {
   const { personal, academic, enrollments, stats } = data;
 
   return (
-    <div data-testid="student-profile">
+    <div data-testid="student-profile" className="stu-profile-view">
       {/* Promotion Prep Style Profile Card */}
       <div className="stu-welcome">
         <div className="stu-welcome__heading-row">
@@ -269,7 +269,7 @@ export const StudentProfileView: React.FC = () => {
             ) : (
               <div className="stu-card-list core-space--margin-bottom-0">
                 {stats.recent_activity.map((item) => (
-                  <Card key={item.id} className="stu-result-card">
+                  <div key={item.id} className="stu-result-card">
                     <div className="stu-result-card__info">
                       <h4 className="stu-result-card__title">{item.quiz_title}</h4>
                       <div className="stu-result-card__sub">
@@ -291,7 +291,7 @@ export const StudentProfileView: React.FC = () => {
                         Scorecard
                       </Link>
                     </div>
-                  </Card>
+                  </div>
                 ))}
               </div>
             )}

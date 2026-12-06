@@ -23,6 +23,32 @@ describe('Skeleton Primitives & Composite Skeletons', () => {
     expect(circContainer.querySelector('[data-testid="sk-circ"]')).toHaveClass('rounded-full');
   });
 
+  it('keeps every skeleton hidden from assistive technology even if aria-hidden is overridden', () => {
+    const { getByTestId } = render(
+      <>
+        <Skeleton aria-hidden={false} data-testid="primitive" />
+        <MetricCardSkeleton aria-hidden={false} data-testid="metric" />
+        <DashboardPanelSkeleton aria-hidden={false} data-testid="dashboard" />
+        <AssessmentCardSkeleton aria-hidden={false} data-testid="assessment" />
+        <DataTableSkeleton aria-hidden={false} data-testid="table" />
+        <ProfileSummarySkeleton aria-hidden={false} data-testid="profile" />
+        <ResultsPanelSkeleton aria-hidden={false} data-testid="results" />
+      </>,
+    );
+
+    for (const testId of [
+      'primitive',
+      'metric',
+      'dashboard',
+      'assessment',
+      'table',
+      'profile',
+      'results',
+    ]) {
+      expect(getByTestId(testId)).toHaveAttribute('aria-hidden', 'true');
+    }
+  });
+
   it('renders MetricCardSkeleton with aria-hidden="true"', () => {
     const { container } = render(<MetricCardSkeleton data-testid="metric-sk" />);
     const el = container.querySelector('[data-testid="metric-sk"]');

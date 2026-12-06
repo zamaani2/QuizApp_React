@@ -383,16 +383,16 @@ export const StudentQuizResult: React.FC = () => {
           </h2>
           <div className="core-display-flex core-layout--column core-layout--gap-2">
             {result.section_scores.map((section) => (
-              <Card
+              <div
                 key={section.section_id}
-                className="core-display-flex core-layout--justify-between core-layout--align-center core-space--padding-y-2 core-border--bottom"
+                className="stu-section-score-row"
                 data-testid={`section-score-item-${section.section_id}`}
               >
                 <span className="core-type--weight-medium">{section.title}</span>
                 <span className="core-type--weight-bold" data-testid={`section-score-${section.section_id}`}>
                   {formatResultNumber(section.score)} / {formatResultNumber(section.total_marks)} ({section.total_marks > 0 ? Math.round((section.score / section.total_marks) * 100) : 0}%)
                 </span>
-              </Card>
+              </div>
             ))}
           </div>
         </Card>

@@ -8,9 +8,9 @@
 
 /*
   Tailwind and semantic tokens provide the layered foundation. Shared document
-  primitives live in base; legacy shell and feature styles stay unlayered during
-  migration so their existing component selectors retain precedence. Layouts
-  import their portal/feature sheet before core-shell.css.
+  primitives live in base. Unlayered legacy styles intentionally outrank
+  Tailwind utilities during migration; keep portal/feature sheets before
+  core-shell.css where the legacy selectors overlap.
 */
 @theme inline {
   --font-sans: "Inter", var(--qa-font-sans);
@@ -78,6 +78,10 @@
   *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+
+  html {
+    scroll-behavior: auto !important;
   }
 }
 

@@ -380,7 +380,7 @@ describe('S-5: Results and Progress Test Suite', () => {
       expect(screen.getByTestId('unanswered-count')).toHaveTextContent('1 question unanswered');
     });
 
-    it('renders section scores in the same card style', async () => {
+    it('renders section scores as compact rows without nested cards', async () => {
       vi.mocked(studentApi.getStudentQuizResult).mockResolvedValue(passedResultData as unknown as StudentQuizResultData);
 
       render(
@@ -395,10 +395,12 @@ describe('S-5: Results and Progress Test Suite', () => {
         expect(screen.getByTestId('section-scores-card')).toBeInTheDocument();
       });
 
+      const sectionScoresCard = screen.getByTestId('section-scores-card');
       expect(screen.getByText('Wand Movements')).toBeInTheDocument();
       expect(screen.getByTestId('section-score-1')).toHaveTextContent('18 / 25');
       expect(screen.getByText('Incantations')).toBeInTheDocument();
       expect(screen.getByTestId('section-score-2')).toHaveTextContent('18 / 25');
+      expect(sectionScoresCard.querySelectorAll('[data-slot="card"]')).toHaveLength(0);
     });
 
     it('renders question status with BOTH icon and word (never colour alone) and filters incorrect only', async () => {

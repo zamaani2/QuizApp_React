@@ -2,7 +2,6 @@ import datetime
 import json
 import time
 from types import SimpleNamespace
-from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, SimpleTestCase, TestCase
@@ -29,6 +28,7 @@ from .question_types.maths import (
     UnsafeMathInputError,
     are_expressions_equivalent,
     parse_math_expression,
+    _run_with_timeout,
 )
 from .services.assessment_management import import_questions
 
@@ -59,6 +59,11 @@ def _grade(question_type, config, answer_text, *, marks=4, negative_marks=1):
         marks_awarded=0,
     )
     return get_question_type(question_type).grade(question, response, snapshot)
+
+
+def _slow_timeout_target():
+    time.sleep(0.2)
+    return True
 
 
 class NumericQuestionTypeTests(SimpleTestCase):
@@ -260,21 +265,17 @@ class MathExpressionQuestionTypeTests(SimpleTestCase):
             parse_math_expression("__import__('os')")
 
     def test_sympy_equivalence_time_limit_enforced(self):
-        def slow_compare(_expected, _submitted):
-            time.sleep(0.2)
-            return True
+        with self.assertRaises(MathEvaluationTimeoutError):
+            _run_with_timeout(_slow_timeout_target, (), timeout=0.03)
 
-        with patch("quiz_app.question_types.maths._compare_sympy_objects", side_effect=slow_compare):
-            with self.assertRaises(MathEvaluationTimeoutError):
-                are_expressions_equivalent("x + 1", "1 + x", timeout=0.03)
-
-            cfg = get_question_type("math_expression").validate_config({
-                "accepted_answers": ["x + 1"],
-                "timeout_seconds": 0.03,
-            })
-            result = _grade("math_expression", cfg, "1 + x", marks=4, negative_marks=0)
-            self.assertFalse(result.is_correct)
-            self.assertEqual(result.marks_awarded, 0)
+        self.assertTrue(are_expressions_equivalent("x + 1", "1 + x"))
+        cfg = get_question_type("math_expression").validate_config({
+            "accepted_answers": ["x + 1"],
+            "timeout_seconds": 0.03,
+        })
+        result = _grade("math_expression", cfg, "1 + x", marks=4, negative_marks=0)
+        self.assertFalse(result.is_correct)
+        self.assertEqual(result.marks_awarded, 0)
 
 
 class MathsEndToEndApiTests(TestCase):

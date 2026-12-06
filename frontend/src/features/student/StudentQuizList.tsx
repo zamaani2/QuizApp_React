@@ -291,13 +291,13 @@ export const StudentQuizList: React.FC = () => {
 
                 {/* One Primary Button */}
                 <div className="stu-quiz-card__footer">
-                    <Button asChild size="sm" variant={btnConfig.variant} className="w-full">
+                    <Button asChild size="sm" variant={btnConfig.variant} className="w-full stu-min-h-44">
                       <Link to={btnConfig.link} data-testid={`quiz-action-btn-${quiz.id}`}>
                         {btnConfig.label} →
                       </Link>
                     </Button>
                 </div>
-                </Card>
+              </Card>
             );
           })}
         </div>

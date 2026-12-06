@@ -27,4 +27,16 @@ describe('Alert Primitive', () => {
     fireEvent.click(closeBtn);
     expect(handleDismiss).toHaveBeenCalledTimes(1);
   });
+
+  it('dismisses itself when no onDismiss callback is provided', () => {
+    render(
+      <Alert variant="info" dismissible>
+        Live assessment notice
+      </Alert>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
 });

@@ -170,7 +170,7 @@ describe('Teacher and Admin Responsive Verification', () => {
 
       expect(await screen.findByTestId('teacher-dashboard')).toBeInTheDocument();
       expect(
-        screen.getByRole('heading', { name: 'Prof. Minerva McGonagall — Home' })
+        await screen.findByRole('heading', { name: 'Prof. Minerva McGonagall — Home' })
       ).toBeInTheDocument();
       expect(screen.getByText('Assessment Builder & Evaluation')).toBeInTheDocument();
       expect(screen.getAllByText('Quizzes').length).toBeGreaterThanOrEqual(1);

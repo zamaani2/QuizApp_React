@@ -65,7 +65,7 @@ export const StudentProgressView: React.FC = () => {
   const { stats, personal, academic } = data;
 
   return (
-    <div data-testid="student-progress">
+    <div data-testid="student-progress" className="stu-progress-view">
       {/* Welcome & Section Heading */}
       <div className="stu-welcome">
         <div className="stu-welcome__heading-row">

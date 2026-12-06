@@ -35,6 +35,7 @@ describe('DataTable Primitive', () => {
 
     expect(container.querySelector('[aria-hidden="true"]')).toBeInTheDocument();
     expect(container.querySelector('.data-table__loading-skeleton')).toBeInTheDocument();
+    expect(screen.getByRole('table')).toHaveAttribute('aria-busy', 'true');
   });
 
   it('renders table headers and rows', () => {

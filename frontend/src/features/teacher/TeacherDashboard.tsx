@@ -36,11 +36,11 @@ export const TeacherDashboard: React.FC = () => {
 
   return (
     <div className="core-container core-space--padding-y-4 teacher-dashboard" data-testid="teacher-dashboard">
-      <div className="core-display-flex core-layout--wrap core-layout--justify-between core-layout--align-center core-space--margin-bottom-4 core-layout--gap-3">
+      <header className="core-display-flex core-layout--wrap core-layout--justify-between core-layout--align-center core-space--margin-bottom-4 core-layout--gap-3">
         <div>
-          <h2 className="core-type--heading-3 core-type--weight-bold core-text--dark core-space--margin-bottom-1">
+          <h1 className="core-type--heading-3 core-type--weight-bold core-text--dark core-space--margin-bottom-1">
             {data?.teacher_name ? `${data.teacher_name} — Home` : 'Home'}
-          </h2>
+          </h1>
           <p className="core-text--muted core-space--margin-bottom-0">
             Assessment management, grading queue, and student performance metrics
           </p>
@@ -51,7 +51,7 @@ export const TeacherDashboard: React.FC = () => {
             <span>Refresh</span>
           </Button>
         </div>
-      </div>
+      </header>
 
       {error && (
         <Alert variant="danger" dismissible onDismiss={() => setError(null)}>
@@ -59,23 +59,42 @@ export const TeacherDashboard: React.FC = () => {
         </Alert>
       )}
 
-      {loading && !data ? (
-        <div className="teacher-dashboard__loading" aria-busy="true">
-          <div className="teacher-stats-grid">
-            <MetricCardSkeleton />
-            <MetricCardSkeleton />
-            <MetricCardSkeleton />
-            <MetricCardSkeleton />
+      {loading && !data && (
+        <span className="core-visually-hidden" role="status">
+          Loading teacher dashboard
+        </span>
+      )}
+
+      {!data ? (
+        loading ? (
+          <div className="teacher-dashboard__loading" aria-busy="true">
+            <div className="teacher-stats-grid">
+              <MetricCardSkeleton />
+              <MetricCardSkeleton />
+              <MetricCardSkeleton />
+              <MetricCardSkeleton />
+            </div>
+            <div className="teacher-panels-grid core-space--margin-top-4">
+              <DashboardPanelSkeleton rows={3} />
+              <DashboardPanelSkeleton rows={3} />
+            </div>
           </div>
-          <div className="teacher-panels-grid core-space--margin-top-4">
-            <DashboardPanelSkeleton rows={3} />
-            <DashboardPanelSkeleton rows={3} />
-          </div>
-        </div>
+        ) : (
+          <EmptyState
+            title="Teacher dashboard unavailable"
+            description="Dashboard data could not be loaded. Try again to see your teaching overview."
+            action={
+              <Button variant="primary" onClick={loadDashboard}>
+                Retry
+              </Button>
+            }
+            className="teacher-dashboard__unavailable"
+          />
+        )
       ) : (
         <>
           {/* Quick Shortcuts Row */}
-          <div className="teacher-shortcuts" aria-label="Quick teaching shortcuts">
+          <nav className="teacher-shortcuts" aria-label="Quick teaching shortcuts">
             <Link to="/teacher/quizzes" className="teacher-shortcut-btn">
               <AppIcon name="badgeHelp" aria-hidden="true" /> Quizzes
             </Link>
@@ -88,7 +107,7 @@ export const TeacherDashboard: React.FC = () => {
             <Link to="/teacher/results" className="teacher-shortcut-btn">
               <AppIcon name="chartColumn" aria-hidden="true" /> Results & Reports
             </Link>
-          </div>
+          </nav>
 
           {/* Primary Action Card */}
           <div className="teacher-hero-card">

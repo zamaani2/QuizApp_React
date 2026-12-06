@@ -15,7 +15,8 @@
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  padding: 0.45rem 1rem;
+  min-height: 44px;
+  padding: 0.55rem 1rem;
   border-radius: var(--qa-radius-pill, 9999px);
   font-size: 0.875rem;
   font-weight: 600;
@@ -117,7 +118,7 @@
   font-weight: 600;
   text-decoration: none;
   transition: all 150ms ease;
-  min-height: 42px;
+  min-height: 44px;
 }
 
 .teacher-hero-btn--white {
@@ -686,5 +687,15 @@
 
   .teacher-result-summary__item:last-child {
     border-bottom: 0;
+  }
+
+  .teacher-dashboard .core-list__item {
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+
+  .teacher-dashboard .core-list__item > div:first-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 }

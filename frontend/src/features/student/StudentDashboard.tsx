@@ -345,7 +345,7 @@ export const StudentDashboard: React.FC = () => {
           <Button
             asChild
             variant={upNext.type === 'in_progress' ? 'warning' : 'primary'}
-            className="w-full sm:w-auto"
+            className="w-full sm:w-auto stu-min-h-44"
           >
             <Link to={upNext.buttonLink} data-testid="up-next-action-btn">
               {upNext.buttonLabel} →

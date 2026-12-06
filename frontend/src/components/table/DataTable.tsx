@@ -217,7 +217,7 @@ export function DataTable<T>({
 
       {/* Table presentation */}
       <div className="data-table__viewport">
-        <table className="data-table__table">
+        <table className="data-table__table" aria-busy={loading}>
           <thead>
             <tr>
               {columns.map((col) => {

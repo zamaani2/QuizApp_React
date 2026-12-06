@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { FC, ReactNode } from 'react';
 
 export type AlertVariant = 'primary' | 'secondary' | 'success' | 'danger' | 'warning' | 'info';
@@ -19,6 +20,10 @@ export const Alert: FC<AlertProps> = ({
   onDismiss,
   className = '',
 }) => {
+  const [dismissed, setDismissed] = useState(false);
+
+  if (dismissed) return null;
+
   return (
     <div
       className={`core-notice core-notice--${variant} ${className}`.trim()}
@@ -33,7 +38,7 @@ export const Alert: FC<AlertProps> = ({
           type="button"
           className="core-notice__close"
           aria-label="Close"
-          onClick={onDismiss}
+          onClick={onDismiss ?? (() => setDismissed(true))}
         >
           <span aria-hidden="true">&times;</span>
         </button>
