@@ -11,8 +11,11 @@ required persistent media storage, Redis cache, migrations, and frontend build.
 ## Prepare the environment
 
 Copy `.env.example` to `.env`, then set a unique Django `SECRET_KEY` and
-`DB_PASSWORD`. Keep `.env` private. Compose reads it for local settings; the
-Docker build excludes it from the image.
+distinct passwords for `DB_ADMIN_PASSWORD`, `DB_PASSWORD`, and
+`MIGRATIONS_DB_PASSWORD`. Keep `.env` private. Compose reads it for local
+settings; the Docker build excludes it from the image.
+See [Deployment environment configuration](DEPLOYMENT_CONFIGURATION.md) for
+the hosted environment contract, HTTPS/proxy settings, and secret handling.
 An empty `REDIS_URL` uses Django's local-memory cache when running outside
 Compose; Compose supplies its `redis` service URL automatically.
 
@@ -21,21 +24,37 @@ security off for local HTTP access. Keep this setup on a trusted local network;
 for HTTPS hosting, set `SESSION_COOKIE_SECURE=True` and
 `CSRF_COOKIE_SECURE=True` and configure HTTPS origins.
 
-For a new database volume, Compose initializes PostgreSQL with `DB_PASSWORD`.
-For an existing volume, the password must match the database user's current
-password. Changing `.env` alone does not rotate a password in an existing
-volume.
+For a new database volume, Compose initializes PostgreSQL with
+`DB_ADMIN_USER`/`DB_ADMIN_PASSWORD`, then `db-roles` creates the restricted
+runtime role and migration role. The one-shot `migrate` service applies
+migrations before web and finaliser start; normal web restarts do not apply
+migrations.
+
+Before upgrading an existing volume from the prior configuration, stop and
+back up the database. Set `DB_ADMIN_USER` and `DB_ADMIN_PASSWORD` to the
+administrator credentials already stored in that volume (the previous
+configuration commonly used `DB_USER`/`DB_PASSWORD` for this account). Set
+`DB_USER=quizapp` and provide new, separate runtime and migration passwords.
+The `db-roles` step will transfer existing `public` table/sequence ownership to
+the migration role and grant the runtime role DML access; do not remove or
+recreate `postgres_data`. Changing environment values alone does not change a
+password stored in an existing database. Do not start the updated stack until
+the admin credentials and a verified backup are available.
 
 ## Uploaded media
 
-The `media_data` volume persists uploaded files, but Django does not serve
-media in production by default. If all uploaded files are intended to be public,
-set `MEDIA_SERVE_FROM_DJANGO=True` in `.env` and restart Compose; requests under
-`/media/` will then be served from `MEDIA_ROOT`. The setting defaults to
-`False`, so production behavior does not change unless explicitly enabled.
-Serving files through Django is suitable only for small deployments and public
-uploads; use a reverse proxy or object storage/CDN for larger deployments or
-private media.
+The `media_data` volume persists uploaded files. Local Compose enables
+`MEDIA_SERVE_FROM_DJANGO=True` so those files are available through the
+authorization-checked `/media/` route. Profile, school-branding, and signature
+files require an authenticated user from the same school (or an active
+superadmin); question media requires a school admin, the quiz's owning teacher,
+or a student with an attempt for that quiz. Unauthorized and unreferenced paths
+return 404. Set the flag to `False` to disable filesystem media delivery.
+
+When using `MEDIA_STORAGE_BACKEND=s3`, set `MEDIA_SERVE_FROM_DJANGO=False`;
+startup rejects enabling both. See
+[Deployment environment configuration](DEPLOYMENT_CONFIGURATION.md) for
+private bucket requirements, signed URL behavior, and migration guidance.
 
 ## Start with Docker Desktop
 
@@ -48,6 +67,48 @@ docker compose logs -f web
 
 Open <http://localhost:8000>. If port 8000 is occupied, set `APP_PORT` in
 `.env` (for example, `APP_PORT=18080`) and use that port in the URL.
+The host port binds to `127.0.0.1` by default. To expose it to other LAN
+devices, explicitly set `APP_BIND_ADDRESS=0.0.0.0` and apply the host firewall
+rules described below. Do not use that LAN setting for tunnel-only hosting.
+
+## Optional Cloudflare Tunnel
+
+The optional `cloudflared` service joins the Compose network and routes to
+`http://web:8000`. The Django host port stays loopback-only by default, while
+PostgreSQL and Redis remain unpublished. The service uses the pinned
+`cloudflare/cloudflared:2026.12.0` image; review Cloudflare releases and update
+the pin deliberately rather than using `latest`.
+
+1. Create a remotely-managed Cloudflare Tunnel and configure its public
+   hostname to use the service origin `http://web:8000`.
+2. Set `CLOUDFLARE_TUNNEL_TOKEN` in the ignored local `.env` file or a secret
+   manager. The value is passed only to `cloudflared` as `TUNNEL_TOKEN`; it is
+   not included in the command or application logs. Do not paste it into
+   Compose output, logs, source control, or support requests.
+3. Start the optional profile:
+
+   ```powershell
+   docker compose --profile cloudflare up -d
+   ```
+
+   Without the profile, `cloudflared` is not started. Check its connection
+   status with `docker compose logs cloudflared`; never publish those logs if
+   they contain sensitive operational details.
+4. Because the tunnel exposes the app to the internet, configure
+   `DEPLOYMENT_ENV=production`, `DEBUG_DOCKER=False`, the exact public hostname
+   in `ALLOWED_HOSTS`, its HTTPS origin in `CSRF_TRUSTED_ORIGINS`, the HTTPS
+   `SITE_URL`, both secure-cookie flags, and
+   `SECURE_PROXY_SSL_HEADER=HTTP_X_FORWARDED_PROTO,https`. The settings reject
+   invalid production combinations at startup. Verify that the tunnel
+   overwrites the forwarded scheme and test redirect/CSRF behavior through the
+   public hostname before use. Follow the
+   [deployment configuration guide](DEPLOYMENT_CONFIGURATION.md).
+5. Test login, CSRF-protected requests, a full quiz attempt, results, and any
+   required media through the public hostname. If using Cloudflare Access,
+   verify its policy permits the intended student flows before enabling it.
+
+The public hostname requires a Cloudflare-managed domain and a valid tunnel
+token; this repository cannot create either on your behalf.
 
 Create the first administrator account:
 
@@ -76,11 +137,13 @@ a VM; confirm the machine's networking forwards published ports to the host.
 
 ## Allow access from other devices on your LAN
 
-Use a stable LAN IP for the host, such as `192.168.1.50`, then set these values
-in `.env` (replace the example host and port):
+Use a stable LAN IP for the host, such as `192.168.1.50`, then set
+`APP_BIND_ADDRESS=0.0.0.0` and these values in `.env` (replace the example host
+and port):
 
 ```dotenv
 APP_PORT=8000
+APP_BIND_ADDRESS=0.0.0.0
 ALLOWED_HOSTS=localhost,127.0.0.1,192.168.1.50,quiz-server.local
 CSRF_TRUSTED_ORIGINS=http://localhost:8000,http://192.168.1.50:8000,http://quiz-server.local:8000
 SITE_URL=http://192.168.1.50:8000

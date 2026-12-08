@@ -78,6 +78,7 @@ export interface QuestionDetailItem {
 
 export interface QuestionGroupData {
   id: number;
+  section_id?: number | null;
   title: string;
   stimulus_text: string;
   order: number;
@@ -131,6 +132,7 @@ export interface QuizDetailData {
   assigned_classes: { id: number; name: string }[];
   questions: QuestionDetailItem[];
   sections?: QuizSectionData[];
+  unsectioned_groups?: QuestionGroupData[];
 }
 
 export interface QuizResultItem {

@@ -21,7 +21,9 @@ import { Alert } from '../../components/common/Alert';
 import { Button } from '../../components/common/Button';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 import { MathText } from '../../components/common/MathText';
+import { QuestionContent } from '../../components/common/QuestionContent';
 import { getQuestionType, type QuestionConfig } from '../../question-types';
+import { insertMarkdownTable } from '../../utils/markdownTable';
 import './QuestionEditor.css';
 import '../student/student.css';
 
@@ -433,6 +435,19 @@ export const QuestionEditor: React.FC = () => {
       const cursor = start + QUESTION_TEXT_MARKER.length;
       textarea.focus();
       textarea.setSelectionRange(cursor, cursor);
+    });
+  }
+
+  function insertTable() {
+    const textarea = questionTextRef.current;
+    const start = textarea?.selectionStart ?? questionText.length;
+    const end = textarea?.selectionEnd ?? start;
+    const insertion = insertMarkdownTable(questionText, start, end);
+    setQuestionText(insertion.text);
+    requestAnimationFrame(() => {
+      if (!textarea) return;
+      textarea.focus();
+      textarea.setSelectionRange(insertion.cursor, insertion.cursor);
     });
   }
 
@@ -868,7 +883,7 @@ export const QuestionEditor: React.FC = () => {
         <span className="stu-badge stu-badge--sky">Question preview</span>
         <span className="stu-badge stu-badge--muted">{liveQuestion.marks} {liveQuestion.marks === 1 ? 'mark' : 'marks'}</span>
       </div>
-      <div className="stu-exam-question-text"><MathText text={liveQuestion.question_text} /></div>
+      <div className="stu-exam-question-text"><QuestionContent text={liveQuestion.question_text} /></div>
       {(() => {
         const Player = getQuestionType(questionType).Player;
         return <Player question={liveQuestion} response={previewResponse} onChange={updatePreviewResponse} />;
@@ -956,6 +971,10 @@ export const QuestionEditor: React.FC = () => {
                   }}
                   placeholder="Write the question students will see"
                 />
+                <p className="question-editor-section__hint">
+                  Add a Markdown table with the button below, or type one using | separators.
+                </p>
+                <Button type="button" variant="outline-secondary" size="sm" onClick={insertTable}>Insert table</Button>
                 {fieldErrors.question_text && <span className="question-editor-error" id="question-text-error" role="alert">{fieldErrors.question_text}</span>}
                 {questionType === 'fill_blank' && (
                   <Button type="button" variant="outline-secondary" size="sm" onClick={insertBlank}>Insert blank (____)</Button>

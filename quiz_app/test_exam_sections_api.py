@@ -252,6 +252,64 @@ class ExamSectionsApiTests(TestCase):
         )
         self.assertEqual(response.status_code, 404)
 
+    def test_quiz_wide_passage_can_be_assigned_to_unsectioned_questions(self):
+        QuizSection.objects.create(
+            quiz=self.quiz, school=self.school, title="Sectioned content"
+        )
+        question = self.create_essay("Question without a section")
+        self.client.force_login(self.teacher_user)
+
+        created = self.client.post(
+            reverse("quiz_app:api_teacher_quiz_groups", args=[self.quiz.pk]),
+            data=json.dumps({
+                "section_id": None,
+                "title": "Quiz-wide reference",
+                "stimulus_text": "Data for unsectioned questions.",
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(created.status_code, 201, created.content)
+        group_id = created.json()["group"]["id"]
+        self.assertIsNone(created.json()["group"]["section_id"])
+
+        assignment = self.client.post(
+            reverse("quiz_app:api_teacher_question_assignment", args=[self.quiz.pk]),
+            data=json.dumps({
+                "question_ids": [question.pk],
+                "section_id": None,
+                "group_id": group_id,
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(assignment.status_code, 200, assignment.content)
+
+        detail = self.client.get(
+            reverse("quiz_app:api_teacher_quiz_detail", args=[self.quiz.pk])
+        )
+        self.assertEqual(detail.status_code, 200, detail.content)
+        self.assertEqual(
+            detail.json()["unsectioned_groups"],
+            [{
+                "id": group_id,
+                "section_id": None,
+                "title": "Quiz-wide reference",
+                "stimulus_text": "Data for unsectioned questions.",
+                "order": 1,
+            }],
+        )
+
+        attempt = self.create_attempt()
+        self.client.force_login(self.student_user)
+        take = self.client.get(
+            reverse("quiz_app:api_student_quiz_take", args=[attempt.pk])
+        )
+        self.assertEqual(take.status_code, 200, take.content)
+        unsectioned = next(
+            section for section in take.json()["sections"] if section["id"] is None
+        )
+        self.assertEqual(unsectioned["groups"][0]["id"], group_id)
+        self.assertEqual(unsectioned["groups"][0]["questions"][0]["id"], question.pk)
+
     def test_choose_n_requires_enough_equal_mark_questions_and_adjusts_total(self):
         section = QuizSection.objects.create(
             quiz=self.quiz, school=self.school, title="Choose one", choose_n=1

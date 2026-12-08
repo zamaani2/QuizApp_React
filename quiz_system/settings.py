@@ -10,11 +10,13 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.0/ref/settings/
 """
 
-from pathlib import Path
 import os
 import secrets
+from pathlib import Path
+from urllib.parse import urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
+from django.utils.module_loading import import_string
 
 # Optional: parse DATABASE_URL style connection strings when provided
 try:
@@ -44,6 +46,11 @@ DEBUG = os.environ.get("DEBUG", "False").strip().lower() in {
     "yes",
     "on",
 }
+DEPLOYMENT_ENV = os.environ.get("DEPLOYMENT_ENV", "local").strip().lower()
+if DEPLOYMENT_ENV not in {"local", "production"}:
+    raise ImproperlyConfigured(
+        "DEPLOYMENT_ENV must be either 'local' or 'production'."
+    )
 
 SECRET_KEY = os.environ.get("SECRET_KEY")
 if not SECRET_KEY:
@@ -225,9 +232,85 @@ if not DEBUG:
 # Media files
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_STORAGE_BACKEND = os.environ.get(
+    "MEDIA_STORAGE_BACKEND", "filesystem"
+).strip().lower()
+if MEDIA_STORAGE_BACKEND not in {"filesystem", "s3"}:
+    raise ImproperlyConfigured(
+        "MEDIA_STORAGE_BACKEND must be either 'filesystem' or 's3'."
+    )
+
 MEDIA_SERVE_FROM_DJANGO = os.environ.get(
     "MEDIA_SERVE_FROM_DJANGO", "False"
 ).strip().lower() in {"1", "true", "yes", "on"}
+if MEDIA_STORAGE_BACKEND == "s3":
+    if not os.environ.get("AWS_STORAGE_BUCKET_NAME", "").strip():
+        raise ImproperlyConfigured(
+            "AWS_STORAGE_BUCKET_NAME is required when MEDIA_STORAGE_BACKEND=s3."
+        )
+
+    aws_access_key_id = os.environ.get("AWS_ACCESS_KEY_ID", "").strip() or None
+    aws_secret_access_key = (
+        os.environ.get("AWS_SECRET_ACCESS_KEY", "").strip() or None
+    )
+    aws_session_token = os.environ.get("AWS_SESSION_TOKEN", "").strip() or None
+    if bool(aws_access_key_id) != bool(aws_secret_access_key):
+        raise ImproperlyConfigured(
+            "Configure both AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, or neither."
+        )
+    if aws_session_token and not aws_access_key_id:
+        raise ImproperlyConfigured(
+            "AWS_SESSION_TOKEN requires AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY."
+        )
+
+    if MEDIA_SERVE_FROM_DJANGO:
+        raise ImproperlyConfigured(
+            "MEDIA_SERVE_FROM_DJANGO cannot be enabled with S3 media storage."
+        )
+
+    aws_s3_endpoint_url = os.environ.get("AWS_S3_ENDPOINT_URL", "").strip() or None
+    if not DEBUG and aws_s3_endpoint_url and not aws_s3_endpoint_url.lower().startswith(
+        "https://"
+    ):
+        raise ImproperlyConfigured(
+            "AWS_S3_ENDPOINT_URL must use HTTPS when DEBUG is off."
+        )
+
+    try:
+        import_string("storages.backends.s3.S3Storage")
+    except ImportError as error:
+        raise ImproperlyConfigured(
+            "Install django-storages with its S3 dependencies to use S3 media storage."
+        ) from error
+
+    STORAGES = {
+        "default": {
+            "BACKEND": "storages.backends.s3.S3Storage",
+            "OPTIONS": {
+                "bucket_name": os.environ["AWS_STORAGE_BUCKET_NAME"].strip(),
+                "region_name": os.environ.get("AWS_S3_REGION_NAME", "").strip()
+                or None,
+                "endpoint_url": aws_s3_endpoint_url,
+                "addressing_style": os.environ.get(
+                    "AWS_S3_ADDRESSING_STYLE", "auto"
+                ).strip(),
+                "access_key": aws_access_key_id,
+                "secret_key": aws_secret_access_key,
+                "security_token": aws_session_token,
+                "signature_version": "s3v4",
+                "querystring_auth": True,
+                "querystring_expire": 300,
+                "default_acl": None,
+                "file_overwrite": False,
+                "object_parameters": {
+                    "CacheControl": "private, max-age=300",
+                },
+            },
+        },
+        "staticfiles": {
+            "BACKEND": "whitenoise.storage.CompressedStaticFilesStorage",
+        },
+    }
 
 # Authentication settings
 AUTH_USER_MODEL = "quiz_app.User"
@@ -274,6 +357,10 @@ if _secure_proxy_ssl_header:
 SECURE_SSL_REDIRECT = os.environ.get(
     "SECURE_SSL_REDIRECT", "False"
 ).strip().lower() in {"1", "true", "yes", "on"}
+if SECURE_SSL_REDIRECT and not SECURE_PROXY_SSL_HEADER:
+    raise ImproperlyConfigured(
+        "SECURE_SSL_REDIRECT requires SECURE_PROXY_SSL_HEADER when TLS terminates before Django."
+    )
 try:
     SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "0"))
 except ValueError as error:
@@ -305,6 +392,8 @@ EMAIL_USE_SSL = os.environ.get("EMAIL_USE_SSL", "False").strip().lower() in {
     "yes",
     "on",
 }
+if EMAIL_USE_TLS and EMAIL_USE_SSL:
+    raise ImproperlyConfigured("EMAIL_USE_TLS and EMAIL_USE_SSL cannot both be enabled.")
 EMAIL_TIMEOUT = int(os.environ.get("EMAIL_TIMEOUT", "10"))
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "noreply@schoolsystem.com")
 
@@ -342,3 +431,76 @@ SITE_URL = (
     if "," in _raw_site_url
     else _raw_site_url
 )
+if (
+    not DEBUG
+    and SITE_URL.lower().startswith("https://")
+    and not (SESSION_COOKIE_SECURE and CSRF_COOKIE_SECURE)
+):
+    raise ImproperlyConfigured(
+        "HTTPS SITE_URL requires SESSION_COOKIE_SECURE and CSRF_COOKIE_SECURE to be enabled."
+    )
+
+
+def _is_exact_https_origin(origin):
+    try:
+        parsed_origin = urlsplit(origin)
+        port = parsed_origin.port
+    except ValueError:
+        return False
+
+    return (
+        parsed_origin.scheme == "https"
+        and bool(parsed_origin.hostname)
+        and (port is None or 1 <= port <= 65535)
+        and not parsed_origin.username
+        and not parsed_origin.password
+        and not parsed_origin.path
+        and not parsed_origin.query
+        and not parsed_origin.fragment
+        and "*" not in parsed_origin.netloc
+    )
+
+
+if DEPLOYMENT_ENV == "production":
+    if DEBUG:
+        raise ImproperlyConfigured("DEBUG must be False in production.")
+    if len(SECRET_KEY) < 50:
+        raise ImproperlyConfigured(
+            "SECRET_KEY must contain at least 50 characters in production."
+        )
+
+    site_url = urlsplit(SITE_URL)
+    if site_url.scheme != "https" or not site_url.hostname:
+        raise ImproperlyConfigured(
+            "Production SITE_URL must be an HTTPS URL with a hostname."
+        )
+    if site_url.hostname.lower() not in ALLOWED_HOSTS:
+        raise ImproperlyConfigured(
+            "Production SITE_URL hostname must be included in ALLOWED_HOSTS."
+        )
+    raw_allowed_hosts = os.environ.get("ALLOWED_HOSTS", "")
+    if "*" in raw_allowed_hosts or any(
+        host in {"localhost", "127.0.0.1", "[::1]"} for host in ALLOWED_HOSTS
+    ):
+        raise ImproperlyConfigured(
+            "Production ALLOWED_HOSTS must contain only explicit public hostnames."
+        )
+
+    if not CSRF_TRUSTED_ORIGINS or any(
+        not _is_exact_https_origin(origin) for origin in CSRF_TRUSTED_ORIGINS
+    ):
+        raise ImproperlyConfigured(
+            "Production CSRF_TRUSTED_ORIGINS must contain exact HTTPS origins only."
+        )
+    if not SESSION_COOKIE_SECURE or not CSRF_COOKIE_SECURE:
+        raise ImproperlyConfigured(
+            "Production requires secure session and CSRF cookies."
+        )
+    if SECURE_PROXY_SSL_HEADER != ("HTTP_X_FORWARDED_PROTO", "https"):
+        raise ImproperlyConfigured(
+            "Production requires SECURE_PROXY_SSL_HEADER=HTTP_X_FORWARDED_PROTO,https for the trusted TLS ingress."
+        )
+    if TRUSTED_PROXY_HEADER and TRUSTED_PROXY_HEADER != "HTTP_X_FORWARDED_FOR":
+        raise ImproperlyConfigured(
+            "Production TRUSTED_PROXY_HEADER must be HTTP_X_FORWARDED_FOR when configured."
+        )

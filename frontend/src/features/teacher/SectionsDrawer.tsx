@@ -13,6 +13,7 @@ import {
 import type { QuizDetailData, QuizSectionData } from '../../types';
 import { Alert } from '../../components/common/Alert';
 import { Button } from '../../components/common/Button';
+import { insertMarkdownTable } from '../../utils/markdownTable';
 import './SectionBuilder.css';
 
 interface SectionsDrawerProps {
@@ -41,6 +42,7 @@ export const SectionsDrawer: React.FC<SectionsDrawerProps> = ({
   const [formRevision, setFormRevision] = useState(0);
   const sections = quiz.sections ?? [];
   const destinationSection = sections.find((section) => String(section.id) === targetSectionId);
+  const destinationGroups = destinationSection?.groups ?? [];
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -101,7 +103,7 @@ export const SectionsDrawer: React.FC<SectionsDrawerProps> = ({
     }), 'Section settings saved.');
   }
 
-  async function addStimulus(event: React.FormEvent<HTMLFormElement>, sectionId: number) {
+  async function addStimulus(event: React.FormEvent<HTMLFormElement>, sectionId: number | null) {
     event.preventDefault();
     const form = event.currentTarget;
     const formData = new FormData(form);
@@ -112,7 +114,7 @@ export const SectionsDrawer: React.FC<SectionsDrawerProps> = ({
     }), 'Shared passage added.')) form.reset();
   }
 
-  async function saveStimulus(event: React.FormEvent<HTMLFormElement>, groupId: number, sectionId: number) {
+  async function saveStimulus(event: React.FormEvent<HTMLFormElement>, groupId: number, sectionId: number | null) {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
     await run(() => updateQuizQuestionGroup(quiz.id, groupId, {
@@ -122,13 +124,34 @@ export const SectionsDrawer: React.FC<SectionsDrawerProps> = ({
     }), 'Shared passage saved.');
   }
 
+  function insertStimulusTable(event: React.MouseEvent<HTMLButtonElement>) {
+    const textarea = event.currentTarget.form?.querySelector<HTMLTextAreaElement>(
+      'textarea[name="stimulus_text"]'
+    );
+    if (!textarea) {
+      setError('Unable to find the shared passage text field.');
+      return;
+    }
+
+    const insertion = insertMarkdownTable(
+      textarea.value,
+      textarea.selectionStart,
+      textarea.selectionEnd
+    );
+    textarea.value = insertion.text;
+    textarea.focus();
+    textarea.setSelectionRange(insertion.cursor, insertion.cursor);
+  }
+
   async function assignSelectedQuestions() {
     if (!selectedQuestionIds.length || targetSectionId === 'choose') return;
     await run(() => assignQuizQuestions(quiz.id, {
       question_ids: selectedQuestionIds,
       section_id: targetSectionId ? Number(targetSectionId) : null,
       group_id: targetGroupId ? Number(targetGroupId) : null,
-    }), targetSectionId ? 'Questions assigned to the selected section.' : 'Questions moved out of their sections.');
+    }), targetSectionId
+      ? 'Questions assigned to the selected section.'
+      : 'Questions moved out of their sections.');
   }
 
   async function moveSection(index: number, delta: number) {
@@ -209,7 +232,7 @@ export const SectionsDrawer: React.FC<SectionsDrawerProps> = ({
                 <option key={section.id} value={section.id}>{section.title}</option>
               ))}
             </select>
-            {destinationSection?.groups.length ? (
+            {destinationGroups.length ? (
               <>
                 <label htmlFor="section-assignment-group">Shared passage (optional)</label>
                 <select
@@ -220,7 +243,7 @@ export const SectionsDrawer: React.FC<SectionsDrawerProps> = ({
                   onChange={(event) => setTargetGroupId(event.currentTarget.value)}
                 >
                   <option value="">No shared passage</option>
-                  {destinationSection.groups.map((group) => (
+                  {destinationGroups.map((group) => (
                     <option key={group.id} value={group.id}>{group.title}</option>
                   ))}
                 </select>
@@ -316,6 +339,10 @@ export const SectionsDrawer: React.FC<SectionsDrawerProps> = ({
                               <span className="core-field__label">Passage text</span>
                               <textarea className="core-field__input" name="stimulus_text" rows={4} defaultValue={group.stimulus_text} disabled={working} />
                             </label>
+                            <span className="core-text--muted core-grid__span-12">Markdown tables are supported; use | between columns and a --- separator row.</span>
+                            <div className="core-grid__span-12">
+                              <Button type="button" size="sm" variant="outline-secondary" disabled={working} onClick={insertStimulusTable}>Insert table</Button>
+                            </div>
                             <div className="quiz-section-drawer__form-actions">
                               <Button type="button" size="sm" variant="outline-secondary" disabled={working || groupIndex === 0} onClick={() => void moveGroup(section, groupIndex, -1)} aria-label={`Move ${group.title} up`}>Move up</Button>
                               <Button type="button" size="sm" variant="outline-secondary" disabled={working || groupIndex === section.groups.length - 1} onClick={() => void moveGroup(section, groupIndex, 1)} aria-label={`Move ${group.title} down`}>Move down</Button>
@@ -336,6 +363,10 @@ export const SectionsDrawer: React.FC<SectionsDrawerProps> = ({
                             <span className="core-field__label">Passage text</span>
                             <textarea className="core-field__input" name="stimulus_text" rows={4} required disabled={working} />
                           </label>
+                          <span className="core-text--muted core-grid__span-12">Markdown tables are supported; use | between columns and a --- separator row.</span>
+                          <div className="core-grid__span-12">
+                            <Button type="button" size="sm" variant="outline-secondary" disabled={working} onClick={insertStimulusTable}>Insert table</Button>
+                          </div>
                           <div className="core-grid__span-12">
                             <Button size="sm" type="submit" disabled={working}>Add passage</Button>
                           </div>

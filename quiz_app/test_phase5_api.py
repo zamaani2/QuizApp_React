@@ -10,8 +10,10 @@ Governed by REACT_FRONTEND_MIGRATION_PLAN.md Section 8 and docs/REACT_API_CONTRA
 """
 import datetime
 import json
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
-from django.test import TestCase, Client
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, Client, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -351,6 +353,94 @@ class Phase5StudentApiTests(TestCase):
         data_resume = response_resume.json()
         self.assertTrue(data_resume["resumed"])
         self.assertEqual(data_resume["attempt_id"], attempt_id)
+
+    def test_question_media_requires_quiz_authorization(self):
+        image_bytes = (
+            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00"
+            b"\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00"
+            b"\x90wS\xde\x00\x00\x00\x0cIDAT\x08\xd7c\xf8"
+            b"\xff\xff?\x00\x05\xfe\x02\xfe\xa7\x89\x81\x81"
+            b"\x00\x00\x00\x00IEND\xaeB`\x82"
+        )
+        with TemporaryDirectory() as media_root:
+            with override_settings(
+                DEBUG=False,
+                MEDIA_ROOT=media_root,
+                MEDIA_STORAGE_BACKEND="filesystem",
+                MEDIA_SERVE_FROM_DJANGO=True,
+            ):
+                self.question_mcq.image.save(
+                    "question.png",
+                    SimpleUploadedFile(
+                        "question.png", image_bytes, content_type="image/png"
+                    ),
+                    save=True,
+                )
+                media_url = reverse(
+                    "uploaded_media", kwargs={"path": self.question_mcq.image.name}
+                )
+                QuizAttempt.objects.create(
+                    quiz=self.quiz,
+                    student=self.student_a,
+                    school=self.school_a,
+                    attempt_number=1,
+                )
+
+                other_teacher = Teacher.objects.create(
+                    full_name="Prof Minerva McGonagall",
+                    contact_number="3333",
+                    school=self.school_a,
+                )
+                other_teacher_user = User.objects.get(teacher_profile=other_teacher)
+                other_teacher_user.school = self.school_a
+                other_teacher_user.set_password(self.password)
+                other_teacher_user.save()
+
+                teacher_client = Client()
+                teacher_client.login(
+                    username=self.user_teacher_a.username, password=self.password
+                )
+                unrelated_teacher_client = Client()
+                unrelated_teacher_client.login(
+                    username=other_teacher_user.username, password=self.password
+                )
+                student_client = Client()
+                student_client.login(
+                    username=self.user_student_a.username, password=self.password
+                )
+                unassigned_student_client = Client()
+                unassigned_student_client.login(
+                    username=self.user_student_b.username, password=self.password
+                )
+                cross_school_student_client = Client()
+                cross_school_student_client.login(
+                    username=self.user_student_x.username, password=self.password
+                )
+
+                teacher_response = teacher_client.get(media_url)
+                unrelated_teacher_response = unrelated_teacher_client.get(media_url)
+                student_response = student_client.get(media_url)
+                unassigned_response = unassigned_student_client.get(media_url)
+                cross_school_response = cross_school_student_client.get(media_url)
+                anonymous_response = Client().get(media_url)
+
+            try:
+                self.assertEqual(teacher_response.status_code, 200)
+                self.assertEqual(unrelated_teacher_response.status_code, 404)
+                self.assertEqual(student_response.status_code, 200)
+                self.assertEqual(unassigned_response.status_code, 404)
+                self.assertEqual(cross_school_response.status_code, 404)
+                self.assertEqual(anonymous_response.status_code, 404)
+                self.assertEqual(
+                    b"".join(student_response.streaming_content), image_bytes
+                )
+            finally:
+                teacher_response.close()
+                unrelated_teacher_response.close()
+                student_response.close()
+                unassigned_response.close()
+                cross_school_response.close()
+                anonymous_response.close()
 
     def test_quiz_take_safeguard_never_exposes_is_correct(self):
         """

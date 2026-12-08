@@ -514,6 +514,7 @@ describe('Phase 4 Teacher Feature Components', () => {
       total_marks: 4,
       total_attempts: 0,
       assigned_classes: [],
+      unsectioned_groups: [],
       questions: [
         { id: 11, question_text: 'First question', question_type: 'essay', marks: 2, order: 1, choices: [] },
         { id: 12, question_text: 'Second question', question_type: 'essay', marks: 2, order: 2, choices: [] },
@@ -580,7 +581,7 @@ describe('Phase 4 Teacher Feature Components', () => {
       );
     });
 
-    it('uses the section drawer to create sections, assign questions, and add stimulus', async () => {
+    it('separates section management from quiz-wide passage creation and assignment', async () => {
       let sections: Array<{
         id: number;
         title: string;
@@ -590,6 +591,13 @@ describe('Phase 4 Teacher Feature Components', () => {
         choose_n: number | null;
         question_ids: number[];
         groups: Array<{ id: number; title: string; stimulus_text: string; order: number }>;
+      }> = [];
+      const unsectionedGroups: Array<{
+        id: number;
+        section_id: null;
+        title: string;
+        stimulus_text: string;
+        order: number;
       }> = [];
       let questions = quizDetailResponse.questions;
       const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
@@ -627,13 +635,16 @@ describe('Phase 4 Teacher Feature Components', () => {
           return response({ success: true });
         }
         if (path.endsWith('/groups/') && init?.method === 'POST') {
+          const sectionId = requestBody.section_id == null ? null : Number(requestBody.section_id);
           const group = {
-            id: 31,
+            id: sectionId === null ? 32 : 31,
+            section_id: sectionId,
             title: requestBody.title,
             stimulus_text: requestBody.stimulus_text,
             order: 1,
           };
-          sections[0].groups.push(group);
+          if (sectionId === null) unsectionedGroups.push({ ...group, section_id: null });
+          else sections[0].groups.push(group);
           return response({ success: true, group });
         }
         if (path.endsWith('/questions/assign/')) {
@@ -644,7 +655,7 @@ describe('Phase 4 Teacher Feature Components', () => {
           return response({ success: true, assigned_count: requestBody.question_ids.length });
         }
         if (path.endsWith('/teacher/quizzes/1/')) {
-          return response({ ...quizDetailResponse, questions, sections });
+          return response({ ...quizDetailResponse, questions, sections, unsectioned_groups: unsectionedGroups });
         }
         if (path.includes('/teacher/quizzes')) return response(quizListResponse);
         throw new Error(`Unexpected request: ${path}`);
@@ -667,6 +678,7 @@ describe('Phase 4 Teacher Feature Components', () => {
       const sectionBadge = await screen.findByRole('button', {
         name: 'Change section for question 1 (currently Unassigned)',
       });
+      expect(screen.getAllByText('No passage')).toHaveLength(2);
       fireEvent.click(sectionBadge);
       const drawer = await screen.findByRole('dialog', { name: 'Sections' });
       fireEvent.click(within(drawer).getByText('Add a section'));
@@ -684,14 +696,23 @@ describe('Phase 4 Teacher Feature Components', () => {
       fireEvent.change(within(drawer).getByLabelText('Destination section'), { target: { value: '21' } });
       fireEvent.click(within(drawer).getByText('Reading', { selector: 'strong' }));
       fireEvent.click(within(drawer).getByText('Shared passages (0)'));
-      fireEvent.click(within(drawer).getByText('Add a shared passage'));
-      fireEvent.change(within(drawer).getByLabelText('Passage title'), { target: { value: 'Shared passage' } });
-      fireEvent.change(within(drawer).getByLabelText('Passage text'), { target: { value: 'A short passage.' } });
-      fireEvent.click(within(drawer).getByRole('button', { name: 'Add passage' }));
+      const sectionPassage = within(drawer).getByText('Add a shared passage').closest('details');
+      if (!sectionPassage) throw new Error('Section passage form was not found.');
+      fireEvent.click(within(sectionPassage).getByText('Add a shared passage'));
+      fireEvent.change(within(sectionPassage).getByLabelText('Passage title'), { target: { value: 'Shared passage' } });
+      const passageText = within(sectionPassage).getByLabelText('Passage text') as HTMLTextAreaElement;
+      fireEvent.change(passageText, { target: { value: 'A short passage.' } });
+      fireEvent.click(within(sectionPassage).getByRole('button', { name: 'Insert table' }));
+      expect(passageText.value).toContain('| Product | Quantity | Unit Price |');
+      fireEvent.click(within(sectionPassage).getByRole('button', { name: 'Add passage' }));
       await waitFor(() => {
-        expect(fetchMock.mock.calls.some(([url, request]) =>
+        const groupCreate = fetchMock.mock.calls.find(([url, request]) =>
           String(url).endsWith('/groups/') && request?.method === 'POST'
-        )).toBe(true);
+        );
+        expect(groupCreate).toBeDefined();
+        expect(JSON.parse(String(groupCreate?.[1]?.body)).stimulus_text).toContain(
+          '| Product | Quantity | Unit Price |'
+        );
       });
       await within(drawer).findByText('Shared passage', { selector: 'summary' });
       fireEvent.change(within(drawer).getByLabelText('Shared passage (optional)'), { target: { value: '31' } });
@@ -706,6 +727,7 @@ describe('Phase 4 Teacher Feature Components', () => {
           group_id: 31,
         });
       });
+      expect(await screen.findByText('Passage: Shared passage')).toBeInTheDocument();
       expect(await screen.findByRole('button', { name: 'Change section for question 1 (currently Reading)' })).toBeInTheDocument();
 
       fireEvent.click(within(drawer).getByText('Reading', { selector: 'strong' }));
@@ -740,6 +762,34 @@ describe('Phase 4 Teacher Feature Components', () => {
         const reorder = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/sections/reorder/'));
         expect(JSON.parse(String(reorder?.[1]?.body))).toEqual({ section_ids: [22, 21] });
       });
+
+      fireEvent.click(within(drawer).getByRole('button', { name: 'Close sections' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Quiz-wide passages' }));
+      const unsectionedDrawer = await screen.findByRole('dialog', { name: 'Quiz-wide passages' });
+      const quizWidePassage = within(unsectionedDrawer).getByText('Add a quiz-wide passage').closest('details');
+      if (!quizWidePassage) throw new Error('Quiz-wide passage form was not found.');
+      fireEvent.click(within(quizWidePassage).getByText('Add a quiz-wide passage'));
+      fireEvent.change(within(quizWidePassage).getByLabelText('Passage title'), {
+        target: { value: 'Shared spreadsheet' },
+      });
+      const unsectionedPassage = within(quizWidePassage).getByLabelText('Passage text') as HTMLTextAreaElement;
+      fireEvent.change(unsectionedPassage, { target: { value: 'Reference data.' } });
+      fireEvent.click(within(quizWidePassage).getByRole('button', { name: 'Add quiz-wide passage' }));
+      await within(unsectionedDrawer).findByText('Shared spreadsheet', { selector: 'summary' });
+      fireEvent.change(within(unsectionedDrawer).getByLabelText('Quiz-wide passage'), {
+        target: { value: '32' },
+      });
+      fireEvent.click(within(unsectionedDrawer).getByLabelText('Question 2: Second question'));
+      fireEvent.click(within(unsectionedDrawer).getByRole('button', { name: 'Assign selected questions' }));
+      await waitFor(() => {
+        const assignment = fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/questions/assign/')).pop();
+        expect(JSON.parse(String(assignment?.[1]?.body))).toMatchObject({
+          question_ids: [12],
+          section_id: null,
+          group_id: 32,
+        });
+      });
+      expect(await screen.findByText('Passage: Shared spreadsheet')).toBeInTheDocument();
       vi.unstubAllGlobals();
     });
 

@@ -16,6 +16,7 @@ import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 import { MathText } from '../../components/common/MathText';
 import { SectionsDrawer } from './SectionsDrawer';
+import { QuizWidePassagesDrawer } from './QuizWidePassagesDrawer';
 
 function formatTypeLabel(type: string): string {
   return type
@@ -60,6 +61,7 @@ export const QuizQuestionsPage: React.FC = () => {
   const [quiz, setQuiz] = useState<QuizDetailData | null>(null);
   const [quizLoading, setQuizLoading] = useState(false);
   const [sectionsOpen, setSectionsOpen] = useState(false);
+  const [quizWidePassagesOpen, setQuizWidePassagesOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -83,6 +85,16 @@ export const QuizQuestionsPage: React.FC = () => {
   const [deleteQuestionItem, setDeleteQuestionItem] = useState<QuestionDetailItem | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
 
+  const questionGroupsById = useMemo(() => {
+    const groups = [
+      ...(quiz?.sections ?? []).flatMap((section) => section.groups),
+      ...(quiz?.unsectioned_groups ?? []),
+    ];
+    const groupsById = new Map<number, string>();
+    groups.forEach((group) => groupsById.set(group.id, group.title));
+    return groupsById;
+  }, [quiz]);
+
   useEffect(() => {
     if (!highlightedQuestionId) return;
     document.getElementById(`question-${highlightedQuestionId}`)
@@ -93,6 +105,7 @@ export const QuizQuestionsPage: React.FC = () => {
   useEffect(() => {
     let active = true;
     setSectionsOpen(false);
+    setQuizWidePassagesOpen(false);
     setQuizzesLoading(true);
     fetchTeacherQuizzes()
       .then((res) => {
@@ -153,6 +166,7 @@ export const QuizQuestionsPage: React.FC = () => {
   // Handle quiz selector change
   const handleQuizSelectChange = (newQuizId: number) => {
     setSectionsOpen(false);
+    setQuizWidePassagesOpen(false);
     setSelectedQuizId(newQuizId);
     localStorage.setItem('last_selected_quiz_id', String(newQuizId));
     navigate(`/teacher/questions/${newQuizId}`);
@@ -469,6 +483,15 @@ export const QuizQuestionsPage: React.FC = () => {
                   >
                     Manage sections{quiz.sections?.length ? ` (${quiz.sections.length})` : ''}
                   </Button>
+                  <Button
+                    size="sm"
+                    variant="outline-secondary"
+                    aria-expanded={quizWidePassagesOpen}
+                    aria-controls="quiz-wide-passages-drawer"
+                    onClick={() => setQuizWidePassagesOpen(true)}
+                  >
+                    Quiz-wide passages{quiz.unsectioned_groups?.length ? ` (${quiz.unsectioned_groups.length})` : ''}
+                  </Button>
                   {selectedQuestionIds.length > 0 && (
                     <Button
                       size="sm"
@@ -591,6 +614,12 @@ export const QuizQuestionsPage: React.FC = () => {
                 const questionIndex = quiz.questions.findIndex((item) => item.id === q.id);
                 const questionSection = quiz.sections?.find((section) => section.id === q.section_id);
                 const sectionLabel = q.section_id == null ? 'Unassigned' : questionSection?.title ?? 'Section';
+                const questionGroupTitle = q.group_id == null ? undefined : questionGroupsById.get(q.group_id);
+                const passageStatus = q.group_id == null
+                  ? 'No passage'
+                  : questionGroupTitle
+                    ? `Passage: ${questionGroupTitle}`
+                    : 'Passage assigned';
 
                 return (
                   <article
@@ -691,6 +720,19 @@ export const QuizQuestionsPage: React.FC = () => {
                         >
                           Section: {sectionLabel}
                         </button>
+                        <span
+                          className={`core-badge core-border quiz-question-passage-badge ${
+                            q.group_id == null
+                              ? 'core-surface--light core-text--secondary'
+                              : 'core-surface--primary-subtle core-text--primary'
+                          }`}
+                          aria-label={q.group_id == null
+                            ? 'No shared passage assigned'
+                            : `Shared passage assigned: ${questionGroupTitle ?? 'Passage'}`}
+                          title={passageStatus}
+                        >
+                          {passageStatus}
+                        </span>
                         {answerMissing && (
                           <span className="core-badge core-surface--warning-subtle core-text--dark core-border">
                             Missing answer key
@@ -839,6 +881,13 @@ export const QuizQuestionsPage: React.FC = () => {
           selectedQuestionIds={selectedQuestionIds}
           onUpdated={() => loadQuizDetails(quiz.id, true)}
           onClose={() => setSectionsOpen(false)}
+        />
+      )}
+      {quizWidePassagesOpen && quiz && quiz.id === selectedQuizId && (
+        <QuizWidePassagesDrawer
+          quiz={quiz}
+          onUpdated={() => loadQuizDetails(quiz.id, true)}
+          onClose={() => setQuizWidePassagesOpen(false)}
         />
       )}
     </div>

@@ -280,7 +280,7 @@ export async function deleteQuizQuestionGroup(quizId: number, groupId: number): 
 
 export async function reorderQuizQuestionGroups(
   quizId: number,
-  sectionId: number,
+  sectionId: number | null,
   groupIds: number[]
 ): Promise<{success: boolean}> {
   return apiClient(`/api/v1/teacher/quizzes/${quizId}/groups/reorder/`, {

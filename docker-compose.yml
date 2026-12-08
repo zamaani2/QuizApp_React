@@ -1,20 +1,37 @@
 x-app-env: &x-app-env
   DEBUG: ${DEBUG_DOCKER:-False}
+  DEPLOYMENT_ENV: ${DEPLOYMENT_ENV:-local}
   SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in the environment or an optional .env file}
   ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1}
   CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-http://localhost:${APP_PORT:-8000}}
   # Local HTTP hosting needs non-secure cookies. Set both to True behind HTTPS.
   SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-False}
   CSRF_COOKIE_SECURE: ${CSRF_COOKIE_SECURE:-False}
+  SECURE_PROXY_SSL_HEADER: ${SECURE_PROXY_SSL_HEADER:-}
+  SECURE_SSL_REDIRECT: ${SECURE_SSL_REDIRECT:-False}
+  SECURE_HSTS_SECONDS: ${SECURE_HSTS_SECONDS:-0}
   # Docker should use service DNS name "db" by default.
   DB_HOST: ${DB_HOST_DOCKER:-db}
   DB_NAME: ${DB_NAME:-quiz_system_db}
-  DB_USER: ${DB_USER:-postgres}
+  DB_USER: ${DB_USER:-quizapp}
   DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in the environment or an optional .env file}
   DB_PORT: ${DB_PORT:-5432}
+  DATABASE_URL: ${DATABASE_URL:-}
   REDIS_URL: ${REDIS_URL:-redis://redis:6379/1}
-  MEDIA_SERVE_FROM_DJANGO: ${MEDIA_SERVE_FROM_DJANGO:-False}
+  MEDIA_SERVE_FROM_DJANGO: ${MEDIA_SERVE_FROM_DJANGO:-True}
+  MEDIA_STORAGE_BACKEND: ${MEDIA_STORAGE_BACKEND:-filesystem}
+  AWS_STORAGE_BUCKET_NAME: ${AWS_STORAGE_BUCKET_NAME:-}
+  AWS_S3_REGION_NAME: ${AWS_S3_REGION_NAME:-}
+  AWS_S3_ENDPOINT_URL: ${AWS_S3_ENDPOINT_URL:-}
+  AWS_S3_ADDRESSING_STYLE: ${AWS_S3_ADDRESSING_STYLE:-auto}
+  AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+  AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+  AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
   TRUSTED_PROXY_HEADER: ${TRUSTED_PROXY_HEADER:-}
+  AUTH_LOGIN_USER_LIMIT: ${AUTH_LOGIN_USER_LIMIT:-8}
+  AUTH_LOGIN_IP_LIMIT: ${AUTH_LOGIN_IP_LIMIT:-300}
+  AUTH_WINDOW_SECONDS: ${AUTH_WINDOW_SECONDS:-900}
+  TEMP_PASSWORD_MAX_BATCH: ${TEMP_PASSWORD_MAX_BATCH:-100}
   SITE_URL: ${SITE_URL:-http://localhost:${APP_PORT:-8000}}
   EMAIL_HOST: ${EMAIL_HOST:-localhost}
   EMAIL_PORT: ${EMAIL_PORT:-25}
@@ -24,6 +41,14 @@ x-app-env: &x-app-env
   EMAIL_USE_SSL: ${EMAIL_USE_SSL:-False}
   EMAIL_TIMEOUT: ${EMAIL_TIMEOUT:-10}
   DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-noreply@schoolsystem.com}
+  PORT: ${PORT:-8000}
+  WEB_CONCURRENCY: ${WEB_CONCURRENCY:-3}
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
 
 services:
   db:
@@ -31,19 +56,59 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${DB_NAME:-quiz_system_db}
-      POSTGRES_USER: ${DB_USER:-postgres}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in the environment or an optional .env file}
+      POSTGRES_USER: ${DB_ADMIN_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?Set DB_ADMIN_PASSWORD in the environment or an optional .env file}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    logging: *default-logging
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 5s
       timeout: 5s
       retries: 5
 
+  db-roles:
+    image: postgres:16-alpine
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGPORT: ${DB_PORT:-5432}
+      PGDATABASE: ${DB_NAME:-quiz_system_db}
+      PGUSER: ${DB_ADMIN_USER:-postgres}
+      PGPASSWORD: ${DB_ADMIN_PASSWORD:?Set DB_ADMIN_PASSWORD in the environment or an optional .env file}
+      POSTGRES_ADMIN_USER: ${DB_ADMIN_USER:-postgres}
+      DB_USER: ${DB_USER:-quizapp}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in the environment or an optional .env file}
+      MIGRATIONS_DB_USER: ${MIGRATIONS_DB_USER:-quiz_migrator}
+      MIGRATIONS_DB_PASSWORD: ${MIGRATIONS_DB_PASSWORD:?Set MIGRATIONS_DB_PASSWORD in the environment or an optional .env file}
+    command: ["psql", "-X", "-v", "ON_ERROR_STOP=1", "-f", "/scripts/bootstrap_roles.sql"]
+    volumes:
+      - ./deployment/postgres/bootstrap_roles.sql:/scripts/bootstrap_roles.sql:ro
+    logging: *default-logging
+
+  migrate:
+    restart: "no"
+    build:
+      context: .
+    entrypoint: ["python"]
+    command: ["manage.py", "migrate", "--noinput"]
+    environment:
+      <<: *x-app-env
+      DB_USER: ${MIGRATIONS_DB_USER:-quiz_migrator}
+      DB_PASSWORD: ${MIGRATIONS_DB_PASSWORD:?Set MIGRATIONS_DB_PASSWORD in the environment or an optional .env file}
+      DATABASE_URL: ${MIGRATIONS_DATABASE_URL:-}
+    depends_on:
+      db-roles:
+        condition: service_completed_successfully
+    logging: *default-logging
+
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    logging: *default-logging
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -55,15 +120,38 @@ services:
     build:
       context: .
     ports:
-      - "${APP_PORT:-8000}:8000"
+      - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-8000}:${PORT:-8000}"
     environment: *x-app-env
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
     volumes:
       - media_data:/app/media
+    logging: *default-logging
+    healthcheck:
+      test:
+        - "CMD"
+        - "python"
+        - "-c"
+        - "import os,socket; s=socket.create_connection(('127.0.0.1', int(os.environ.get('PORT','8000'))), timeout=3); s.close()"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.0
+    profiles:
+      - cloudflare
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on:
+      - web
+    logging: *default-logging
 
   finaliser:
     restart: unless-stopped
@@ -78,10 +166,11 @@ services:
         done
     environment: *x-app-env
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
+    logging: *default-logging
     healthcheck:
       test:
         - "CMD"

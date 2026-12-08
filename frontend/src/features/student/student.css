@@ -1457,7 +1457,7 @@
   line-height: 1.55;
 }
 
-.stu-exam-stimulus strong {
+.stu-exam-stimulus__title strong {
   display: block;
   color: var(--accent-foreground);
 }
@@ -1494,6 +1494,10 @@
   line-height: 1.5;
   margin-bottom: 1.25rem;
   outline: none;
+}
+
+.stu-exam-stimulus__content .stu-exam-question-text {
+  margin-bottom: 0;
 }
 
 @media (min-width: 768px) {

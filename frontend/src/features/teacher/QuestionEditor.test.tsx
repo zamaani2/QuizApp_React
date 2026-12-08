@@ -113,6 +113,22 @@ describe('QuestionEditor', () => {
     expect(screen.getByText('Add at least two non-empty choices.')).toBeInTheDocument();
   });
 
+  it('inserts a formatted table into the question and saves its Markdown source', async () => {
+    const user = userEvent.setup();
+    mountEditor();
+    await screen.findByRole('heading', { name: 'Add Question' });
+    await user.click(screen.getByRole('button', { name: /Essay/ }));
+    await user.type(screen.getByLabelText('Question *'), 'Use this spreadsheet data:');
+    await user.click(screen.getByRole('button', { name: 'Insert table' }));
+
+    expect(screen.getAllByRole('table')).toHaveLength(2);
+    expect(screen.getAllByRole('columnheader', { name: 'Product' })).toHaveLength(2);
+    expect(screen.getAllByRole('cell', { name: 'Notebooks' })).toHaveLength(2);
+
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(postPayload().question_text).toContain('| Product | Quantity | Unit Price |'));
+  });
+
   it('shows the live-quiz warning only for a published quiz with attempts', async () => {
     mountEditor('/teacher/questions/5/new', {
       ...quizBase,

@@ -22,9 +22,15 @@ from django.urls import path, include, re_path
 from django.conf import settings
 from django.views.static import serve as serve_static_file
 
+from quiz_app.media_access import can_access_uploaded_media
+
 
 def serve_uploaded_media(request, path):
-    if not settings.DEBUG and not settings.MEDIA_SERVE_FROM_DJANGO:
+    if (
+        settings.MEDIA_STORAGE_BACKEND != "filesystem"
+        or not settings.MEDIA_SERVE_FROM_DJANGO
+        or not can_access_uploaded_media(request, path)
+    ):
         raise Http404
     return serve_static_file(request, path, document_root=settings.MEDIA_ROOT)
 

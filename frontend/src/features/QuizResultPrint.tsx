@@ -6,6 +6,7 @@ import { studentApi } from '../api/student';
 import { Alert } from '../components/common/Alert';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { MathText } from '../components/common/MathText';
+import { QuestionContent } from '../components/common/QuestionContent';
 import { getQuestionType } from '../question-types';
 import type { QuizResultSchoolInfo, TeacherResultDetail } from '../types';
 import type { StudentQuizResultData } from '../types/student';
@@ -217,7 +218,7 @@ const TeacherResultReport: React.FC<{
             <h3 className="question-review__number">Question {index + 1}</h3>
             <span className="question-review__score">{response.marks_awarded} / {response.marks} marks</span>
           </div>
-          <p className="quiz-print__question-text question-review__question-title"><MathText text={response.question_text} /></p>
+          <div className="quiz-print__question-text question-review__question-title"><QuestionContent text={response.question_text} /></div>
           <Review
             answer={response.review_data?.student_answer ?? answer}
             correctAnswer={response.review_data?.correct_answer
@@ -404,7 +405,7 @@ export const StudentQuizResultPrint: React.FC = () => {
               <h3 className="question-review__number">Question {index + 1}</h3>
               <span className="question-review__score">{formatMarks(question.marks_obtained)} / {formatMarks(question.marks)} marks</span>
             </div>
-            <p className="quiz-print__question-text question-review__question-title"><MathText text={question.question_text} /></p>
+            <div className="quiz-print__question-text question-review__question-title"><QuestionContent text={question.question_text} /></div>
             <Review
               answer={question.review_data?.student_answer ?? question.student_answer}
               correctAnswer={result.show_correct_answers

@@ -11,7 +11,7 @@ import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 import { TimerPill } from '../../components/common/TimerPill';
 import { Alert } from '../../components/common/Alert';
 import { Button } from '../../components/common/Button';
-import { MathText } from '../../components/common/MathText';
+import { QuestionContent } from '../../components/common/QuestionContent';
 import { Modal } from '../../components/common/Modal';
 import { getQuestionType, isQuestionAnswered } from '../../question-types';
 import { ApiError } from '../../types';
@@ -98,7 +98,7 @@ export const StudentQuizTake: React.FC = () => {
   const announcedMilestonesRef = useRef<Set<number>>(new Set());
 
   // Focus ref for question heading
-  const questionHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const questionContentRef = useRef<HTMLDivElement | null>(null);
 
   // Auto-submitted due to timer expiration
   const [timeExpiredModal, setTimeExpiredModal] = useState<boolean>(false);
@@ -911,7 +911,7 @@ export const StudentQuizTake: React.FC = () => {
 
   // Move focus to the question heading when the question changes
   useEffect(() => {
-    questionHeadingRef.current?.focus();
+    questionContentRef.current?.focus();
   }, [currentIndex, currentQuestion?.id]);
 
   // Visually hidden polite announcements at 10, 5, and 1 minute
@@ -1260,7 +1260,10 @@ export const StudentQuizTake: React.FC = () => {
                 </div>
                 {!isPassageCollapsed && (
                   <div className="stu-exam-stimulus__content">
-                    <MathText text={activeGroup.stimulus_text} />
+                    <QuestionContent
+                      text={activeGroup.stimulus_text}
+                      className="stu-exam-question-text"
+                    />
                   </div>
                 )}
               </aside>
@@ -1274,14 +1277,16 @@ export const StudentQuizTake: React.FC = () => {
             </div>
 
             {/* Question Text at 20px, focus moved on question change */}
-            <h2
-              ref={questionHeadingRef}
+            <div
+              role="group"
+              aria-label="Question content"
+              ref={questionContentRef}
               tabIndex={-1}
               className="stu-exam-question-text"
               data-testid="question-heading"
             >
-              <MathText text={currentQuestion.question_text.replace(/_{5,}/g, '__________')} />
-            </h2>
+              <QuestionContent text={currentQuestion.question_text.replace(/_{5,}/g, '__________')} />
+            </div>
 
             {currentAnswer && (() => {
               const Player = getQuestionType(currentQuestion.question_type).Player;

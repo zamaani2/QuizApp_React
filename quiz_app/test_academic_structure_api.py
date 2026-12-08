@@ -746,12 +746,29 @@ class AcademicStructureApiTests(TestCase):
                 MEDIA_SERVE_FROM_DJANGO=True,
             ):
                 media_response = self.client.get(logo_url)
+                anonymous_response = Client().get(logo_url)
+                other_school_admin = User.objects.create_user(
+                    username="admin_b",
+                    email="admin_b@beta.edu",
+                    password=self.password,
+                    role="admin",
+                    full_name="Admin Beta",
+                    school=self.school_b,
+                )
+                other_school_client = Client()
+                other_school_client.login(
+                    username=other_school_admin.username,
+                    password=self.password,
+                )
+                other_school_response = other_school_client.get(logo_url)
 
             try:
                 self.assertEqual(media_response.status_code, 200)
                 self.assertEqual(
                     b"".join(media_response.streaming_content), image_bytes
                 )
+                self.assertEqual(anonymous_response.status_code, 404)
+                self.assertEqual(other_school_response.status_code, 404)
             finally:
                 media_response.close()
 

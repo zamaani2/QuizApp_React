@@ -6,7 +6,7 @@ Governed by REACT_FRONTEND_MIGRATION_PLAN.md and docs/REACT_API_CONTRACTS.md.
 import logging
 import json
 from datetime import datetime
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from PIL import Image, UnidentifiedImageError
 from django.http import JsonResponse
@@ -74,6 +74,14 @@ from .attempt_finalisation import finalise_expired_for_quiz
 from .services.current_period import set_school_current_period
 
 logger = logging.getLogger(__name__)
+
+
+def _absolute_media_url(request, file_field):
+    if not file_field:
+        return None
+    url = file_field.url
+    return url if urlsplit(url).scheme else request.build_absolute_uri(url)
+
 
 MAX_SCHOOL_IMAGE_SIZE = 2 * 1024 * 1024
 SCHOOL_IMAGE_FORMATS = {
@@ -479,12 +487,8 @@ def _serialize_superadmin_school_detail(request, school):
         "report_header": school.report_header or "",
         "report_footer": school.report_footer or "",
         "grading_system_description": school.grading_system_description or "",
-        "logo_url": request.build_absolute_uri(school.logo.url) if school.logo else None,
-        "school_stamp_url": (
-            request.build_absolute_uri(school.school_stamp.url)
-            if school.school_stamp
-            else None
-        ),
+        "logo_url": _absolute_media_url(request, school.logo),
+        "school_stamp_url": _absolute_media_url(request, school.school_stamp),
         "current_academic_year": (
             {"id": current_year.pk, "name": current_year.name}
             if current_year
@@ -1578,6 +1582,18 @@ def teacher_quiz_detail_api_view(request, quiz_id):
         "assigned_classes": assigned_classes,
         "questions": questions_data,
         "sections": sections_data,
+        "unsectioned_groups": [
+            {
+                "id": group.pk,
+                "section_id": None,
+                "title": group.title,
+                "stimulus_text": group.stimulus_text,
+                "order": group.order,
+            }
+            for group in quiz.question_groups.filter(
+                school=school, section__isnull=True
+            ).order_by("order", "pk")
+        ],
     })
 
 

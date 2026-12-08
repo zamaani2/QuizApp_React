@@ -297,7 +297,7 @@ describe('S-2: Exam Screen Specification', () => {
   });
 
   describe('Question Card & Stimulus', () => {
-    it('renders marks chip, question text at 20px, and collapsible non-sticky shared passage', async () => {
+    it('renders consistent question and passage typography with a collapsible non-sticky passage', async () => {
       const { container } = await renderExam();
 
       // Marks chip
@@ -307,10 +307,12 @@ describe('S-2: Exam Screen Specification', () => {
       // Question text heading
       const questionHeading = screen.getByTestId('question-heading');
       expect(questionHeading).toHaveTextContent('What is the capital of Ghana?');
+      expect(questionHeading).toHaveClass('stu-exam-question-text');
 
       // Shared stimulus passage is collapsible with 'Hide passage' initially
       const toggleBtn = screen.getByRole('button', { name: 'Hide passage' });
       expect(toggleBtn).toBeInTheDocument();
+      expect(screen.getByLabelText('Shared passage').querySelector('.stu-exam-question-text')).toBeInTheDocument();
       expect(screen.getByText(/West Africa is the westernmost region/)).toBeInTheDocument();
 
       // Tapping 'Hide passage' collapses the stimulus content and changes button to 'Show passage'

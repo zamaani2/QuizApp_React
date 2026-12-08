@@ -9,6 +9,7 @@ import { Button } from '../../components/common/Button';
 import { Card } from '../../components/common/Card';
 import { EmptyState } from '../../components/common/EmptyState';
 import { MathText } from '../../components/common/MathText';
+import { QuestionContent } from '../../components/common/QuestionContent';
 import { ResultsPanelSkeleton } from '../../components/common/Skeleton';
 import { getQuestionType } from '../../question-types';
 import { formatStudentDate } from '../../utils/studentDate';
@@ -465,9 +466,9 @@ export const StudentQuizResult: React.FC = () => {
                   </div>
                 </div>
 
-                <p className="core-type--base core-type--weight-medium core-space--margin-bottom-3">
-                  <MathText text={q.question_text} />
-                </p>
+                <div className="core-type--base core-type--weight-medium core-space--margin-bottom-3">
+                  <QuestionContent text={q.question_text} />
+                </div>
 
                 {(() => {
                   const Review = getQuestionType(q.question_type).Review;
