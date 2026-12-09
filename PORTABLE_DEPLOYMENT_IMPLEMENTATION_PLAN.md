@@ -1,420 +1,297 @@
-# Portable Deployment Implementation Plan
-## QuizApp_React — Local Docker, Cloudflare Tunnel, VPS, Railway and Render
+# Portable Deployment Implementation Plan — Reconciled
+
+## QuizApp_React — Local Docker hosting with a stable public HTTPS address
 
 **Repository:** `zamaani2/QuizApp_React`  
-**Application:** Extensive School Assessment Platform  
-**Architecture reviewed:** React/Vite assets built into the Django image; Django/Gunicorn; PostgreSQL 16; Redis 7; separate `finaliser` service.
+**Reviewed HEAD:** `b3df22ad1f6900d72aceb41ab3e40311a388e3e8`  
+**Audit date:** 2026-12-08  
+**Primary target:** Local Docker host  
+**Address requirement:** Stable public hostname with HTTPS  
+**Scope:** Deployment and operations only. Do not change quiz, grading, authentication/RBAC or other business logic unless a specifically identified deployment security issue requires a narrowly scoped change.
 
-> **Scope:** This document records implementation and verification progress. It does not authorize changes to production infrastructure, secrets, DNS, or hosting accounts.
-
----
-
-## 1. Goals and design principles
-
-The goal is to use one portable application image across:
-- Local Docker hosting, exposed to students through Cloudflare Tunnel.
-- A self-managed VPS.
-- Railway.
-- Render.
-
-Non-negotiable principles:
-
-1. Keep one application image. Preserve the current multi-stage Dockerfile that builds React and packages the result with Django. Do not add a separate React container without a deliberate architecture decision.
-2. Keep hosting-specific configuration outside application/business logic.
-3. Make environment variables the configuration contract. Each host supplies its own values.
-4. Keep PostgreSQL and Redis private. Never expose them publicly.
-5. Persist database data and uploaded media independently of disposable containers.
-6. Keep Cloudflare Tunnel optional. The application must start and operate without `cloudflared`.
-7. Preserve the existing `web`, `db`, `redis`, and `finaliser` responsibilities.
-8. Do not claim support for 100 simultaneous students until realistic load testing passes on the actual target hardware.
-
-## 2. Existing repository findings
-
-The repository currently contains:
-- A multi-stage Dockerfile that builds the React/Vite frontend and packages it with Django.
-- A Compose stack with `web`, `db`, `redis`, and `finaliser`, plus one-shot
-  database-role bootstrap and migration services.
-- PostgreSQL 16 and Redis 7.
-- Django settings for allowed hosts, CSRF trusted origins, production
-  validation, secure cookies, proxy SSL header, static files, and media behavior.
-- WhiteNoise for static assets.
-- `QuizApp_Concurrency_Scaling_Plan.md`, which discusses autosave, session writes, quiz-start bursts, finalisation, database load, and reverse-proxy concerns.
-
-Current implementation details and remaining verification:
-- Compose publishes the web port on loopback by default. For tunnel-only local hosting, `cloudflared` reaches `web:8000` over the Compose network; PostgreSQL and Redis have no host port mappings.
-- PostgreSQL and Redis should remain on private Compose networking and have no public port mappings.
-- Local filesystem media delivery uses the authorization-checked Django route; private S3-compatible storage is also configurable. A real S3 provider and separate-environment restore remain unverified.
-- `TRUSTED_PROXY_HEADER` must be checked together with the rate-limiting code. Trust forwarding headers only from a known proxy, and block direct access to the origin where appropriate.
-- Secure cookie defaults are false for local HTTP. `DEPLOYMENT_ENV=production` now rejects insecure cookie and HTTPS/host/origin combinations.
-- The concurrency plan complements this document; it does not replace deployment, persistence, or load testing.
-
-## 3. Target architecture
-
-```text
-Browser
-  |
-  | HTTPS — public ingress differs by hosting target
-  v
-Cloudflare Tunnel / Caddy or Nginx / platform router
-  |
-  v
-Django + Gunicorn (same image; serves built React app)
-  |                         |
-  v                         v
-PostgreSQL                  Redis
-
-Separate process: existing finaliser service
-Persistent media: object storage or a properly configured persistent media service
-```
-
-| Target | Public entry point | Application origin |
-|---|---|---|
-| Local Docker + Cloudflare Tunnel | Cloudflare hostname | `http://web:8000` on Compose network |
-| VPS | Caddy/Nginx or Cloudflare Tunnel | Private Docker network |
-| Railway | Railway domain/custom domain | Railway web service |
-| Render | Render domain/custom domain | Render web service |
-
-Cloudflare can also sit in front of a VPS or hosted platform later, but it must not become an application dependency.
+> This is the authoritative reconciled plan. It supersedes earlier task prompts that ask Copilot to recreate already implemented Docker, environment, persistence or Cloudflare-profile work. The deep audit is in `docs/LOCAL_STABLE_HOSTNAME_AUDIT.md`.
 
 ---
 
-## 4. Phased implementation plan
+## 1. Executive status
 
-### Phase 0 — Baseline audit
+The first deployment implementation is substantially present. Retain it. Do not start over.
 
-**Goal:** Record the actual runtime behavior before modifying deployment files.
+| Workstream | Status |
+|---|---|
+| Shared React/Django image | Implemented |
+| Compose application services | Implemented |
+| Database roles and one-shot migrations | Implemented |
+| Environment contract and production validation | Implemented |
+| Optional Cloudflare Tunnel profile | Implemented, not connected to a real hostname |
+| Stable public hostname | Not configured |
+| Cloudflare client-IP rate-limit compatibility | Targeted code change required |
+| Tunnel token fail-fast validation | Outstanding hardening |
+| Public end-to-end application testing | Outstanding |
+| Database and media restore rehearsal | Outstanding |
+| Local host recovery/monitoring | Partially documented; not rehearsed |
+| Load and resilience testing | Outstanding |
+| VPS/Railway/Render | Future scope |
 
-- [x] Record the default branch and current commit.
-- [x] Inspect the complete `Dockerfile`, `docker-compose.yml`, `entrypoint.sh`, Django settings, URL configuration, rate limiter, and concurrency plan.
-- [x] Record the exact Gunicorn command, worker count/class, timeout, and health-check behavior.
-- [x] Confirm whether migrations run in `entrypoint.sh` and identify which service runs them.
-- [x] Confirm how `finaliser` starts and whether more than one instance could process the same work.
-- [x] Identify all persistent paths: PostgreSQL data, uploads, exports, and any other user-generated files.
-- [x] Inspect `.gitignore` and `.dockerignore` for secrets and runtime artifacts.
-- [ ] Run the current local Docker workflow as a baseline.
+**Estimated local stable-host readiness: 55%.** This is an operational readiness estimate, not a claim that 55% of the code is implemented.
 
-**Acceptance:** A documented inventory of services, commands, ports, volumes, health checks, environment variables, migration behavior, and persistent data. No secrets are exposed.
+## 2. Existing architecture — preserve it
 
-#### Phase 0 audit record — 2026-12-07
+Verified in the current repository:
 
-This is a historical point-in-time baseline from before Phases 1–3 and the
-production-readiness fixes below; it does not describe the current Compose
-configuration. The source/configuration audit is complete. The checked-out
-branch was `main`, the remote-tracking default branch was
-`QuizApp_React/HEAD -> QuizApp_React/main`, and the audited commit was
-`7bcaef225a07ee9e8e08afc1aa5ac67d1d3503bf`. The repository has an ignored
-`.env` file; its contents were not read or recorded. There is unrelated
-pre-existing worktree activity, which this audit did not modify.
+- `Dockerfile`: multi-stage Node 20 frontend build and Python 3.12 Django runtime. Keep one app image; do not add a React service.
+- `docker-compose.yml`: `web`, `db`, `redis`, `finaliser`, one-shot `db-roles` and `migrate`, plus optional `cloudflared`.
+- PostgreSQL 16 uses `postgres_data`.
+- Filesystem uploads use `media_data:/app/media`.
+- Redis is private and used as a cache; it has no persistence volume.
+- `web` host port defaults to `127.0.0.1`; PostgreSQL and Redis have no published host ports.
+- `cloudflared` is in the `cloudflare` profile and routes to `http://web:8000`.
+- `entrypoint.sh` runs `collectstatic` and Gunicorn. It does **not** run migrations; the one-shot `migrate` service does.
+- Django production settings validate DEBUG, key length, allowed hosts, HTTPS canonical URL/CSRF origins, secure cookies and proxy SSL header.
+- Filesystem media uses an authorization-checked route. S3-compatible storage is configurable but has not been verified against a live provider.
 
-| Service | Image / command | Ports | Volumes | Health check |
-|---|---|---|---|---|
-| `web` | Local image built from `Dockerfile`; `/app/entrypoint.sh` runs `python manage.py migrate --noinput`, `python manage.py collectstatic --noinput`, then `gunicorn quiz_system.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers ${WEB_CONCURRENCY:-3} --timeout 120`. Gunicorn's default worker class is sync; `PORT` defaults to 8000 in the image and worker count defaults to 3. | Host `${APP_PORT:-8000}` → container `8000`, bound on all host interfaces. | `media_data:/app/media` | None configured. |
-| `db` | `postgres:16-alpine`; standard image command. | Container port 5432 only; not published. | `postgres_data:/var/lib/postgresql/data` | `pg_isready` every 5s, timeout 5s, 5 retries. |
-| `redis` | `redis:7-alpine`; standard image command. | Container port 6379 only; not published. | None; Redis data is not persisted. | `redis-cli ping` every 5s, timeout 3s, 5 retries. |
-| `finaliser` | Same local image; overrides the image entrypoint and loops `python manage.py finalise_expired_attempts --heartbeat-file /tmp/finaliser-heartbeat`, then sleeps 60s. | None published. | None; heartbeat is in container `/tmp`. | Checks heartbeat freshness (<180s) every 30s, timeout 5s, 3 retries, 15s start period. |
+Do not repeat Phase 0/1/2 implementation prompts. Reuse the current files and change only confirmed gaps.
 
-Compose places these services on its default private network and waits for healthy `db` and `redis` before starting `web` or `finaliser`. The database and Redis have no host port mappings. There is no dedicated health URL or `web` health check in the current configuration.
+## 3. Reconciled phases
 
-The application image is multi-stage: Node 20 Alpine builds the Vite frontend, then Python 3.12 slim Bookworm runs Django. The runtime declares port 8000 and runs as the non-root `quizapp` user (UID 10001).
+### Phase A — Repository baseline and completed implementation
 
-**Configuration contract as currently wired:** Compose interpolates `APP_PORT`, `DEBUG_DOCKER`, `SECRET_KEY`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`, `DB_HOST_DOCKER`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_PORT`, `REDIS_URL`, `MEDIA_SERVE_FROM_DJANGO`, `TRUSTED_PROXY_HEADER`, `SITE_URL`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL`, `EMAIL_TIMEOUT`, and `DEFAULT_FROM_EMAIL`. The required Compose values are `SECRET_KEY` and `DB_PASSWORD`; the values themselves are deliberately not included here. The image sets `PORT=8000`; Compose does not currently pass `WEB_CONCURRENCY`, so Gunicorn uses 3 workers unless service configuration is changed. Django settings also read `DATABASE_URL`, `SECURE_PROXY_SSL_HEADER`, `SECURE_SSL_REDIRECT`, `SECURE_HSTS_SECONDS`, `AUTH_LOGIN_USER_LIMIT`, `AUTH_LOGIN_IP_LIMIT`, `AUTH_WINDOW_SECONDS`, and `TEMP_PASSWORD_MAX_BATCH`, but Compose does not currently forward these names. `DATABASE_URL`, if present in the process environment, takes precedence over the individual database settings.
+**Status: IMPLEMENTED IN REPOSITORY; runtime baseline is only partly verified.**
 
-**Migrations and static files:** Migrations and `collectstatic` run each time the `web` container starts, before Gunicorn. The `finaliser` command overrides `ENTRYPOINT`, so it does not run either operation. There is no separate one-shot migration/release service. Scaling `web` would therefore cause each replica startup to attempt migrations and collect static files; that behavior needs an explicit design before scale-out.
+- [x] Multi-stage React/Django image.
+- [x] PostgreSQL, Redis, finaliser.
+- [x] Separate DB administrator, migration and runtime credentials.
+- [x] One-shot role bootstrap and schema migration.
+- [x] Environment-driven settings and `.env.example`.
+- [x] Production startup validation.
+- [x] Loopback-only default web port.
+- [x] Optional pinned Cloudflare Tunnel Compose profile.
+- [x] Private database and Redis networking.
+- [x] PostgreSQL and media named volumes.
+- [x] Web TCP liveness check, finaliser heartbeat and bounded Docker logs.
+- [ ] Run the current operator's actual local Docker workflow and confirm current host state.
 
-**Persistent and generated data:** PostgreSQL persists in the named `postgres_data` volume. User uploads (profile pictures, question images/audio, signatures and school images) use Django's `MEDIA_ROOT` at `/app/media` and the `media_data` named volume. Production media serving is disabled by default (`MEDIA_SERVE_FROM_DJANGO=False`); the URL handler returns 404 unless Django is in debug mode or that setting is enabled. Exports are returned in responses, not saved as durable export files; the teacher-results XLSX path uses a request-local `SpooledTemporaryFile` that may spill into ephemeral temporary storage. Collected static files live under `/app/staticfiles` without a volume and are regenerated at startup; `/tmp` heartbeat and temporary/spooled files are ephemeral.
+**Historical correction:** Earlier baseline notes describing migrations inside `entrypoint.sh` are obsolete. Current migrations are performed by the `migrate` one-shot service.
 
-**Finaliser concurrency:** The Compose service starts one loop by default, but there is no singleton guard preventing operators or a scaled deployment from starting multiple instances. Each candidate attempt is finalized in its own transaction using `select_for_update`, and finalization checks submission/expiry state again under the lock, so concurrent runs are idempotent for a given attempt. Multiple instances can nevertheless scan the same candidates and contend on row locks. The management command also runs lazy finalization paths outside this service.
+No new implementation prompt is needed for this phase.
 
-**Ignore rules:** `.gitignore` excludes `.env`, `.env.*` (while allowing `.env.example`), `*.env`, local databases, `media/`, and `staticfiles/`. `.dockerignore` excludes `.env`, `.env.*`, `*.env`, media, and static output. No secret values were copied into this plan. The Compose file has no explicit `web` health check; only `db`, `redis`, and `finaliser` are checked.
+### Phase B — Choose the stable hostname and ingress
 
-**Runtime baseline status:** `docker --version` and `docker compose version` succeeded and `docker compose config --services` resolved `db`, `redis`, `finaliser`, and `web`. The local workflow could not be started or inspected: `docker compose ps --all` reported that the Docker Desktop Linux engine pipe was unavailable (`dockerDesktopLinuxEngine`). Start Docker Desktop and rerun the baseline before treating the runtime portion of Phase 0 as accepted. No containers or migrations were run during this audit.
+**Status: NOT CONFIGURED. This is the next decision gate.**
 
-**Copilot prompt**
-```text
-Act as a senior Docker and Django deployment engineer. Audit this repository without changing files. Trace Dockerfile, docker-compose.yml, entrypoint.sh, Django settings, URL routing, Gunicorn, PostgreSQL, Redis, and the finaliser service. Report exact commands, exposed ports, volumes, health checks, environment variables, migration behavior, media behavior, and duplicate-worker/finaliser risks. Distinguish code-verified facts from runtime assumptions. Do not invent configuration or modify application behavior.
-```
+Choose only after checking the actual local network:
 
-### Phase 1 — Portable environment contract
+1. Establish whether the local host is behind a router and whether its administrator settings are accessible.
+2. Compare router WAN IPv4 with the public IPv4 reported by an external IP-check service.
+3. If addresses differ or WAN is private/shared, ask the ISP whether CGNAT/double NAT is in use.
+4. Confirm whether inbound TCP 80/443 can be forwarded and whether the ISP blocks them.
+5. Confirm that the host, power and internet connection can remain available during exams.
 
-**Goal:** Make the same image configurable on every hosting target.
+Decision table:
 
-- [x] Create/update `.env.example` with safe placeholders and comments only.
-- [x] Keep real `.env` files out of Git. Never put production secrets in source code, Compose defaults, Docker build arguments, or Copilot prompts.
-- [x] Document required and optional variables in [docs/DEPLOYMENT_CONFIGURATION.md](docs/DEPLOYMENT_CONFIGURATION.md).
-- [x] Preserve existing runtime `DB_*` names, add separate administrator/migration credentials, and keep `DATABASE_URL` support for hosted app processes.
-- [x] Keep Redis configurable by URL. Local Compose uses `redis://redis:6379/1`; managed services provide their private URL and TLS/auth requirements.
-- [x] Keep `SECRET_KEY`, database credentials, email credentials, and future tunnel tokens in deployment secrets.
-- [x] Set `DEBUG=False` for every internet-facing environment.
-- [x] Configure `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, and `SITE_URL` per environment.
-- [x] Set `SESSION_COOKIE_SECURE=True` and `CSRF_COOKIE_SECURE=True` when public traffic uses HTTPS.
-- [x] Configure `SECURE_PROXY_SSL_HEADER` only for a trusted ingress and require it when `SECURE_SSL_REDIRECT=True`.
-- [x] Configure `TRUSTED_PROXY_HEADER` only for an ingress that overwrites the header and restrict direct origin access.
-- [x] Do not use wildcard allowed hosts or CSRF origins as a production shortcut.
+| Option | Stable URL | CGNAT | Requirement |
+|---|---|---|---|
+| Cloudflare named Tunnel | Yes | Works behind CGNAT | A hostname on a domain/zone configured in Cloudflare, named tunnel, token and published hostname route |
+| DuckDNS + direct TLS reverse proxy | Yes | Does not bypass CGNAT | Public inbound IP, router port forwarding, firewall, TLS reverse proxy and dynamic DNS updater |
+| Other persistent tunnel | Depends on provider | Usually | Verify reserved hostname, HTTPS, uptime/quotas, bandwidth and terms |
+| Cloudflare Quick Tunnel | No | Works | Random temporary URL; testing only |
 
-**Acceptance:** Local Compose and a production-like environment can use different values without source-code edits. Missing required secrets fail safely.
+A DuckDNS subdomain is not automatically a Cloudflare-managed DNS zone. Do not assume it can be used as the hostname for a Cloudflare named Tunnel. A free DNS name does not itself provide a tunnel, TLS, always-on hosting or reliability.
 
-**Implementation:** `.env.example` contains local-safe defaults and blank secret fields; Compose now forwards proxy, throttling, port, and worker-count settings; hosted environments can inject `DATABASE_URL` and other Django settings directly. Django rejects HTTPS canonical URLs with insecure cookies, SSL redirects without a configured proxy scheme, and mutually enabled SMTP TLS modes. Validation: `python manage.py test quiz_app.test_deployment_settings` and `docker compose config --quiet` passed.
+**Acceptance:** The selected provider/hostname combination is documented; DNS route resolves; the local host can maintain the connection; origin exposure is understood.
 
-**Copilot prompt**
-```text
-Implement a backwards-compatible environment configuration contract. Inspect current Django settings and Compose variable names first. Preserve existing working names unless a migration is justified and documented. Provide a safe .env.example and document required/optional variables, HTTPS, allowed hosts, CSRF origins, database and Redis provider mappings. Never add real secrets. Do not hardcode Cloudflare, VPS, Railway, or Render values in Python code. Add validation for dangerous production combinations where appropriate. Do not change quiz, grading, authentication, authorization, or business logic.
-```
-
-### Phase 2 — Local Docker with optional Cloudflare Tunnel
-
-**Goal:** Let students access the local host without exposing the application port or internal services.
-
-- [x] Keep the existing four application services; do not add a duplicate frontend container.
-- [x] Add `cloudflared` as an optional Compose profile or separate override file.
-- [x] Pin Cloudflared to a reviewed stable version (`2026.12.0`) with an explicit update policy instead of `latest`.
-- [x] Supply the tunnel token through an environment variable or secret file. Never commit it.
-- [x] Use the same Compose network and configure the tunnel origin as `http://web:8000`; no host-run tunnel path is added.
-- [x] Bind the default Django host port only to `127.0.0.1`.
-- [x] Do not publish PostgreSQL or Redis ports publicly.
-- [x] Document adding the public HTTPS hostname to Django `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`.
-- [ ] Test login, CSRF-protected requests, quiz start, autosave, submission, results, and media through the public hostname.
-- [ ] Check Cloudflare Access policy compatibility before enabling it; do not unintentionally block students or interfere with application login.
-
-**Implementation status:** The optional `cloudflared` profile is configured with the pinned image and `TUNNEL_TOKEN` environment variable. The profile origin is `http://web:8000`; default web publishing is loopback-only (`APP_BIND_ADDRESS=127.0.0.1`), with LAN binding available only by explicit opt-in. Both Compose profiles validate. The Docker engine is reachable, but the existing services are stopped. End-to-end public-hostname testing remains pending a tunnel token and hostname; the app was not started because its entrypoint runs migrations against the persistent database volume.
-
-Example invocation (adapt to the selected profile/override):
-```bash
-docker compose up -d
-docker compose --profile cloudflare up -d
-```
-
-**Acceptance:** The HTTPS hostname works; direct public access to the origin port is unavailable; PostgreSQL and Redis are private; a complete quiz attempt works through the tunnel.
-
-**Copilot prompt**
-```text
-Add an OPTIONAL Cloudflare Tunnel deployment path to the existing Compose architecture. Inspect actual networks and service names first. Do not replace current services or Dockerfile. Use a cloudflare Compose profile or separate override so other deployments do not start cloudflared. The tunnel must use the correct internal service DNS name. Keep the Django host port loopback-only or unpublished for tunnel-only use; never publish PostgreSQL or Redis publicly. Read the tunnel token from an environment variable/secret and ensure it is not logged or committed. Document setup and verification. Do not add Cloudflare-specific code to Django. Do not claim success until tested.
-```
-
-### Phase 3 — Database and media persistence
-
-**Goal:** Prevent data loss when containers or hosting providers change.
-
-- [x] Keep PostgreSQL data in a named volume locally; document managed database or persistent disk use for hosted environments.
-- [x] Define backup frequency, retention, off-host destination, encryption, and restore procedure.
-- [ ] Test restoring a backup into a separate test environment.
-- [x] Choose a production media strategy:
-  - **Preferred for portability:** S3-compatible object storage configured through environment variables.
-  - **Alternative:** persistent media volume plus a reverse proxy or dedicated media service.
-- [x] Do not assume current `MEDIA_SERVE_FROM_DJANGO=False` behavior serves uploaded media.
-- [x] Keep uploaded media private; apply local media authorization and use private, short-lived S3 signed URLs.
-- [x] Define how media moves from local Docker to VPS or a hosted platform.
-- [x] Audit/document current upload size/type checks, request timeout, and media backup coverage.
-
-**Acceptance:** Recreating the web container does not lose data; media remains available; private media stays protected; restore is proven.
-
-**Implementation status:** PostgreSQL and filesystem uploads retain the existing named volumes. Django can optionally use private S3-compatible storage through environment configuration; local Compose enables filesystem delivery through an authenticated route with same-school branding/profile access or quiz-scoped question-media authorization. S3 links use SigV4 signatures for five minutes and private cache metadata; bucket policy must also remain private. The deployment guide defines a backup/restore procedure and local-to-object-storage migration. Focused authorization tests are added. School logo/stamp uploads are limited to 2 MiB PNG/JPEG/WebP; profile, authority-signature, question-image, and question-audio model fields have no equivalent validation. A separate-environment restore drill and live S3/provider verification remain pending, so Phase 3 acceptance is not yet complete.
-
-**Copilot prompt**
-```text
-Audit and implement a portable persistence strategy. Inspect every upload, generated file, MEDIA_ROOT use, download endpoint, and authorization check. Recommend S3-compatible object storage as the portable default while documenting a persistent-volume option for self-hosted Docker. Do not make private student files public. Do not enable Django media serving as a shortcut without reviewing access control. Document database backup/restore and media migration. Add tests for authorized and unauthorized media access. Preserve business logic.
-```
-
-### Phase 4 — VPS deployment
-
-**Goal:** Run the same image on a VPS behind a controlled ingress.
-
-- [ ] Reuse the same application image and environment contract.
-- [ ] Use private Docker networking for web, database, Redis, and finaliser.
-- [ ] Add Caddy or Nginx as public reverse proxy, or use Cloudflare Tunnel as ingress.
-- [ ] If using a reverse proxy, publish only required ingress ports (normally 80/443); configure TLS, request-size limits, timeouts, and media routing.
-- [ ] If using Tunnel, do not open unnecessary inbound ports.
-- [ ] Restrict SSH and configure host firewall rules.
-- [ ] Configure restart policies, health checks, log rotation, disk alerts, and resource limits based on measurements.
-- [ ] Configure off-host backups and test restore.
-- [ ] Run concurrency and soak tests on the actual VPS.
-
-**Acceptance:** VPS reboot restores services; HTTPS works; only intended ports are exposed; backup and restore are verified.
-
-**Copilot prompt**
-```text
-Create a VPS deployment option for the existing Dockerized Django/React application. Reuse the existing Dockerfile and services. Add a reverse proxy configuration (Caddy preferred unless repository constraints justify Nginx) on a private Docker network. Publish only ingress ports. Keep PostgreSQL and Redis private and persistent. Include TLS/domain setup, proxy headers, upload limits, health checks, log rotation, backup/restore, firewall guidance, and an operational runbook. Also document a tunnel-based VPS alternative. Do not hardcode domains or credentials.
-```
-
-### Phase 5 — Railway and Render compatibility
-
-**Goal:** Reuse the application image while adapting to each provider's service model.
-
-Do not assume the full local Compose stack runs unchanged on either platform.
-
-- [ ] Deploy the existing Dockerfile as the web service where supported.
-- [ ] Provision managed PostgreSQL and map its private connection string or variables to Django.
-- [ ] Provision managed/private Redis and configure URL, TLS, and authentication as required.
-- [ ] Deploy the existing `finaliser` command as a separate background/worker service using the same image and required environment.
-- [ ] Ensure there is only one logical finaliser unless duplicate processing is demonstrably safe.
-- [ ] Configure health-check paths and graceful shutdown based on actual application behavior.
-- [ ] Set secrets through the provider dashboard/CLI, not committed files.
-- [ ] Do not assume an ephemeral container filesystem preserves uploaded media.
-- [ ] Prefer object storage for media; use persistent disks only where supported and appropriate.
-- [ ] Confirm whether the provider assigns a dynamic `PORT`; if so, configure Gunicorn to bind to `0.0.0.0:$PORT` while retaining a local Compose default.
-- [ ] Review private networking, connection pooling, outbound email, worker, and backup limitations.
-
-**Acceptance:** The same image starts as web and finaliser services; managed PostgreSQL/Redis connect privately; media persists; health checks pass; restarts do not lose student attempts or results.
-
-**Copilot prompt**
-```text
-Prepare Railway and Render deployment documentation/configuration without coupling Django to either provider. Inspect the Dockerfile and process commands. Explain how to deploy the same image as a web service and the existing finaliser as a separate worker, connect managed PostgreSQL and Redis privately, map secrets, bind to the assigned PORT when required, configure health checks and graceful shutdown, and persist media using object storage or supported disks. Do not assume full docker-compose.yml support. Do not add provider SDK dependencies to business logic. Include a parity checklist against local Docker.
-```
-
-### Phase 6 — Production security and operations
-
-- [x] Add production startup validation for `DEBUG=False`, a 50-character minimum `SECRET_KEY`, explicit `ALLOWED_HOSTS`, HTTPS `SITE_URL`/CSRF origins, and secure cookies. Actual production values remain environment-specific and unverified.
-- [x] Require secure session and CSRF cookies in production.
-- [ ] Verify proxy SSL, client-IP handling, and HTTPS redirects end-to-end; the live ingress must overwrite forwarded headers and direct origin access must be blocked.
-- [x] Keep student/admin authentication, role restrictions, and object-level access controls unchanged (deployment/settings changes only).
-- [x] Keep `.env` and secret files excluded from Git and Docker build context; verify provider-side image/log/error/client-bundle handling per deployment.
-- [x] Add separate Compose database administrator, migration, and restricted runtime roles; provision equivalent roles on hosted databases before release.
-- [x] Add web liveness and finaliser heartbeat checks plus bounded Docker log rotation. [ ] External monitoring/alerts and backup alerts are not configured or tested here.
-- [x] Document release and schema-aware rollback guidance. [ ] Provider incident response and rollback drills remain untested.
-- [ ] No verified feature currently blocks new exam starts while preserving active attempts; schedule releases outside exams until such a feature exists.
-
-**Acceptance:** Repository-level guards and procedures are implemented. Production values, ingress trust, provider alerts, backup restore, and rollback remain unverified until rehearsed in the target environment.
-
-**Repository validation:** Nine deployment-settings tests pass. Compose configuration
-parses successfully. The role-bootstrap SQL was exercised twice against a
-disposable PostgreSQL 16 container; the migration role could create tables,
-the runtime role could perform DML, and runtime DDL was denied. A fresh,
-uniquely named Compose project completed migrations and passed the web
-liveness check; its temporary volumes and containers were removed. The existing
-local database volume was not started or modified.
-
-**Copilot prompt**
-```text
-Perform a production-readiness security and operations audit of deployment configuration only. Check Django production settings, proxy trust, secure cookies, CSRF, allowed hosts, secret handling, database/Redis exposure, container privileges, image contents, logs, health checks, backups, monitoring, rollback, and exam-day operations. Do not change authentication/RBAC/business rules. Report findings with exact file/line references, severity, and minimal remediation. Implement only explicitly approved deployment-layer fixes.
-```
-
-### Phase 7 — Load and resilience testing
-
-**Goal:** Validate the target of fewer than 100 simultaneous students on the actual host.
-
-- [ ] Test login bursts.
-- [ ] Test students opening the same quiz at nearly the same time.
-- [ ] Test question loading/navigation.
-- [ ] Test autosave at the actual configured interval.
-- [ ] Test temporary network loss and retry recovery.
-- [ ] Test simultaneous submissions near exam end.
-- [ ] Test finaliser processing of expired attempts.
-- [ ] Test teacher/admin result review during student activity.
-- [ ] In a non-production environment, test Redis restart, web restart, and database reconnect.
-- [ ] Run a soak test representative of a full exam.
-
-Use staged concurrency, for example 10, 25, 50, 75, and 100 virtual students. Increase only when the previous stage is stable. Model realistic think time, autosave, and synchronized exam-start/submission bursts. GET-only tests are insufficient.
-
-Record:
-- Successful logins, quiz starts, saves, and submissions.
-- p50/p95/p99 latency.
-- HTTP errors and timeouts.
-- Lost or duplicated answers/submissions.
-- CPU, RAM, disk I/O, database connections/slow queries, Redis memory, and finaliser lag.
-- Recovery after brief network and service interruptions.
-
-**Release gate:** No lost answers or duplicate grading; all attempts are accounted for; latency/error targets are agreed before testing; resource headroom is acceptable; restore and rollback have been rehearsed. Do not advertise 100-student capacity until the target configuration passes.
-
-**Copilot prompt**
-```text
-Create a reproducible load and resilience test plan. Inspect actual login, quiz-start, autosave, submit, finaliser, and result endpoints before designing scripts. Model 10/25/50/75/100 concurrent students with realistic pacing, autosave intervals, simultaneous starts, and submission bursts. Track p50/p95/p99 latency, errors, database/Redis load, resource use, answer integrity, duplicate grading, and finaliser lag. Include network interruption and restart scenarios. Do not make capacity claims from GET-only tests. Keep test data isolated from production.
-```
-
----
-
-## 5. Suggested deployment file layout
-
-Adopt incrementally; do not create empty files just to match this diagram.
+**Copilot prompt — documentation/recon only:**
 
 ```text
-/
-├── Dockerfile                         # shared application image
-├── docker-compose.yml                 # local baseline services
-├── docker-compose.cloudflare.yml      # optional tunnel override, if selected
-├── docker-compose.vps.yml             # optional VPS ingress override
-├── .env.example                       # safe documented template
-├── .dockerignore
-├── deployment/
-│   ├── README.md
-│   ├── cloudflare/README.md
-│   ├── vps/README.md
-│   ├── railway/README.md
-│   └── render/README.md
-└── QuizApp_Concurrency_Scaling_Plan.md
+Review docs/LOCAL_STABLE_HOSTNAME_AUDIT.md and docs/LOCAL_DOCKER_SETUP.md. Do not modify application code or infrastructure. Produce a short decision checklist for the operator to establish hostname ownership, router WAN/public IP comparison, CGNAT/double NAT, inbound port availability, and the chosen ingress provider. Explicitly distinguish Cloudflare named Tunnel, DuckDNS direct port forwarding, other persistent tunnel providers, and Cloudflare Quick Tunnel. Do not claim a free stable tunnel/hostname is available without checking its current provider terms. Do not request or print secrets.
 ```
 
-Choose either Compose profiles or override files for optional services. Avoid two conflicting sources of truth for the same service.
+### Phase C — Fix Cloudflare client-IP handling if Cloudflare Tunnel is selected
 
-## 6. Environment checklist
+**Status: TARGETED CODE CHANGE REQUIRED. High priority.**
 
-Names below are a planning checklist, not a claim that every variable already exists. Map each item to actual Django settings and Compose configuration before implementation.
+Current mismatch:
 
-| Concern | Local Docker | Cloudflare local | VPS | Railway / Render |
-|---|---|---|---|---|
-| Debug | Local-only as needed | False | False | False |
-| Secret key | Local secret | Secret | Secret | Platform secret |
-| Allowed hosts | localhost | Public hostname | Domain | Platform/custom domain |
-| CSRF origins | Local origin | HTTPS hostname | HTTPS domain | HTTPS domain |
-| Database | Compose Postgres | Compose Postgres | Private/managed | Managed Postgres |
-| Redis | Compose Redis | Compose Redis | Private/managed | Managed/private |
-| Public ingress | Local port | Tunnel | Proxy or tunnel | Platform router |
-| Secure cookies | Based on HTTP | True | True | True |
-| Media | Persistent volume | Volume/object storage | Object storage/disk | Object storage preferred |
-| Finaliser | Compose service | Compose service | Separate process/container | Separate worker |
-| Backups | Off-host copy | Off-host copy | Automated off-host | Provider + independent |
+- `quiz_system/settings.py` only allows `HTTP_X_FORWARDED_FOR` for production `TRUSTED_PROXY_HEADER`.
+- `quiz_app/rate_limiting.py` reads the first value of the configured header.
+- Cloudflare Tunnel guidance recommends `CF-Connecting-IP` for the original visitor IP; the origin otherwise sees the `cloudflared` process IP.
+- `X-Forwarded-For` may contain a proxy chain.
 
-## 7. Migration and rollback procedure
+Potential effect: all students can appear to share one origin IP rate-limit bucket, or the first address in a supplied chain may not be the real visitor address.
 
-1. Schedule risky maintenance outside exams. There is no verified safe exam-start freeze; do not stop the app during active attempts.
-2. Take a verified PostgreSQL backup.
-3. Copy/synchronize uploaded media using the chosen media strategy.
-4. Provision destination database, Redis, web service, and finaliser.
-5. Apply destination secrets and environment variables.
-6. Deploy the same application version/image.
-7. Run migrations once using the documented release procedure.
-8. Verify login, quiz access, autosave, submission, result calculation, finaliser, email, and media access.
-9. Switch DNS/ingress only after smoke tests pass.
-10. Keep the old environment and backups until the new environment is confirmed stable.
-11. Document how to reverse ingress/DNS and restore the previous database/media state. Do not run two live environments against the same database unless explicitly designed for it.
+**Copilot prompt:**
 
-## 8. Definition of done
+```text
+Inspect quiz_system/settings.py and quiz_app/rate_limiting.py. Add narrowly scoped support for Cloudflare Tunnel's HTTP_CF_CONNECTING_IP as a production TRUSTED_PROXY_HEADER option while preserving HTTP_X_FORWARDED_FOR for other trusted proxies. Do not change login limits or authentication behavior. Validate the configured header against an explicit allowlist. Parse exactly one valid IPv4/IPv6 address for CF-Connecting-IP and safely fall back when absent or malformed. Add tests for IPv4, IPv6, malformed/missing values, and direct-origin fallback. Update deployment documentation. State that the header may only be trusted when requests reach Django through the intended Tunnel ingress and the origin is not publicly reachable. Do not claim live verification until tested through the actual tunnel.
+```
 
-- [ ] One application image works in local Docker and at least one hosted target.
-- [ ] Cloudflare Tunnel is optional and removable without application-code changes.
-- [ ] VPS does not require a different frontend build or separate React container.
-- [ ] Railway/Render have provider-specific service configuration but reuse the same app image.
-- [ ] PostgreSQL and Redis are private.
-- [ ] Database and media persistence are tested.
-- [ ] HTTPS, host validation, CSRF, and proxy trust are verified.
-- [ ] Finaliser runs as intended and does not duplicate work.
-- [ ] Backup and restore are proven.
-- [ ] Load tests pass at the intended concurrency on the target host.
-- [ ] Deployment and rollback instructions are reproducible.
+**Acceptance:**
+- Tests pass.
+- The production setting accepts only explicitly supported proxy headers.
+- The real Tunnel request shows the expected client-IP value.
+- The local origin cannot be reached directly from the public internet.
+- Login rate limiting distinguishes separate test client IPs.
 
-## 9. Recommended implementation order
+Do not set `TRUSTED_PROXY_HEADER=HTTP_CF_CONNECTING_IP` until this code change is merged and the live Tunnel header is verified.
 
-1. Phase 0 — baseline audit.
-2. Phase 1 — environment contract.
-3. Phase 3 — persistence/media decision.
-4. Phase 2 — local Cloudflare Tunnel.
-5. Phase 6 — security and operations.
-6. Phase 7 — load and resilience tests.
-7. Phase 4 — VPS profile.
-8. Phase 5 — Railway/Render adapters.
+### Phase D — Tunnel token preflight and local production configuration
 
-Provider deployment documentation can be drafted in parallel, but do not implement all providers before the common environment and persistence contracts are stable.
+**Status: PARTIALLY IMPLEMENTED.**
 
-## 10. Official reference documentation
+Existing `cloudflared` Compose profile is already present. One hardening gap: Compose currently defaults an absent `CLOUDFLARE_TUNNEL_TOKEN` to an empty string. Add fail-fast validation in a follow-up Compose/preflight change; never print the token.
 
-Check current provider documentation during implementation because capabilities and interfaces change:
+After hostname and ingress selection, privately configure:
 
-- Cloudflare Tunnel: https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/
-- Docker Compose profiles: https://docs.docker.com/compose/profiles/
-- Docker Compose networking: https://docs.docker.com/compose/how-tos/networking/
-- Django deployment checklist: https://docs.djangoproject.com/en/stable/howto/deployment/checklist/
-- Railway Docker deployments: https://docs.railway.com/guides/dockerfiles
-- Render Docker deployments: https://render.com/docs/docker
-- Render persistent disks: https://render.com/docs/disks
+```dotenv
+DEPLOYMENT_ENV=production
+DEBUG_DOCKER=False
+ALLOWED_HOSTS=<exact-public-hostname>
+CSRF_TRUSTED_ORIGINS=https://<exact-public-hostname>
+SITE_URL=https://<exact-public-hostname>
+SESSION_COOKIE_SECURE=True
+CSRF_COOKIE_SECURE=True
+SECURE_PROXY_SSL_HEADER=HTTP_X_FORWARDED_PROTO,https
+TRUSTED_PROXY_HEADER=HTTP_CF_CONNECTING_IP
+APP_BIND_ADDRESS=127.0.0.1
+PORT=8000
+```
 
----
+The `TRUSTED_PROXY_HEADER` value above applies only after Phase C. For a different ingress, use only the header that the trusted proxy actually overwrites and the code explicitly supports.
 
-**Implementation status:** Phases 0–3 and repository-level portions of Phase 6 have been implemented incrementally. This is not a production deployment: the Docker engine was unavailable during the baseline, no existing database volume was started or modified, and provider TLS, backup/restore, monitoring, rollback, and load tests remain incomplete. Mark environment- or runtime-dependent items complete only after verification on the target deployment.
+**Copilot prompt — fail-fast token check:**
+
+```text
+Inspect docker-compose.yml, .env.example and docs/LOCAL_DOCKER_SETUP.md. Add a safe fail-fast preflight for the optional Cloudflare profile so a missing/blank CLOUDFLARE_TUNNEL_TOKEN is detected before cloudflared enters a restart loop. Never echo, log, or include the token in error messages. Keep Cloudflare optional; normal local Compose must continue to work without it. Add tests or reproducible checks for token-present and token-absent cases. Do not alter the existing application services.
+```
+
+**Acceptance:** Normal local Compose works without Cloudflare. Cloudflare profile refuses to start with a missing token. No secret appears in logs, output or source control.
+
+### Phase E — Public hostname end-to-end verification
+
+**Status: NOT VERIFIED.**
+
+Keep the default origin binding loopback-only. Do not expose PostgreSQL or Redis. Do not turn on LAN binding as a shortcut for public access.
+
+**Verification checklist:**
+
+- [ ] `docker compose config --quiet`.
+- [ ] `docker compose --profile cloudflare config --quiet`.
+- [ ] Start local services and confirm `db`, `redis`, `web`, `migrate`, and `finaliser` health/status.
+- [ ] Start Tunnel only after hostname and token are configured.
+- [ ] Confirm public HTTPS hostname opens from a device outside the local LAN.
+- [ ] Confirm the origin port is not publicly reachable.
+- [ ] Test login/logout for expected roles.
+- [ ] Test CSRF-protected actions.
+- [ ] Start a student test quiz, navigate, autosave, reload/resume and submit.
+- [ ] Confirm result calculation and finaliser behavior.
+- [ ] Confirm authorized media works and unauthorized/unreferenced media returns 404.
+- [ ] Test required SMTP/password-reset flows.
+- [ ] Check Cloudflare Access only if enabled; ensure student requests and application login are not blocked.
+
+**Copilot prompt:**
+
+```text
+Create a public-hostname smoke-test checklist for this existing Django/React Compose app. Inspect actual routes and test helpers before writing scripts. Cover login/logout, CSRF, student quiz start/resume, question navigation, autosave, submission, result calculation, finaliser, authorized/unauthorized media, and required email flows. Include external-device HTTPS verification and a check that the origin port is not publicly reachable. Never run against a live exam database. Do not claim tests pass unless they are executed and results are recorded.
+```
+
+### Phase F — Database and media backup/restore
+
+**Status: PROCEDURE DOCUMENTED; RESTORE NOT PROVEN.**
+
+Existing work to retain:
+- PostgreSQL named volume.
+- Media named volume.
+- Documented encrypted/off-host PostgreSQL backup and isolated restore procedure.
+- Private S3-compatible media option and authorization-checked local filesystem media.
+
+Outstanding:
+- [ ] Create encrypted off-host PostgreSQL backup.
+- [ ] Back up `media_data` separately or verify object-store recovery/versioning.
+- [ ] Restore PostgreSQL into a new isolated database.
+- [ ] Restore media into an isolated media volume/bucket.
+- [ ] Verify representative school, user, quiz, attempt, response, result and media records.
+- [ ] Record recovery time and gaps.
+- [ ] Establish a repeatable backup schedule and alert on failures.
+
+**Copilot prompt:**
+
+```text
+Audit the existing database and media backup/restore documentation. Do not create a new backup system until checking existing scripts and operator procedures. Identify exact gaps between PostgreSQL dump coverage and media_data/object-storage coverage. Propose a safe, isolated restore drill with exact commands, validation queries and a recovery record. Never point restore commands at the live school database or production media bucket. Do not print credentials.
+```
+
+### Phase G — Local host reliability and operations
+
+**Status: PARTIALLY DOCUMENTED; NOT REHEARSED.**
+
+- [ ] Reserve a stable LAN IP for the host.
+- [ ] Prefer wired Ethernet.
+- [ ] Provide reliable power/UPS.
+- [ ] Configure Docker Engine/Desktop to start after reboot.
+- [ ] Confirm Compose restart policies recover services.
+- [ ] Monitor disk space, memory, host availability, backup age and tunnel connectivity.
+- [ ] Rehearse full host restart.
+- [ ] Rehearse internet/router interruption and recovery.
+- [ ] Document who operates the host during an exam.
+- [ ] Create exam-day incident and communication steps.
+
+The existing web health check is a TCP liveness check only. It does not prove public HTTPS, CSRF, DB/Redis readiness, media authorization or a successful student workflow.
+
+**Copilot prompt:**
+
+```text
+Review the current Compose health checks, restart policies and docs/LOCAL_DOCKER_SETUP.md. Create a local-host operations runbook for startup, shutdown, reboot recovery, disk-space checks, backup verification, tunnel status, and ISP/power interruption. Distinguish TCP liveness from end-to-end application readiness. Do not add monitoring products or modify app behavior without approval. Include operator commands and expected outcomes.
+```
+
+### Phase H — Load and resilience testing
+
+**Status: NOT TESTED ON THE TARGET HOST.**
+
+Test in a non-production environment at 10, 25, 50, 75 and 100 simulated students. Model login bursts, simultaneous quiz starts, realistic question navigation, autosave, temporary network loss and simultaneous submission. Include teacher/admin activity and finaliser work.
+
+Record p50/p95/p99 latency, errors, lost/duplicated answers, duplicate grading, CPU, RAM, disk, DB connections/slow queries, Redis and finaliser lag.
+
+**Copilot prompt:**
+
+```text
+Create a reproducible load and resilience test plan. Inspect actual login, quiz-start, autosave, submit, finaliser and result endpoints before designing scripts. Model 10/25/50/75/100 concurrent students with realistic pacing, autosave intervals, simultaneous starts and submission bursts. Track p50/p95/p99 latency, errors, DB/Redis load, resource use, answer integrity, duplicate grading and finaliser lag. Include network interruption and service/host restart scenarios. Do not make capacity claims from GET-only tests. Use isolated test data, never production exam data.
+```
+
+**Release gate:** No lost answers or duplicate grading; all attempts accounted for; agreed latency/error targets met; acceptable resource headroom; restore and recovery rehearsed. Do not claim support for 100 students until the actual host passes.
+
+## 4. Future portability phases — not current blockers
+
+### Phase I — VPS
+
+Future work only: reuse the same image and environment contract; add Caddy/Nginx or a tunnel ingress; keep DB/Redis private; persistent DB/media; firewall/SSH; monitoring, backup/restore and measured load tests.
+
+### Phase J — Railway/Render
+
+Future work only: provider-specific web and finaliser processes; managed private PostgreSQL/Redis; provider secrets; assigned `PORT`; object storage or supported persistent media; provider health checks and release migrations. Do not assume the full local Compose stack runs unchanged.
+
+## 5. Definition of done for the selected local deployment
+
+- [ ] Stable public hostname selected and controlled.
+- [ ] Local network/CGNAT constraints understood.
+- [ ] Selected ingress is configured and survives reconnect/restart.
+- [ ] Cloudflare client-IP issue fixed if using Cloudflare Tunnel.
+- [ ] Tunnel token preflight prevents blank-token startup.
+- [ ] Production settings match the exact hostname and trusted ingress.
+- [ ] Public HTTPS, CSRF and complete student quiz workflow pass.
+- [ ] Origin is not publicly exposed; DB and Redis remain private.
+- [ ] Database and media restore drills pass in isolation.
+- [ ] Local host restart and network recovery are rehearsed.
+- [ ] Realistic load test passes at the expected concurrency with headroom.
+- [ ] Exam-day runbook is usable by an operator.
+
+## 6. Recommended order
+
+1. Phase B — stable hostname/ingress decision.
+2. Phase C — Cloudflare client-IP compatibility, if applicable.
+3. Phase D — token preflight and production environment.
+4. Phase E — public hostname end-to-end tests.
+5. Phase F — database/media recovery.
+6. Phase G — local host operations.
+7. Phase H — load/resilience.
+8. Phases I/J only when migration to hosted infrastructure is desired.
+
+**Do not repeat:** baseline Docker architecture, environment contract, DB roles, one-shot migration service, media authorization, or optional Cloudflare Compose profile unless a new audit demonstrates regression.

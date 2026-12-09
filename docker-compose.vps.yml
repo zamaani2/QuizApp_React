@@ -1,0 +1,62 @@
+# Optional VPS reverse-proxy override.
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.vps.yml up -d --build
+#
+# Keeps PostgreSQL, Redis, web, and finaliser on the private Compose network
+# and publishes only HTTP/HTTPS (80/443) through Caddy. For a tunnel-only VPS
+# without open inbound ports 80/443, use the base file with --profile cloudflare
+# instead of this override.
+
+services:
+  web:
+    # Remove host port publishing so clients cannot bypass Caddy.
+    ports: !override []
+    mem_limit: ${WEB_MEM_LIMIT:-1g}
+    cpus: ${WEB_CPUS:-1.5}
+
+  db:
+    mem_limit: ${DB_MEM_LIMIT:-512m}
+    cpus: ${DB_CPUS:-1.0}
+
+  redis:
+    mem_limit: ${REDIS_MEM_LIMIT:-256m}
+    cpus: ${REDIS_CPUS:-0.5}
+
+  finaliser:
+    mem_limit: ${FINALISER_MEM_LIMIT:-512m}
+    cpus: ${FINALISER_CPUS:-0.5}
+
+  caddy:
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+    ports:
+      - "${CADDY_HTTP_PORT:-80}:80"
+      - "${CADDY_HTTPS_PORT:-443}:443"
+    environment:
+      VPS_DOMAIN: ${VPS_DOMAIN:?Set VPS_DOMAIN in .env or the environment (e.g. quiz.example.com)}
+      VPS_ACME_EMAIL: ${VPS_ACME_EMAIL:?Set VPS_ACME_EMAIL in .env or the environment for TLS notices}
+      VPS_MAX_BODY_SIZE: ${VPS_MAX_BODY_SIZE:-25MB}
+    volumes:
+      - ./deployment/vps/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    mem_limit: ${CADDY_MEM_LIMIT:-256m}
+    cpus: ${CADDY_CPUS:-0.5}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  caddy_data:
+  caddy_config:

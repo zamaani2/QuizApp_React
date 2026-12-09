@@ -1,0 +1,31 @@
+{
+	email {$VPS_ACME_EMAIL}
+}
+
+{$VPS_DOMAIN} {
+	encode zstd gzip
+
+	request_body {
+		max_size {$VPS_MAX_BODY_SIZE:25MB}
+	}
+
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# Route all paths (including authorization-checked /media/ when filesystem
+	# storage is enabled) to Django/Gunicorn on the private Compose network.
+	# Never expose /app/media directly as unauthenticated static files.
+	# With no trusted_proxies configured, Caddy sets X-Forwarded-For and
+	# X-Forwarded-Proto from the direct connection, ignoring spoofed headers.
+	reverse_proxy web:8000 {
+		transport http {
+			dial_timeout 10s
+			response_header_timeout 120s
+			read_timeout 120s
+			write_timeout 120s
+		}
+	}
+}

@@ -52,6 +52,11 @@ longer runs migrations. Hosted providers must provision equivalent roles and
 run `python manage.py migrate --noinput` once as a release step using migration
 credentials.
 
+Compose interpolates and validates required variables for every command,
+including `docker-compose build --no-cache`; the build itself does not connect
+to PostgreSQL or apply migrations. Ensure the required secret values are
+non-empty in `.env` or the process environment before running Compose commands.
+
 The Compose role-bootstrap command also transfers ownership of existing
 `public`-schema tables and sequences to the migration role and grants the
 runtime role DML access. Before using it with an existing volume, take a

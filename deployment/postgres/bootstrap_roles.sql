@@ -13,7 +13,11 @@ SELECT (
 ) AS roles_conflict \gset
 \if :roles_conflict
 \echo Runtime, migration, and database administrator roles must be distinct.
-\quit 1
+DO $$
+BEGIN
+    RAISE EXCEPTION 'Runtime, migration, and database administrator roles must be distinct.';
+END;
+$$;
 \endif
 
 SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'runtime_user', :'runtime_password')
