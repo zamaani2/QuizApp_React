@@ -77,7 +77,11 @@ No new implementation prompt is needed for this phase.
 
 ### Phase B — Choose the stable hostname and ingress
 
-**Status: NOT CONFIGURED. This is the next decision gate.**
+**Status: IN CONFIGURATION.**
+
+Read-only local recon is now available in `scripts\phase-b-network-audit.ps1`. Current evidence shows a private Wi-Fi LAN address, a reachable router administration page and a separate public IPv4. Router WAN IPv4, CGNAT/double NAT, inbound TCP 80/443 availability, hostname ownership and the selected ingress remain unconfigured.
+
+**Current evidence:** `quizapp.bid` was registered on 2026-12-09 through Cloudflare and delegates to Cloudflare nameservers. The public DNS records resolve to Cloudflare, and the existing Tunnel reports a connected route from `quizapp.bid` to `http://web:8000`. Django is configured for the public hostname and redirects HTTP to HTTPS. The HTTPS TLS handshake currently fails, so check Cloudflare **SSL/TLS → Edge Certificates** and wait for Universal SSL to become active before public acceptance testing. Phase B is not complete until HTTPS succeeds externally and the host-availability/origin-isolation checks are recorded.
 
 Choose only after checking the actual local network:
 
