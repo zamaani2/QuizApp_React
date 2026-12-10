@@ -65,7 +65,7 @@ Prerequisites:
 - A published application route whose origin is `http://web:8000`.
 - A valid tunnel token stored privately in the ignored `.env`.
 
-Set `CLOUDFLARE_TUNNEL_TOKEN` in `.env`. Never paste it into chat, commit it, or publish unredacted Compose/log output. Current Compose interpolation permits an empty token; verify privately that it is populated before starting the profile.
+Set `CLOUDFLARE_TUNNEL_TOKEN` in `.env`. Never paste it into chat, commit it, or publish unredacted Compose/log output. The `cloudflare` profile includes a one-shot `cloudflared-preflight` guard that fails fast before starting `cloudflared` if `CLOUDFLARE_TUNNEL_TOKEN` is missing or blank (naming the variable without printing any secret), while normal Compose commands without `--profile cloudflare` continue to work with a blank token.
 
 Start the profile:
 
@@ -73,6 +73,16 @@ Start the profile:
 docker compose --profile cloudflare up -d
 docker compose ps
 docker compose logs --tail 100 cloudflared
+```
+
+Reproducible token-absent / token-present preflight checks (using a temporary env file so real `.env` is untouched):
+
+```powershell
+# Token absent -> fails fast with CLOUDFLARE_TUNNEL_TOKEN error before starting cloudflared
+docker compose --env-file <temp.env> -p cf_preflight_test --profile cloudflare up -d cloudflared
+
+# Token present -> cloudflared-preflight exits 0 without printing the token
+docker compose --env-file <temp_with_token.env> -p cf_preflight_test --profile cloudflare up --exit-code-from cloudflared-preflight cloudflared-preflight
 ```
 
 The tunnel reaches `web:8000` through the Compose network. PostgreSQL and Redis remain private. The web host port defaults to loopback only; do not change it to `0.0.0.0` for tunnel-only hosting.
@@ -94,9 +104,9 @@ APP_BIND_ADDRESS=127.0.0.1
 PORT=8000
 ```
 
-The Cloudflare client-IP setting requires a targeted code change first. The current production validator permits only `HTTP_X_FORWARDED_FOR`, while Cloudflare Tunnel recommends `CF-Connecting-IP` for visitor IP attribution. See [Local stable-hostname audit](LOCAL_STABLE_HOSTNAME_AUDIT.md). Do not configure `TRUSTED_PROXY_HEADER=HTTP_CF_CONNECTING_IP` until that code change is implemented and the real header is verified through the tunnel.
+Verify the tunnel overwrites the forwarded scheme (`HTTP_X_FORWARDED_PROTO=https`) and confirm redirect/CSRF behavior through the public hostname (`https://quizapp.bid`). Keep `APP_BIND_ADDRESS=127.0.0.1` so untrusted clients cannot bypass Cloudflare to hit port `8000` directly.
 
-Verify the tunnel overwrites the forwarded scheme and confirm redirect/CSRF behavior through the public hostname. If Cloudflare Access is enabled, test that it does not block students or interfere with the application's own login.
+For visitor-IP rate limiting behind Cloudflare Tunnel, Django supports `TRUSTED_PROXY_HEADER=HTTP_CF_CONNECTING_IP` (accepting a single valid IPv4/IPv6 address and falling back to `REMOTE_ADDR` if absent or malformed). Before enabling it in `.env`, manually verify through the live Tunnel that Cloudflare supplies `CF-Connecting-IP` on incoming requests to `web` (for example by inspecting `META.get("HTTP_CF_CONNECTING_IP")` on a live request or checking Tunnel logs/headers without logging secrets), then set `TRUSTED_PROXY_HEADER=HTTP_CF_CONNECTING_IP` and recreate `web`. If Cloudflare Access is enabled, test that it does not block students or interfere with the application's own login.
 
 ## 5. Public hostname acceptance tests
 

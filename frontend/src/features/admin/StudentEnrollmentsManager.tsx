@@ -342,12 +342,6 @@ export const StudentEnrollmentsManager: React.FC = () => {
     );
   };
 
-  const toggleEnrollmentSelection = (id: number) => {
-    setSelectedEnrollmentIds((previous) =>
-      previous.includes(id) ? previous.filter((selectedId) => selectedId !== id) : [...previous, id]
-    );
-  };
-
   const filteredBulkStudents =
     lookups?.students.filter((student) => {
       const targetClass = lookups.classes.find((classItem) => classItem.id === bulkClassId);
@@ -392,19 +386,6 @@ export const StudentEnrollmentsManager: React.FC = () => {
     lookups?.schools?.find((school) => school.id === schoolId)?.name;
 
   const columns: Column<StudentEnrollment>[] = [
-    {
-      id: 'selection',
-      header: 'Select',
-      align: 'center',
-      accessor: (row) => (
-        <input
-          type="checkbox"
-          aria-label={`Select enrollment for ${row.student_name}`}
-          checked={selectedEnrollmentIds.includes(row.id)}
-          onChange={() => toggleEnrollmentSelection(row.id)}
-        />
-      ),
-    },
     {
       id: 'student_info',
       header: 'Student & Admission',
@@ -692,6 +673,11 @@ export const StudentEnrollmentsManager: React.FC = () => {
             data={enrollments}
             columns={columns}
             keyExtractor={(row) => row.id}
+            selection={{
+              selectedKeys: selectedEnrollmentIds,
+              onChange: (keys) => setSelectedEnrollmentIds(keys.filter((key): key is number => typeof key === 'number')),
+              getRowLabel: (enrollment) => `enrollment for ${enrollment.student_name}`,
+            }}
             loading={loading}
             emptyTitle="No student enrollments found."
             searchPlaceholder="Search enrollments by student name, admission number, or class..."

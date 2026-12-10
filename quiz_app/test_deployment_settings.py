@@ -151,3 +151,48 @@ class DeploymentSettingsValidationTests(SimpleTestCase):
 
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("HTTP_X_FORWARDED_PROTO,https", result.stderr)
+
+    def test_production_accepts_allowed_trusted_proxy_headers(self):
+        for header in ("HTTP_X_FORWARDED_FOR", "HTTP_CF_CONNECTING_IP"):
+            with self.subTest(header=header):
+                result = self.run_settings_import(
+                    DEPLOYMENT_ENV="production",
+                    SECRET_KEY="x" * 64,
+                    ALLOWED_HOSTS="quiz.example.test",
+                    CSRF_TRUSTED_ORIGINS="https://quiz.example.test",
+                    SITE_URL="https://quiz.example.test",
+                    SESSION_COOKIE_SECURE="True",
+                    CSRF_COOKIE_SECURE="True",
+                    SECURE_PROXY_SSL_HEADER="HTTP_X_FORWARDED_PROTO,https",
+                    TRUSTED_PROXY_HEADER=header,
+                )
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_production_rejects_arbitrary_trusted_proxy_header(self):
+        for header in ("HTTP_X_REAL_IP", "HTTP_TRUE_CLIENT_IP"):
+            with self.subTest(header=header):
+                result = self.run_settings_import(
+                    DEPLOYMENT_ENV="production",
+                    SECRET_KEY="x" * 64,
+                    ALLOWED_HOSTS="quiz.example.test",
+                    CSRF_TRUSTED_ORIGINS="https://quiz.example.test",
+                    SITE_URL="https://quiz.example.test",
+                    SESSION_COOKIE_SECURE="True",
+                    CSRF_COOKIE_SECURE="True",
+                    SECURE_PROXY_SSL_HEADER="HTTP_X_FORWARDED_PROTO,https",
+                    TRUSTED_PROXY_HEADER=header,
+                )
+
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    "HTTP_X_FORWARDED_FOR or HTTP_CF_CONNECTING_IP",
+                    result.stderr,
+                )
+
+    def test_compose_cloudflare_preflight_wiring_keeps_token_optional_outside_profile(self):
+        compose_text = (PROJECT_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+        self.assertIn("cloudflared-preflight:", compose_text)
+        self.assertIn("condition: service_completed_successfully", compose_text)
+        self.assertIn("CLOUDFLARE_TUNNEL_TOKEN is missing or blank", compose_text)
+        self.assertIn("CLOUDFLARE_TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}", compose_text)

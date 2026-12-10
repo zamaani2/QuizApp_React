@@ -5065,6 +5065,83 @@ class AuthenticationRateLimitTests(TestCase):
         with override_settings(TRUSTED_PROXY_HEADER="HTTP_X_FORWARDED_FOR"):
             self.assertEqual(get_client_ip(request), "192.0.2.45")
 
+    def test_cf_connecting_ip_accepts_single_ipv4_and_ipv6(self):
+        with override_settings(TRUSTED_PROXY_HEADER="HTTP_CF_CONNECTING_IP"):
+            ipv4_req = RequestFactory().get(
+                "/",
+                REMOTE_ADDR="172.18.0.5",
+                HTTP_CF_CONNECTING_IP=" 198.51.100.42 ",
+            )
+            self.assertEqual(get_client_ip(ipv4_req), "198.51.100.42")
+
+            ipv6_req = RequestFactory().get(
+                "/",
+                REMOTE_ADDR="172.18.0.5",
+                HTTP_CF_CONNECTING_IP="2001:0db8::1",
+            )
+            self.assertEqual(get_client_ip(ipv6_req), "2001:db8::1")
+
+    def test_cf_connecting_ip_falls_back_safely_on_missing_or_invalid_values(self):
+        invalid_values = (
+            None,
+            "",
+            "   ",
+            "visitor.example.com",
+            "999.999.999.999",
+            "198.51.100.1, 10.0.0.2",
+            "198.51.100.1:443",
+        )
+        with override_settings(TRUSTED_PROXY_HEADER="HTTP_CF_CONNECTING_IP"):
+            for value in invalid_values:
+                with self.subTest(value=value):
+                    meta = {"REMOTE_ADDR": "172.18.0.9"}
+                    if value is not None:
+                        meta["HTTP_CF_CONNECTING_IP"] = value
+                    req = RequestFactory().get("/", **meta)
+                    self.assertEqual(get_client_ip(req), "172.18.0.9")
+
+            no_remote_req = RequestFactory().get(
+                "/",
+                REMOTE_ADDR="",
+                HTTP_CF_CONNECTING_IP="not-an-ip",
+            )
+            self.assertEqual(get_client_ip(no_remote_req), "unknown")
+
+    def test_cf_connecting_ip_isolates_rate_limit_identities_per_visitor(self):
+        with override_settings(
+            TRUSTED_PROXY_HEADER="HTTP_CF_CONNECTING_IP",
+            AUTH_LOGIN_USER_LIMIT=10,
+            AUTH_LOGIN_IP_LIMIT=2,
+            AUTH_WINDOW_SECONDS=900,
+        ):
+            for attempt in range(2):
+                response = self.client.post(
+                    reverse("quiz_app:login"),
+                    {"username": f"cf-user-a-{attempt}", "password": "wrong"},
+                    REMOTE_ADDR="172.18.0.10",
+                    HTTP_CF_CONNECTING_IP="198.51.100.10",
+                    HTTP_ACCEPT="application/json",
+                )
+                self.assertEqual(response.status_code, 401)
+
+            blocked = self.client.post(
+                reverse("quiz_app:login"),
+                {"username": "cf-user-a-3", "password": "wrong"},
+                REMOTE_ADDR="172.18.0.10",
+                HTTP_CF_CONNECTING_IP="198.51.100.10",
+                HTTP_ACCEPT="application/json",
+            )
+            self.assertEqual(blocked.status_code, 429)
+
+            other_visitor = self.client.post(
+                reverse("quiz_app:login"),
+                {"username": "cf-user-b-1", "password": "wrong"},
+                REMOTE_ADDR="172.18.0.10",
+                HTTP_CF_CONNECTING_IP="198.51.100.11",
+                HTTP_ACCEPT="application/json",
+            )
+            self.assertEqual(other_visitor.status_code, 401)
+
 
 class ReactOwnedRouteContractTests(SimpleTestCase):
     def test_every_react_owned_redirect_target_matches_an_app_route(self):

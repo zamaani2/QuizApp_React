@@ -123,6 +123,23 @@
 
 .data-table__sort:hover { color: var(--primary); }
 .data-table__sort .app-icon { font-size: 12px; }
+.data-table__select-all {
+  min-height: 44px;
+  border: 0;
+  padding: 0 10px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+}
+.data-table__select-all:hover:not(:disabled) { color: var(--primary); }
+.data-table__select-all:disabled { cursor: not-allowed; opacity: 0.55; }
+.data-table__select-all:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
 .data-table__state { height: 130px; text-align: center; }
 .data-table__loading-skeleton {
   min-width: 640px;

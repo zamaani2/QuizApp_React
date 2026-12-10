@@ -257,23 +257,6 @@ export const TeacherList: React.FC = () => {
 
   const columns: Column<TeacherListItem>[] = [
     {
-      id: 'selection',
-      header: 'Select',
-      align: 'center',
-      accessor: (row) => (
-        <input
-          type="checkbox"
-          aria-label={`Select ${row.full_name}`}
-          checked={selectedTeacherIds.includes(row.id)}
-          onChange={() => setSelectedTeacherIds((previous) =>
-            previous.includes(row.id)
-              ? previous.filter((id) => id !== row.id)
-              : [...previous, row.id]
-          )}
-        />
-      ),
-    },
-    {
       id: 'staff_id',
       header: 'Staff ID',
       sortable: true,
@@ -450,6 +433,11 @@ export const TeacherList: React.FC = () => {
         columns={columns}
         data={teachers}
         keyExtractor={(row) => row.id}
+        selection={{
+          selectedKeys: selectedTeacherIds,
+          onChange: (keys) => setSelectedTeacherIds(keys.filter((key): key is number => typeof key === 'number')),
+          getRowLabel: (teacher) => teacher.full_name,
+        }}
         loading={loading}
         searchable={true}
         searchPlaceholder="Search by teacher name, staff ID, or department..."

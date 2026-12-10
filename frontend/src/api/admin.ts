@@ -186,13 +186,15 @@ export async function bulkResetUserPasswords(
 
 export async function generateTemporaryPasswords(
   userIds: number[],
-  schoolId?: number
+  schoolId?: number,
+  customPassword?: string
 ): Promise<DownloadedFile> {
   return downloadAuthenticatedFile('/api/v1/users/temporary-passwords/', {
     method: 'POST',
     body: {
       user_ids: userIds,
       ...(schoolId ? { school_id: schoolId } : {}),
+      ...(customPassword !== undefined ? { custom_password: customPassword } : {}),
     },
     timeout: TEMPORARY_PASSWORDS_TIMEOUT_MS,
   });

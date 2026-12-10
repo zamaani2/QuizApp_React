@@ -100,7 +100,7 @@ describe('UserList', () => {
 
   const selectUsersAcrossThreePages = async () => {
     for (let pageIndex = 0; pageIndex < 3; pageIndex += 1) {
-      screen.getAllByRole('checkbox').forEach((checkbox) => fireEvent.click(checkbox));
+      fireEvent.click(screen.getByRole('button', { name: /Select all \d+ rows on this page/ }));
       if (pageIndex < 2) {
         fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
         await waitFor(() => {
@@ -136,8 +136,7 @@ describe('UserList', () => {
     });
 
     // Select first user
-    const checkboxes = screen.getAllByRole('checkbox');
-    fireEvent.click(checkboxes[0]);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Alice Student' }));
 
     // Bulk action buttons appear
     const resetButton = screen.getByRole('button', { name: /reset selected \(1\)/i });
@@ -175,9 +174,8 @@ describe('UserList', () => {
     });
 
     // Select both users
-    const checkboxes = screen.getAllByRole('checkbox');
-    fireEvent.click(checkboxes[0]);
-    fireEvent.click(checkboxes[1]);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Alice Student' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Bob Teacher' }));
 
     const tempPasswordButton = screen.getByRole('button', {
       name: /generate temporary passwords \(2\)/i,
@@ -205,6 +203,46 @@ describe('UserList', () => {
 
     const downloadedFile = saveDownloadedFile.mock.calls[0][0] as DownloadedFile;
     expect(await readBlobText(downloadedFile.blob)).toContain('student1,Alice Student,student,1Science,Ab3Xk9Lm2Q');
+  });
+
+  it('uses the entered custom temporary password for the selected users', async () => {
+    const customPassword = 'Custom-Temporary-Password-928!';
+    generateTemporaryPasswords.mockResolvedValue(csvFileFor([10, 20]));
+    render(<UserList />);
+
+    await waitFor(() => expect(screen.getByText('Alice Student')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Alice Student' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Bob Teacher' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Generate temporary passwords (2)' }));
+
+    fireEvent.change(
+      screen.getByLabelText('Custom temporary password for all selected users (optional)'),
+      { target: { value: customPassword } }
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Set and download CSV' }));
+
+    await waitFor(() => {
+      expect(generateTemporaryPasswords).toHaveBeenCalledWith([10, 20], 5, customPassword);
+    });
+    expect(await screen.findByText(/custom temporary password set for 2 user\(s\)\. csv downloaded\./i)).toBeInTheDocument();
+  });
+
+  it('keeps the custom password dialog open when the server rejects the password', async () => {
+    generateTemporaryPasswords.mockRejectedValueOnce(new Error('Choose a stronger temporary password.'));
+    render(<UserList />);
+
+    await waitFor(() => expect(screen.getByText('Alice Student')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Alice Student' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Generate temporary passwords (1)' }));
+    fireEvent.change(
+      screen.getByLabelText('Custom temporary password for all selected users (optional)'),
+      { target: { value: 'short' } }
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Set and download CSV' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Choose a stronger temporary password.');
+    expect(screen.getByRole('heading', { name: 'Generate temporary passwords' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Custom temporary password for all selected users (optional)')).toHaveValue('short');
   });
 
   it('generates sequential batches of 50 and merges them into one CSV', async () => {

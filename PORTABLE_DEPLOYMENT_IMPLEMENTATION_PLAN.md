@@ -1,301 +1,290 @@
-# Portable Deployment Implementation Plan — Reconciled
+# Portable Deployment Implementation Plan — Deep Audit Reconciliation
 
-## QuizApp_React — Local Docker hosting with a stable public HTTPS address
+## QuizApp_React — Local Docker hosting at https://quizapp.bid
 
 **Repository:** `zamaani2/QuizApp_React`  
-**Reviewed HEAD:** `b3df22ad1f6900d72aceb41ab3e40311a388e3e8`  
-**Audit date:** 2026-12-08  
+**Branch:** `main`  
+**Audited HEAD:** `98e0c73f08f9ec724a76d073988917672bfd8f8a`  
+**Audit date:** 2026-12-09  
 **Primary target:** Local Docker host  
-**Address requirement:** Stable public hostname with HTTPS  
-**Scope:** Deployment and operations only. Do not change quiz, grading, authentication/RBAC or other business logic unless a specifically identified deployment security issue requires a narrowly scoped change.
+**Public address:** `https://quizapp.bid`  
+**Scope:** Deployment, hosting, security configuration and operations. Do not redesign application business logic, grading, authentication/RBAC or student workflows unless a specific deployment security issue requires a narrowly scoped fix.
 
-> This is the authoritative reconciled plan. It supersedes earlier task prompts that ask Copilot to recreate already implemented Docker, environment, persistence or Cloudflare-profile work. The deep audit is in `docs/LOCAL_STABLE_HOSTNAME_AUDIT.md`.
+> This is the authoritative deployment plan. It supersedes older deployment-plan statuses and prompts that ask Copilot to recreate already implemented Docker/Compose infrastructure. The detailed evidence and findings are in `docs/DEPLOYMENT_AUDIT_2026-12-09.md`.
 
 ---
 
 ## 1. Executive status
 
-The first deployment implementation is substantially present. Retain it. Do not start over.
+The repository was reviewed at the current main-branch HEAD. The user confirms that QuizApp is now reachable using `quizapp.bid`. Therefore, the old status “hostname not configured” and the earlier failed HTTPS handshake observation are stale; do not repeat them as current failures.
 
-| Workstream | Status |
-|---|---|
-| Shared React/Django image | Implemented |
-| Compose application services | Implemented |
-| Database roles and one-shot migrations | Implemented |
-| Environment contract and production validation | Implemented |
-| Optional Cloudflare Tunnel profile | Implemented, not connected to a real hostname |
-| Stable public hostname | Not configured |
-| Cloudflare client-IP rate-limit compatibility | Targeted code change required |
-| Tunnel token fail-fast validation | Outstanding hardening |
-| Public end-to-end application testing | Outstanding |
-| Database and media restore rehearsal | Outstanding |
-| Local host recovery/monitoring | Partially documented; not rehearsed |
-| Load and resilience testing | Outstanding |
-| VPS/Railway/Render | Future scope |
+| Workstream | Current status | Evidence / remaining gate |
+|---|---|---|
+| React + Django single image | Implemented | Multi-stage Dockerfile builds frontend and copies assets into Django image |
+| PostgreSQL, Redis, finaliser | Implemented | Compose services and private network |
+| Separate DB roles and one-shot migration | Implemented | `db-roles` and `migrate` services |
+| Environment contract | Implemented | `.env.example`, Compose and Django settings |
+| Local-only origin binding | Implemented by default | `APP_BIND_ADDRESS=127.0.0.1`; public access should be through Tunnel |
+| Cloudflare Tunnel Compose profile | Implemented | Optional `cloudflared` profile routes to `http://web:8000` |
+| Domain ownership / hostname | User-confirmed complete | User reports purchased Cloudflare domain and working access at `quizapp.bid` |
+| Live HTTPS and app access | User-confirmed working | Still run repeatable external acceptance tests and record evidence |
+| Exact production env values | Must verify on running host | Do not infer private `.env` contents from repository |
+| Cloudflare visitor IP / rate limiter | **Code change required — high priority** | Settings allow only X-Forwarded-For; no CF-Connecting-IP support |
+| Tunnel token fail-fast validation | Outstanding hardening | Compose defaults missing token to empty string |
+| End-to-end student workflow tests through domain | Not evidenced by static audit | Verify login, CSRF, quiz save/resume/submit, results and media |
+| DB + media backup restore rehearsal | Not evidenced | Separate restore drill required |
+| Host monitoring / recovery | Partially documented | Rehearse restart, power/network recovery and backups |
+| Load and resilience test | Not evidenced | Test on actual local host before relying on exam capacity |
+| VPS / Railway / Render | Future portability | Not a prerequisite for the current local-host milestone |
 
-**Estimated local stable-host readiness: 55%.** This is an operational readiness estimate, not a claim that 55% of the code is implemented.
+**Readiness estimate:** do not carry forward the previous 55% as a measured code-completion score. The hostname milestone is now user-confirmed, but operational readiness still depends on the unverified runtime, rate-limit fix, backup/restore, external workflow and resilience tests. A single percentage would be misleading until those checks are evidenced.
 
-## 2. Existing architecture — preserve it
+## 2. Current architecture — preserve it
 
-Verified in the current repository:
+Verified in current repository files:
 
-- `Dockerfile`: multi-stage Node 20 frontend build and Python 3.12 Django runtime. Keep one app image; do not add a React service.
+- `Dockerfile`: Node 20 build stage plus Python 3.12 Django runtime. React is bundled into the Django image; do not add a separate React container.
 - `docker-compose.yml`: `web`, `db`, `redis`, `finaliser`, one-shot `db-roles` and `migrate`, plus optional `cloudflared`.
-- PostgreSQL 16 uses `postgres_data`.
-- Filesystem uploads use `media_data:/app/media`.
-- Redis is private and used as a cache; it has no persistence volume.
+- PostgreSQL 16 persists in `postgres_data`.
+- Filesystem uploads persist in `media_data:/app/media`.
+- Redis 7 is private, used as cache, and has no persistence volume.
 - `web` host port defaults to `127.0.0.1`; PostgreSQL and Redis have no published host ports.
-- `cloudflared` is in the `cloudflare` profile and routes to `http://web:8000`.
-- `entrypoint.sh` runs `collectstatic` and Gunicorn. It does **not** run migrations; the one-shot `migrate` service does.
-- Django production settings validate DEBUG, key length, allowed hosts, HTTPS canonical URL/CSRF origins, secure cookies and proxy SSL header.
-- Filesystem media uses an authorization-checked route. S3-compatible storage is configurable but has not been verified against a live provider.
+- Cloudflare profile routes the Tunnel connector to `http://web:8000` over the Compose network.
+- `entrypoint.sh` runs `collectstatic` and Gunicorn. It does **not** run migrations. The one-shot `migrate` service applies migrations after role bootstrap.
+- Production Django validation checks DEBUG, secret-key length, allowed hosts, HTTPS canonical URL/CSRF origins, secure cookies and proxy SSL configuration.
+- Filesystem media authorization route and S3-compatible storage configuration are present. A live S3 provider and media recovery path have not been verified.
+- VPS Compose override and Caddy configuration exist. Railway and Render deployment guides exist; keep them as portability documentation, not as work required for local hosting.
 
-Do not repeat Phase 0/1/2 implementation prompts. Reuse the current files and change only confirmed gaps.
+Do not repeat implementation of these existing components. Modify only verified gaps.
 
-## 3. Reconciled phases
+## 3. Phase A — Baseline and local runtime verification
 
-### Phase A — Repository baseline and completed implementation
-
-**Status: IMPLEMENTED IN REPOSITORY; runtime baseline is only partly verified.**
+**Repository implementation: COMPLETE. Runtime verification: PARTIAL.**
 
 - [x] Multi-stage React/Django image.
-- [x] PostgreSQL, Redis, finaliser.
-- [x] Separate DB administrator, migration and runtime credentials.
-- [x] One-shot role bootstrap and schema migration.
-- [x] Environment-driven settings and `.env.example`.
-- [x] Production startup validation.
-- [x] Loopback-only default web port.
-- [x] Optional pinned Cloudflare Tunnel Compose profile.
-- [x] Private database and Redis networking.
-- [x] PostgreSQL and media named volumes.
-- [x] Web TCP liveness check, finaliser heartbeat and bounded Docker logs.
-- [ ] Run the current operator's actual local Docker workflow and confirm current host state.
+- [x] PostgreSQL, Redis and finaliser services.
+- [x] Separate administrator, migration and runtime DB roles.
+- [x] One-shot role bootstrap and migration service.
+- [x] Environment contract and ignored `.env`.
+- [x] Production configuration validation.
+- [x] Loopback-only default host port.
+- [x] Optional Cloudflare Tunnel profile.
+- [x] Persistent PostgreSQL and media volumes.
+- [x] Docker log rotation and service health checks.
+- [x] On the actual host, run Compose config validation and inspect service health.
+- [ ] Confirm existing database volume is retained and a verified backup exists before any rebuild/upgrade.
 
-**Historical correction:** Earlier baseline notes describing migrations inside `entrypoint.sh` are obsolete. Current migrations are performed by the `migrate` one-shot service.
+**Commands (PowerShell, repository root):**
 
-No new implementation prompt is needed for this phase.
-
-### Phase B — Choose the stable hostname and ingress
-
-**Status: IN CONFIGURATION.**
-
-Read-only local recon is now available in `scripts\phase-b-network-audit.ps1`. Current evidence shows a private Wi-Fi LAN address, a reachable router administration page and a separate public IPv4. Router WAN IPv4, CGNAT/double NAT, inbound TCP 80/443 availability, hostname ownership and the selected ingress remain unconfigured.
-
-**Current evidence:** `quizapp.bid` was registered on 2026-12-09 through Cloudflare and delegates to Cloudflare nameservers. The public DNS records resolve to Cloudflare, and the existing Tunnel reports a connected route from `quizapp.bid` to `http://web:8000`. Django is configured for the public hostname and redirects HTTP to HTTPS. The HTTPS TLS handshake currently fails, so check Cloudflare **SSL/TLS → Edge Certificates** and wait for Universal SSL to become active before public acceptance testing. Phase B is not complete until HTTPS succeeds externally and the host-availability/origin-isolation checks are recorded.
-
-Choose only after checking the actual local network:
-
-1. Establish whether the local host is behind a router and whether its administrator settings are accessible.
-2. Compare router WAN IPv4 with the public IPv4 reported by an external IP-check service.
-3. If addresses differ or WAN is private/shared, ask the ISP whether CGNAT/double NAT is in use.
-4. Confirm whether inbound TCP 80/443 can be forwarded and whether the ISP blocks them.
-5. Confirm that the host, power and internet connection can remain available during exams.
-
-Decision table:
-
-| Option | Stable URL | CGNAT | Requirement |
-|---|---|---|---|
-| Cloudflare named Tunnel | Yes | Works behind CGNAT | A hostname on a domain/zone configured in Cloudflare, named tunnel, token and published hostname route |
-| DuckDNS + direct TLS reverse proxy | Yes | Does not bypass CGNAT | Public inbound IP, router port forwarding, firewall, TLS reverse proxy and dynamic DNS updater |
-| Other persistent tunnel | Depends on provider | Usually | Verify reserved hostname, HTTPS, uptime/quotas, bandwidth and terms |
-| Cloudflare Quick Tunnel | No | Works | Random temporary URL; testing only |
-
-A DuckDNS subdomain is not automatically a Cloudflare-managed DNS zone. Do not assume it can be used as the hostname for a Cloudflare named Tunnel. A free DNS name does not itself provide a tunnel, TLS, always-on hosting or reliability.
-
-**Acceptance:** The selected provider/hostname combination is documented; DNS route resolves; the local host can maintain the connection; origin exposure is understood.
-
-**Copilot prompt — documentation/recon only:**
-
-```text
-Review docs/LOCAL_STABLE_HOSTNAME_AUDIT.md and docs/LOCAL_DOCKER_SETUP.md. Do not modify application code or infrastructure. Produce a short decision checklist for the operator to establish hostname ownership, router WAN/public IP comparison, CGNAT/double NAT, inbound port availability, and the chosen ingress provider. Explicitly distinguish Cloudflare named Tunnel, DuckDNS direct port forwarding, other persistent tunnel providers, and Cloudflare Quick Tunnel. Do not claim a free stable tunnel/hostname is available without checking its current provider terms. Do not request or print secrets.
+```powershell
+docker compose config --quiet
+docker compose --profile cloudflare config --quiet
+docker compose ps
 ```
 
-### Phase C — Fix Cloudflare client-IP handling if Cloudflare Tunnel is selected
+Do not paste full `docker compose config` output into chat; interpolated secrets may appear. Never use `docker compose down -v` as routine maintenance because it deletes named volumes.
 
-**Status: TARGETED CODE CHANGE REQUIRED. High priority.**
+> **Host verification (2026-12-10):** `docker compose config --quiet` and `docker compose --profile cloudflare config --quiet` exited `0`; `db`, `redis`, `web`, and `finaliser` are `Up (healthy)`, `cloudflared` is `Up`, `db-roles` and `migrate` exited `0`, `manage.py check` reported no issues, `pg_isready` and `redis-cli ping` succeeded, and `quiz_app_react_postgres_data` / `quiz_app_react_media_data` volumes are present. Confirmed backup creation/verification remains pending before any rebuild/upgrade.
 
-Current mismatch:
+## 4. Phase B — Domain and Cloudflare Tunnel
 
-- `quiz_system/settings.py` only allows `HTTP_X_FORWARDED_FOR` for production `TRUSTED_PROXY_HEADER`.
-- `quiz_app/rate_limiting.py` reads the first value of the configured header.
-- Cloudflare Tunnel guidance recommends `CF-Connecting-IP` for the original visitor IP; the origin otherwise sees the `cloudflared` process IP.
-- `X-Forwarded-For` may contain a proxy chain.
+**Status: USER-CONFIRMED WORKING; formal acceptance evidence still to record.**
 
-Potential effect: all students can appear to share one origin IP rate-limit bucket, or the first address in a supplied chain may not be the real visitor address.
+The user reports that the Cloudflare-purchased domain `quizapp.bid` connects to QuizApp. Treat this as the active public hostname.
 
-**Copilot prompt:**
-
-```text
-Inspect quiz_system/settings.py and quiz_app/rate_limiting.py. Add narrowly scoped support for Cloudflare Tunnel's HTTP_CF_CONNECTING_IP as a production TRUSTED_PROXY_HEADER option while preserving HTTP_X_FORWARDED_FOR for other trusted proxies. Do not change login limits or authentication behavior. Validate the configured header against an explicit allowlist. Parse exactly one valid IPv4/IPv6 address for CF-Connecting-IP and safely fall back when absent or malformed. Add tests for IPv4, IPv6, malformed/missing values, and direct-origin fallback. Update deployment documentation. State that the header may only be trusted when requests reach Django through the intended Tunnel ingress and the origin is not publicly reachable. Do not claim live verification until tested through the actual tunnel.
-```
-
-**Acceptance:**
-- Tests pass.
-- The production setting accepts only explicitly supported proxy headers.
-- The real Tunnel request shows the expected client-IP value.
-- The local origin cannot be reached directly from the public internet.
-- Login rate limiting distinguishes separate test client IPs.
-
-Do not set `TRUSTED_PROXY_HEADER=HTTP_CF_CONNECTING_IP` until this code change is merged and the live Tunnel header is verified.
-
-### Phase D — Tunnel token preflight and local production configuration
-
-**Status: PARTIALLY IMPLEMENTED.**
-
-Existing `cloudflared` Compose profile is already present. One hardening gap: Compose currently defaults an absent `CLOUDFLARE_TUNNEL_TOKEN` to an empty string. Add fail-fast validation in a follow-up Compose/preflight change; never print the token.
-
-After hostname and ingress selection, privately configure:
+Expected production values (set privately in the local ignored `.env`, not committed):
 
 ```dotenv
 DEPLOYMENT_ENV=production
 DEBUG_DOCKER=False
-ALLOWED_HOSTS=<exact-public-hostname>
-CSRF_TRUSTED_ORIGINS=https://<exact-public-hostname>
-SITE_URL=https://<exact-public-hostname>
+ALLOWED_HOSTS=quizapp.bid
+CSRF_TRUSTED_ORIGINS=https://quizapp.bid
+SITE_URL=https://quizapp.bid
 SESSION_COOKIE_SECURE=True
 CSRF_COOKIE_SECURE=True
 SECURE_PROXY_SSL_HEADER=HTTP_X_FORWARDED_PROTO,https
-TRUSTED_PROXY_HEADER=HTTP_CF_CONNECTING_IP
 APP_BIND_ADDRESS=127.0.0.1
 PORT=8000
 ```
 
-The `TRUSTED_PROXY_HEADER` value above applies only after Phase C. For a different ingress, use only the header that the trusted proxy actually overwrites and the code explicitly supports.
+Add `TRUSTED_PROXY_HEADER` only after Phase C is implemented and the real Tunnel header has been verified.
 
-**Copilot prompt — fail-fast token check:**
+**Acceptance checks:**
+- [ ] From a device outside the local Wi-Fi/LAN, `https://quizapp.bid` loads successfully.
+- [x] Certificate is valid and browser reports HTTPS without warnings.
+- [x] HTTP redirects to HTTPS without redirect loops.
+- [x] The exact hostname is present in `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS` and `SITE_URL`.
+- [x] Cloudflare Tunnel connector is connected and its published hostname route points to `http://web:8000`.
+- [x] Origin is not publicly reachable by bypassing Cloudflare. Keep the host binding loopback-only; do not expose port 8000 to the internet.
+- [x] PostgreSQL and Redis remain private.
+- [x] If Cloudflare Access/WAF rules are enabled, they do not block student traffic, API requests or required assets.
+
+The previous audit document recorded a failed TLS handshake during an earlier check. That observation is superseded by the user's newer report that the domain now connects. Re-test and record the current result rather than treating the old failure as current.
+
+> **Verification (2026-12-10):** `quizapp.bid` resolved to Cloudflare (`172.67.221.219`) with a valid `TLSv1.3` Let's Encrypt certificate (`notAfter: Mar 9 10:23:19 2027 GMT`). `http://quizapp.bid/` redirected `301` → `https://quizapp.bid/`; with a browser `User-Agent`, `https://quizapp.bid/` returned `200`, `/static/react/assets/auth-core.css` returned `200`, `/login/` returned `302`, and `/api/v1/student/quizzes/` returned Django's `401` JSON (`UNAUTHORIZED`) without Cloudflare Access/WAF interception (note: bare `Python-urllib/3.12` UA received Cloudflare `403 error code: 1010` Browser Integrity Check). Inside `web`, `DEPLOYMENT_ENV=production`, `DEBUG=False`, `ALLOWED_HOSTS=['quizapp.bid']`, `CSRF_TRUSTED_ORIGINS=['https://quizapp.bid']`, `SITE_URL='https://quizapp.bid'`, `SESSION_COOKIE_SECURE=True`, `CSRF_COOKIE_SECURE=True`, `SECURE_PROXY_SSL_HEADER=('HTTP_X_FORWARDED_PROTO', 'https')`, and `TRUSTED_PROXY_HEADER=''`. `cloudflared` registered 4 QUIC connections with ingress `quizapp.bid` → `http://web:8000`, and host port `8000` is bound solely to `127.0.0.1` (`5432`/`6379` unpublished). Off-LAN external-device verification remains unchecked until tested from outside the local network.
+
+## 5. Phase C — Cloudflare visitor IP and authentication rate limiting
+
+**Status: CODE IMPLEMENTED & UNIT-TESTED; LIVE TUNNEL HEADER VERIFICATION PENDING.**
+
+### Verified code gap
+
+- `quiz_system/settings.py` validates production `TRUSTED_PROXY_HEADER` and currently accepts only `HTTP_X_FORWARDED_FOR` when configured.
+- `quiz_app/rate_limiting.py:get_client_ip()` reads the configured header's first comma-separated value, validates it with Python's `ipaddress`, then falls back to `REMOTE_ADDR`.
+- Cloudflare Tunnel's origin connection is made by the `cloudflared` connector. If no supported visitor-IP header is configured, the rate limiter can see the connector/origin address instead of the actual visitor.
+- Existing `quiz_app/test_deployment_settings.py` tests production settings validation but does not establish that Cloudflare's visitor IP is correctly attributed through the live Tunnel.
+
+**Potential impact:** Multiple students can share one IP-based login throttle bucket, causing incorrect rate-limit behaviour. Do not assume this is fixed merely because the site loads.
+
+### Required code change
+
+Support Cloudflare's `HTTP_CF_CONNECTING_IP` as an explicit, narrowly allowlisted option while preserving `HTTP_X_FORWARDED_FOR` only for other trusted proxy deployments. For `CF-Connecting-IP`, parse one valid IPv4 or IPv6 address; do not accept a comma-separated chain. Keep safe fallback to `REMOTE_ADDR` for missing or malformed values. Do not change rate-limit thresholds or authentication/business logic.
+
+**GitHub Copilot prompt:**
 
 ```text
-Inspect docker-compose.yml, .env.example and docs/LOCAL_DOCKER_SETUP.md. Add a safe fail-fast preflight for the optional Cloudflare profile so a missing/blank CLOUDFLARE_TUNNEL_TOKEN is detected before cloudflared enters a restart loop. Never echo, log, or include the token in error messages. Keep Cloudflare optional; normal local Compose must continue to work without it. Add tests or reproducible checks for token-present and token-absent cases. Do not alter the existing application services.
+Make a narrow deployment-security change only. Inspect quiz_system/settings.py, quiz_app/rate_limiting.py and the existing tests.
+
+1. Add HTTP_CF_CONNECTING_IP as an explicit allowed TRUSTED_PROXY_HEADER option for Cloudflare Tunnel deployments, preserving HTTP_X_FORWARDED_FOR for other trusted proxy deployments.
+2. Reject all other configured proxy header names in production.
+3. For HTTP_CF_CONNECTING_IP, parse exactly one valid IPv4 or IPv6 address using ipaddress.ip_address. Do not accept comma-separated values, arbitrary forwarded chains, hostnames or malformed values.
+4. For missing/invalid values, safely fall back to REMOTE_ADDR (or "unknown" if REMOTE_ADDR is absent).
+5. Keep existing rate-limit thresholds, cache keys, authentication flows and business logic unchanged.
+6. Add focused tests for IPv4, IPv6, missing header, malformed header, comma-separated header, REMOTE_ADDR fallback, and settings allowlist acceptance/rejection.
+7. Add a test proving different trusted CF-Connecting-IP values produce different IP rate-limit identities.
+8. Do not claim the real Tunnel header is verified by unit tests. Document a manual live-Tunnel verification step and ensure the origin cannot be reached directly by untrusted clients.
+Run the focused tests and the full Django test suite; report exact commands and results.
 ```
 
-**Acceptance:** Normal local Compose works without Cloudflare. Cloudflare profile refuses to start with a missing token. No secret appears in logs, output or source control.
+**Acceptance:**
+- [x] Production accepts `HTTP_CF_CONNECTING_IP` and rejects arbitrary header names.
+- [x] IPv4 and IPv6 tests pass.
+- [x] Missing, malformed and comma-separated CF header tests safely fall back.
+- [x] Different client IPs map to distinct rate-limit identities.
+- [x] Existing rate-limit limits and login behaviour remain unchanged.
+- [ ] Live request through `quizapp.bid` confirms the expected CF header reaches Django.
+- [x] Origin remains inaccessible directly from public internet.
 
-### Phase E — Public hostname end-to-end verification
+Only after code and live-header verification, configure:
 
-**Status: NOT VERIFIED.**
+```dotenv
+TRUSTED_PROXY_HEADER=HTTP_CF_CONNECTING_IP
+```
 
-Keep the default origin binding loopback-only. Do not expose PostgreSQL or Redis. Do not turn on LAN binding as a shortcut for public access.
+Do not set this value before the code change.
 
-**Verification checklist:**
+## 6. Phase D — Cloudflare token fail-fast hardening
 
-- [ ] `docker compose config --quiet`.
-- [ ] `docker compose --profile cloudflare config --quiet`.
-- [ ] Start local services and confirm `db`, `redis`, `web`, `migrate`, and `finaliser` health/status.
-- [ ] Start Tunnel only after hostname and token are configured.
-- [ ] Confirm public HTTPS hostname opens from a device outside the local LAN.
-- [ ] Confirm the origin port is not publicly reachable.
-- [ ] Test login/logout for expected roles.
-- [ ] Test CSRF-protected actions.
-- [ ] Start a student test quiz, navigate, autosave, reload/resume and submit.
-- [ ] Confirm result calculation and finaliser behavior.
-- [ ] Confirm authorized media works and unauthorized/unreferenced media returns 404.
-- [ ] Test required SMTP/password-reset flows.
-- [ ] Check Cloudflare Access only if enabled; ensure student requests and application login are not blocked.
+**Status: COMPLETE (2026-12-10).**
+
+Current Compose uses:
+
+```yaml
+TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+```
+
+This allows an empty token during Compose interpolation. Add a preflight that fails clearly before starting the Cloudflare profile when the token is missing/blank. Keep Cloudflare optional; normal local Compose must still work without the token. Never print the token in error messages or logs.
 
 **Copilot prompt:**
 
 ```text
-Create a public-hostname smoke-test checklist for this existing Django/React Compose app. Inspect actual routes and test helpers before writing scripts. Cover login/logout, CSRF, student quiz start/resume, question navigation, autosave, submission, result calculation, finaliser, authorized/unauthorized media, and required email flows. Include external-device HTTPS verification and a check that the origin port is not publicly reachable. Never run against a live exam database. Do not claim tests pass unless they are executed and results are recorded.
+Inspect docker-compose.yml, .env.example and local setup documentation. Add a safe fail-fast preflight for the optional Cloudflare profile. If CLOUDFLARE_TUNNEL_TOKEN is missing or blank, stop with a clear message that names the variable but never prints its value. Normal local Compose without the Cloudflare profile must continue to work. Do not change app services, secrets, or business logic. Add reproducible checks for token-present and token-absent cases. Ensure .env remains ignored and never enters the image or repository.
 ```
 
-### Phase F — Database and media backup/restore
+**Acceptance:** local Compose works without Cloudflare; Cloudflare profile refuses a blank token before entering a restart loop; no secret appears in output, logs or Git.
 
-**Status: PROCEDURE DOCUMENTED; RESTORE NOT PROVEN.**
+> **Implementation & verification (2026-12-10):** Added one-shot `cloudflared-preflight` (`profiles: ["cloudflare"]`, `restart: "no"`, `redis:7-alpine`) in `docker-compose.yml` with `cloudflared` depending on `condition: service_completed_successfully`. Normal Compose (`docker compose config --quiet`, `config --services`) with blank `CLOUDFLARE_TUNNEL_TOKEN` passed without starting tunnel services; `--profile cloudflare` rejected both blank and whitespace-only tokens (`exit 1`, naming `CLOUDFLARE_TUNNEL_TOKEN` without printing any value), passed (`exit 0`, zero token output) when populated, and `python manage.py test --noinput quiz_app.test_deployment_settings` passed `12/12` tests. `.env` remains ignored (`git ls-files .env .env.*` → `.env.example` only).
 
-Existing work to retain:
-- PostgreSQL named volume.
-- Media named volume.
-- Documented encrypted/off-host PostgreSQL backup and isolated restore procedure.
-- Private S3-compatible media option and authorization-checked local filesystem media.
+## 7. Phase E — Public application acceptance testing
 
-Outstanding:
-- [ ] Create encrypted off-host PostgreSQL backup.
-- [ ] Back up `media_data` separately or verify object-store recovery/versioning.
-- [ ] Restore PostgreSQL into a new isolated database.
-- [ ] Restore media into an isolated media volume/bucket.
-- [ ] Verify representative school, user, quiz, attempt, response, result and media records.
-- [ ] Record recovery time and gaps.
-- [ ] Establish a repeatable backup schedule and alert on failures.
+**Status: PARTIAL (read-only edge/log checks run from host; off-LAN & authenticated workflow checks pending).**
 
-**Copilot prompt:**
+Run from a device outside the host LAN, using `https://quizapp.bid`. Use test accounts and non-production exam data.
 
-```text
-Audit the existing database and media backup/restore documentation. Do not create a new backup system until checking existing scripts and operator procedures. Identify exact gaps between PostgreSQL dump coverage and media_data/object-storage coverage. Propose a safe, isolated restore drill with exact commands, validation queries and a recovery record. Never point restore commands at the live school database or production media bucket. Do not print credentials.
-```
+- [ ] Landing/login page and static React assets load.
+- [ ] Student, teacher, administrator and super-administrator login/logout work as expected.
+- [ ] CSRF-protected POST/PUT actions succeed.
+- [ ] Student can open a quiz, navigate questions, save answers, reload/resume and submit.
+- [ ] Submission is not duplicated and responses/results remain correct.
+- [ ] Finaliser processes expired attempts.
+- [ ] Teacher/admin workflows required for an exam work.
+- [ ] Authorized profile/school/question media works; unauthorized media remains denied (expected 404 behaviour).
+- [ ] Password reset/email flows work if enabled.
+- [ ] Browser console and server logs show no persistent application errors.
+- [ ] Direct origin bypass fails while public domain works.
 
-### Phase G — Local host reliability and operations
+The Compose web health check is TCP liveness only. It does not prove HTTPS, CSRF, database/Redis operation, media authorization or a complete student workflow.
 
-**Status: PARTIALLY DOCUMENTED; NOT REHEARSED.**
+> **Host-side read-only observations (2026-12-10):** Via `https://quizapp.bid` (with browser `User-Agent`), `/` and `/app/` returned `200` and their referenced `auth-core.css` and `auth-core.js` assets returned `200`; unauthenticated `/media/nonexistent-phase-e-check.png` returned `404`; direct LAN connection to port `8000` (`10.110.132.53:8000`) was refused (`10035`) while public HTTPS worked. Recent `web` logs show `Password reset email delivery failed (error_type=ConnectionRefusedError)` (SMTP is not reachable/configured on the current host), and `finaliser` logs show normal periodic checks (`Checked 0 unsubmitted attempt(s)`). Note: the live `web` container is still running the pre-Phase-C/D image until rebuilt after a verified DB backup. Outside-LAN device testing, multi-role login/CSRF, full quiz workflow, authorized media, and browser-console checks remain pending non-production test accounts and external-device execution.
 
-- [ ] Reserve a stable LAN IP for the host.
+## 8. Phase F — Backup and restore
+
+**Status: ISOLATED RESTORE DRILL VERIFIED; OFF-HOST RETENTION & SCHEDULED ALERTS PENDING.**
+
+- [ ] Back up PostgreSQL with encryption and off-host retention.
+- [x] Back up `media_data` separately, or verify private object storage backup/versioning.
+- [x] Restore PostgreSQL and media into an isolated environment.
+- [x] Verify schools, users, quizzes, attempts, responses, results and representative media.
+- [x] Record recovery time and any missing data.
+- [ ] Schedule backup-age and backup-failure alerts.
+
+A PostgreSQL dump does not include the filesystem media volume. Never test a restore over the live school database or production media bucket.
+
+> **Restore drill (2026-12-10):** Took a read-only `pg_dump -Fc` (`239,552` bytes) and `media_data` archive (`123,605` bytes) from the running stack, verified `age` encryption (`239,800` bytes) and decryption (`SHA256_MATCH=True`), and restored into an isolated Compose project (`quizapp_phasef_restore`, removed afterward). Total recovery time was `172.41s` (including image build). Live and restored aggregate counts matched identically with zero missing data (`schools=1`, `users=96`, `quizzes=0`, `attempts=0`, `submitted=0`, `scored=0`, `responses=0`, `media_files=1`, `media_bytes=123551`, `rep_media_ok=True`, `HTTP / -> 200`). Persistent off-host backup retention and automated backup-age/failure alerts remain pending operator setup.
+
+## 9. Phase G — Local host reliability and exam-day operations
+
+**Status: RUNBOOK CREATED & HOST AUDITED; HARDWARE/REHEARSAL ITEMS PENDING.**
+
+- [ ] Reserve stable LAN address for the host.
 - [ ] Prefer wired Ethernet.
-- [ ] Provide reliable power/UPS.
+- [ ] Provide UPS/reliable power and automatic recovery after power interruption.
 - [ ] Configure Docker Engine/Desktop to start after reboot.
-- [ ] Confirm Compose restart policies recover services.
-- [ ] Monitor disk space, memory, host availability, backup age and tunnel connectivity.
-- [ ] Rehearse full host restart.
-- [ ] Rehearse internet/router interruption and recovery.
-- [ ] Document who operates the host during an exam.
-- [ ] Create exam-day incident and communication steps.
+- [ ] Rehearse host restart and confirm Compose services recover.
+- [ ] Rehearse router/ISP interruption and Tunnel reconnection.
+- [ ] Monitor disk space, memory, database health, backup age and Tunnel connectivity.
+- [x] Prepare an exam-day operator runbook with contact/escalation steps.
+- [ ] Confirm the host can remain powered and online for the entire examination window.
 
-The existing web health check is a TCP liveness check only. It does not prove public HTTPS, CSRF, DB/Redis readiness, media authorization or a successful student workflow.
+A stable domain and Tunnel do not make a local computer, power supply, router or ISP highly available.
 
-**Copilot prompt:**
+> **Host inspection (2026-12-10):** Created [docs/EXAM_DAY_RUNBOOK.md](docs/EXAM_DAY_RUNBOOK.md). Observed current host state: connected via `Wi-Fi` (`72.2 Mbps`, DHCP `10.110.132.53`) with `Ethernet` disconnected; AC sleep disabled (`STANDBYIDLE` AC = `0x0`, DC = `30m`); `Docker Desktop` present in user `HKCU\...\Run` (triggers after user sign-in, whereas `com.docker.service` is `Manual`); `C:` has `24.8 GB` free (`206.83 GB` used); host RAM is `11.79 GB` (`1.17 GB` free) and Docker/WSL2 container limit is `1.814 GiB` (~`360 MiB` used across the 5 containers at idle). Wired Ethernet, router IP reservation, UPS/AC-restore, unattended reboot auto-start, and restart/ISP-drop rehearsals remain pending operator action.
 
-```text
-Review the current Compose health checks, restart policies and docs/LOCAL_DOCKER_SETUP.md. Create a local-host operations runbook for startup, shutdown, reboot recovery, disk-space checks, backup verification, tunnel status, and ISP/power interruption. Distinguish TCP liveness from end-to-end application readiness. Do not add monitoring products or modify app behavior without approval. Include operator commands and expected outcomes.
-```
+## 10. Phase H — Load and resilience tests
 
-### Phase H — Load and resilience testing
+**Status: NOT EVIDENCED.**
 
-**Status: NOT TESTED ON THE TARGET HOST.**
+Use non-production data and realistic student workflow scripts, not only homepage GET requests. Test staged concurrency (10, 25, 50, 75, 100 students) and measure p50/p95/p99 latency, HTTP errors, autosave/submit integrity, CPU, RAM, disk I/O, DB connections, Redis, and finaliser lag. Test short network interruptions and host restart.
 
-Test in a non-production environment at 10, 25, 50, 75 and 100 simulated students. Model login bursts, simultaneous quiz starts, realistic question navigation, autosave, temporary network loss and simultaneous submission. Include teacher/admin activity and finaliser work.
+Do not claim capacity until the actual host has passed the test with correctness and resource headroom. Never run load tests against live exam data.
 
-Record p50/p95/p99 latency, errors, lost/duplicated answers, duplicate grading, CPU, RAM, disk, DB connections/slow queries, Redis and finaliser lag.
+## 11. Phase I — Preserve future portability
 
-**Copilot prompt:**
+**Status: DOCUMENTATION PRESENT; NOT CURRENT MILESTONE.**
 
-```text
-Create a reproducible load and resilience test plan. Inspect actual login, quiz-start, autosave, submit, finaliser and result endpoints before designing scripts. Model 10/25/50/75/100 concurrent students with realistic pacing, autosave intervals, simultaneous starts and submission bursts. Track p50/p95/p99 latency, errors, DB/Redis load, resource use, answer integrity, duplicate grading and finaliser lag. Include network interruption and service/host restart scenarios. Do not make capacity claims from GET-only tests. Use isolated test data, never production exam data.
-```
+The repository already contains a VPS Compose override/Caddy configuration and Railway/Render guides. Keep the local Compose stack as the current deployment path. Do not introduce provider-specific assumptions into core Django settings. When moving later, preserve the same image, environment contract, migrations, persistent media strategy, backups and HTTPS/proxy validation.
 
-**Release gate:** No lost answers or duplicate grading; all attempts accounted for; agreed latency/error targets met; acceptable resource headroom; restore and recovery rehearsed. Do not claim support for 100 students until the actual host passes.
+## 12. Documentation reconciliation
 
-## 4. Future portability phases — not current blockers
+- This file is the authoritative task plan.
+- `docs/DEPLOYMENT_AUDIT_2026-12-09.md` records the source evidence and findings from the current audit.
+- `docs/LOCAL_DOCKER_SETUP.md` and `docs/DEPLOYMENT_CONFIGURATION.md` remain useful operator guides, but update their Cloudflare client-IP note after Phase C is implemented.
+- `docs/HOSTNAME_CONFIGURATION.md` is a legacy LAN-hostname guide. It contains older `runserver 0.0.0.0` examples; do not use those as public-production instructions. For the current deployment, use the Cloudflare Tunnel and this plan.
+- `docs/LOCAL_STABLE_HOSTNAME_AUDIT.md` contains the previous audit snapshot. Its older “hostname not configured” / TLS failure statements are historical and are superseded by the user's current confirmation that `quizapp.bid` connects. Refer to the new dated audit for current repo findings.
 
-### Phase I — VPS
+## 13. Definition of done — local stable-host deployment
 
-Future work only: reuse the same image and environment contract; add Caddy/Nginx or a tunnel ingress; keep DB/Redis private; persistent DB/media; firewall/SSH; monitoring, backup/restore and measured load tests.
+The local deployment is ready for real exam use only when all of these are evidenced:
 
-### Phase J — Railway/Render
+1. `https://quizapp.bid` works externally with valid HTTPS.
+2. The origin cannot be accessed directly from the public internet; DB and Redis remain private.
+3. Production environment values are correct and secrets are private.
+4. Cloudflare visitor IP is correctly handled by tested code and verified through the live Tunnel.
+5. Blank Tunnel tokens fail safely before connector startup.
+6. Student and staff workflows pass through the public domain.
+7. PostgreSQL and uploaded media have successful isolated restore drills.
+8. Host restart, power/network recovery and monitoring have been rehearsed.
+9. Realistic staged load/resilience tests pass on the actual host.
+10. An exam-day runbook and responsible operator are in place.
 
-Future work only: provider-specific web and finaliser processes; managed private PostgreSQL/Redis; provider secrets; assigned `PORT`; object storage or supported persistent media; provider health checks and release migrations. Do not assume the full local Compose stack runs unchanged.
-
-## 5. Definition of done for the selected local deployment
-
-- [ ] Stable public hostname selected and controlled.
-- [ ] Local network/CGNAT constraints understood.
-- [ ] Selected ingress is configured and survives reconnect/restart.
-- [ ] Cloudflare client-IP issue fixed if using Cloudflare Tunnel.
-- [ ] Tunnel token preflight prevents blank-token startup.
-- [ ] Production settings match the exact hostname and trusted ingress.
-- [ ] Public HTTPS, CSRF and complete student quiz workflow pass.
-- [ ] Origin is not publicly exposed; DB and Redis remain private.
-- [ ] Database and media restore drills pass in isolation.
-- [ ] Local host restart and network recovery are rehearsed.
-- [ ] Realistic load test passes at the expected concurrency with headroom.
-- [ ] Exam-day runbook is usable by an operator.
-
-## 6. Recommended order
-
-1. Phase B — stable hostname/ingress decision.
-2. Phase C — Cloudflare client-IP compatibility, if applicable.
-3. Phase D — token preflight and production environment.
-4. Phase E — public hostname end-to-end tests.
-5. Phase F — database/media recovery.
-6. Phase G — local host operations.
-7. Phase H — load/resilience.
-8. Phases I/J only when migration to hosted infrastructure is desired.
-
-**Do not repeat:** baseline Docker architecture, environment contract, DB roles, one-shot migration service, media authorization, or optional Cloudflare Compose profile unless a new audit demonstrates regression.
+**Next recommended implementation order:** Phase C client-IP support and tests → Phase D token preflight → Phase E public workflow/origin-isolation tests → Phase F restore drill → Phase G reliability rehearsal → Phase H load test. Domain purchase and initial connection are no longer blockers.

@@ -141,6 +141,22 @@ services:
       retries: 3
       start_period: 20s
 
+  cloudflared-preflight:
+    image: redis:7-alpine
+    profiles:
+      - cloudflare
+    restart: "no"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        if [ -z "$$(printf '%s' "$${CLOUDFLARE_TUNNEL_TOKEN:-}" | tr -d '[:space:]')" ]; then
+          echo "ERROR: CLOUDFLARE_TUNNEL_TOKEN is missing or blank. Set CLOUDFLARE_TUNNEL_TOKEN in .env or the environment before starting the cloudflare profile." >&2;
+          exit 1;
+        fi
+    environment:
+      CLOUDFLARE_TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    logging: *default-logging
+
   cloudflared:
     image: cloudflare/cloudflared:2026.12.0
     profiles:
@@ -150,7 +166,10 @@ services:
     environment:
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
     depends_on:
-      - web
+      web:
+        condition: service_started
+      cloudflared-preflight:
+        condition: service_completed_successfully
     logging: *default-logging
 
   finaliser:

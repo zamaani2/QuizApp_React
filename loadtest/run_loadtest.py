@@ -131,7 +131,10 @@ class VirtualClient:
         headers: dict[str, str] | None = None,
     ) -> tuple[int | None, bytes, float, bool]:
         url = f"{self.base_url}{path}"
-        hdrs = dict(headers or {})
+        hdrs = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) QuizAppLoadTest/1.0",
+            **(headers or {}),
+        }
         data: bytes | None = None
         if json_body is not None:
             data = json.dumps(json_body).encode("utf-8")

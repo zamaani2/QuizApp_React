@@ -121,6 +121,8 @@ export const UserList: React.FC = () => {
   const [tempPasswordOpen, setTempPasswordOpen] = useState(false);
   const [tempPasswordLoading, setTempPasswordLoading] = useState(false);
   const [tempPasswordProgress, setTempPasswordProgress] = useState('');
+  const [customTemporaryPassword, setCustomTemporaryPassword] = useState('');
+  const [tempPasswordFormError, setTempPasswordFormError] = useState<string | null>(null);
   const [selectedSchoolId, setSelectedSchoolId] = useState<number | ''>('');
 
   const loadUsers = useCallback(async () => {
@@ -240,30 +242,50 @@ export const UserList: React.FC = () => {
 
   const handleGenerateTemporaryPasswords = async () => {
     if (selectedUserIds.length === 0) return;
+    if (customTemporaryPassword && !customTemporaryPassword.trim()) {
+      setTempPasswordFormError('The custom password cannot contain only spaces.');
+      return;
+    }
+
     const userIds = [...selectedUserIds];
     const schoolId = isSuperadmin ? selectedSchoolId || undefined : currentUser?.school?.id;
+    const customPassword = customTemporaryPassword || undefined;
     const files: DownloadedFile[] = [];
     let completedCount = 0;
     setTempPasswordLoading(true);
     setError(null);
     setSuccessMessage(null);
     setTempPasswordProgress('');
+    setTempPasswordFormError(null);
     try {
       for (let start = 0; start < userIds.length; start += TEMP_PASSWORD_BATCH_SIZE) {
         const batch = userIds.slice(start, start + TEMP_PASSWORD_BATCH_SIZE);
-        files.push(await generateTemporaryPasswords(batch, schoolId));
+        files.push(
+          await (customPassword === undefined
+            ? generateTemporaryPasswords(batch, schoolId)
+            : generateTemporaryPasswords(batch, schoolId, customPassword))
+        );
         completedCount += batch.length;
         setTempPasswordProgress(`Generated ${completedCount} of ${userIds.length}`);
       }
       saveDownloadedFile(await mergeTemporaryPasswordFiles(files));
-      setSuccessMessage(`Temporary passwords generated for ${userIds.length} user(s). CSV downloaded.`);
+      setSuccessMessage(
+        `${customPassword ? 'Custom temporary password set' : 'Temporary passwords generated'} for ${userIds.length} user(s). CSV downloaded.`
+      );
       setSelectedUserIds([]);
       setTempPasswordOpen(false);
+      setCustomTemporaryPassword('');
+      setTempPasswordFormError(null);
       setSelectedSchoolId('');
       await loadUsers();
     } catch (err) {
       const reason = err instanceof Error ? err.message : 'The request failed.';
       const remainingIds = userIds.slice(completedCount);
+      if (customPassword && completedCount === 0) {
+        setTempPasswordFormError(reason);
+        return;
+      }
+
       setTempPasswordOpen(false);
       if (remainingIds.length > 0) setSelectedUserIds(remainingIds);
       const remainingUsers = remainingIds.length
@@ -299,20 +321,6 @@ export const UserList: React.FC = () => {
     user.id !== currentUser?.user.id && (isSuperadmin || user.role !== 'superadmin');
 
   const columns: Column<UserAdminRecord>[] = useMemo(() => [
-    {
-      id: 'select',
-      header: 'Select',
-      align: 'center',
-      accessor: (row) => (
-        <input
-          type="checkbox"
-          checked={selectedUserIds.includes(row.id)}
-          disabled={!canResetUser(row)}
-          onChange={() => setSelectedUserIds((prev) => prev.includes(row.id) ? prev.filter((id) => id !== row.id) : [...prev, row.id])}
-          aria-label={`Select ${row.full_name}`}
-        />
-      ),
-    },
     {
       id: 'username',
       header: 'Username',
@@ -427,6 +435,12 @@ export const UserList: React.FC = () => {
         columns={columns}
         data={users}
         keyExtractor={(row) => row.id}
+        selection={{
+          selectedKeys: selectedUserIds,
+          onChange: (keys) => setSelectedUserIds(keys.filter((key): key is number => typeof key === 'number')),
+          isRowSelectable: canResetUser,
+          getRowLabel: (user) => user.full_name,
+        }}
         loading={loading}
         searchable={false}
         defaultPageSize={50}
@@ -476,7 +490,11 @@ export const UserList: React.FC = () => {
 
       <ConfirmDialog
         isOpen={tempPasswordOpen}
-        onClose={() => setTempPasswordOpen(false)}
+        onClose={() => {
+          setTempPasswordOpen(false);
+          setCustomTemporaryPassword('');
+          setTempPasswordFormError(null);
+        }}
         onConfirm={handleGenerateTemporaryPasswords}
         title="Generate temporary passwords"
         message={
@@ -488,14 +506,29 @@ export const UserList: React.FC = () => {
                 {schools.map((school) => <option key={school.id} value={school.id}>{school.name}</option>)}
               </select>}
             </label>
+            <label className="core-field core-space--margin-top-2">
+              <span className="core-field__label">Custom temporary password for all selected users (optional)</span>
+              <input
+                className="core-input"
+                type="password"
+                autoComplete="new-password"
+                value={customTemporaryPassword}
+                disabled={tempPasswordLoading}
+                onChange={(event) => {
+                  setCustomTemporaryPassword(event.target.value);
+                  setTempPasswordFormError(null);
+                }}
+              />
+            </label>
             <div className="core-space--margin-top-2">
-              Generate random 10-character temporary passwords for {selectedUserIds.length} selected user(s) and download a CSV file?
-              Users will be required to change their password on their next login. Plaintext passwords are not saved on the server.
+              Leave the field blank to generate a unique random password for each user. If set, the same custom password will be used for all selected users.
+              Each user must change it at their next login. Passwords are included in the CSV download and are not saved in plaintext on the server.
+              {tempPasswordFormError && <p className="core-text--danger" role="alert">{tempPasswordFormError}</p>}
               {tempPasswordProgress && <p role="status">{tempPasswordProgress}</p>}
             </div>
           </div>
         }
-        confirmLabel="Generate and download CSV"
+        confirmLabel={customTemporaryPassword ? 'Set and download CSV' : 'Generate and download CSV'}
         confirmVariant="primary"
         loading={tempPasswordLoading}
       />

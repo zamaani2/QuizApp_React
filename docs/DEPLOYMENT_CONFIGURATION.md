@@ -51,15 +51,12 @@ Django production settings reject DEBUG, short keys, wildcard/local hosts, non-H
 
 Only trust forwarded scheme headers when the selected ingress overwrites them and the origin cannot be reached directly from untrusted clients.
 
-## Proxy client-IP settings — important Cloudflare Tunnel note
+## Proxy client-IP settings — Cloudflare Tunnel and reverse proxies
 
-`TRUSTED_PROXY_HEADER` controls the header read by `quiz_app/rate_limiting.py` for client IP attribution. The current implementation permits `HTTP_X_FORWARDED_FOR` in production and reads the first address in that header.
+`TRUSTED_PROXY_HEADER` controls the header read by `quiz_app/rate_limiting.py` for client IP attribution. In production (`DEPLOYMENT_ENV=production`), Django allowlists only `HTTP_X_FORWARDED_FOR` and `HTTP_CF_CONNECTING_IP`:
 
-**Cloudflare Tunnel compatibility is not yet complete in the current code.** Cloudflare's Tunnel guidance recommends `CF-Connecting-IP` to obtain the visitor IP; the origin otherwise sees the `cloudflared` process IP. Cloudflare also documents that `X-Forwarded-For` can contain a proxy chain. Therefore:
-
-- Do not assume the current X-Forwarded-For behavior is correct for Cloudflare Tunnel.
-- Do not set `TRUSTED_PROXY_HEADER=HTTP_CF_CONNECTING_IP` until the settings allowlist and rate-limiter tests are updated.
-- After that targeted code change, use `HTTP_CF_CONNECTING_IP` only when the actual requests arrive through the intended Cloudflare Tunnel and the origin is not publicly reachable.
+- **`HTTP_CF_CONNECTING_IP` (Cloudflare Tunnel):** Parses exactly one valid IPv4 or IPv6 address using `ipaddress.ip_address` (comma-separated chains, hostnames, and malformed values are rejected and fall back safely to `REMOTE_ADDR`). Set this only after confirming via a live Tunnel request that `CF-Connecting-IP` reaches Django and that direct origin access is blocked (`APP_BIND_ADDRESS=127.0.0.1`).
+- **`HTTP_X_FORWARDED_FOR` (other trusted reverse proxies such as Caddy):** Reads the first comma-separated IP address in the header. Use only when the reverse proxy overwrites client-supplied `X-Forwarded-For` headers and direct origin access is blocked.
 - Keep `SECURE_PROXY_SSL_HEADER=HTTP_X_FORWARDED_PROTO,https` for scheme detection only after confirming the ingress overwrites it.
 - Never trust arbitrary client-supplied forwarding headers.
 
@@ -84,7 +81,7 @@ A DuckDNS hostname is not automatically a Cloudflare-managed DNS zone. Do not tr
 - `APP_BIND_ADDRESS`: host interface published by Compose; defaults to `127.0.0.1`. Use `0.0.0.0` only for intentional trusted-LAN access, not tunnel-only hosting.
 - `APP_PORT`: host port. `PORT`: Gunicorn container port. The current Cloudflare origin defaults to `http://web:8000`; keep `PORT=8000` unless the tunnel origin is changed too.
 - `WEB_CONCURRENCY`: Gunicorn worker count.
-- `CLOUDFLARE_TUNNEL_TOKEN`: required by the optional Cloudflare profile in practice. Compose currently defaults it to empty; a fail-fast preflight is a known hardening task. Store it only in ignored `.env` or a secret manager. Never print it.
+- `CLOUDFLARE_TUNNEL_TOKEN`: required when starting the optional `cloudflare` profile; `cloudflared-preflight` fails fast before `cloudflared` starts if the variable is missing or blank (without printing its value), while normal Compose without `--profile cloudflare` ignores an empty value. Store it only in ignored `.env` or a secret manager. Never print it.
 - `AUTH_LOGIN_USER_LIMIT`, `AUTH_LOGIN_IP_LIMIT`, `AUTH_WINDOW_SECONDS`, `TEMP_PASSWORD_MAX_BATCH`: authentication throttle/batch settings.
 - `MEDIA_STORAGE_BACKEND`: `filesystem` locally or `s3` for private S3-compatible storage.
 - `MEDIA_SERVE_FROM_DJANGO`: filesystem media delivery switch; S3 mode rejects enabling it.

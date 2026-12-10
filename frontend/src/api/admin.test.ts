@@ -124,6 +124,24 @@ describe('admin api timeouts and handling', () => {
     expect(handler).toHaveBeenCalledWith('/api/v1/users/temporary-passwords/');
   });
 
+  it('sends an optional custom temporary password with the user list', async () => {
+    let requestBody: unknown;
+    global.fetch = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
+      requestBody = JSON.parse(String(init?.body));
+      return new Response('username,temporary_password\nuser1,custom\n', {
+        headers: { 'Content-Disposition': 'attachment; filename="temporary_passwords.csv"' },
+      });
+    });
+
+    await generateTemporaryPasswords([1, 2], 5, 'Custom-Temporary-Password-928!');
+
+    expect(requestBody).toEqual({
+      user_ids: [1, 2],
+      school_id: 5,
+      custom_password: 'Custom-Temporary-Password-928!',
+    });
+  });
+
   it('keeps the 20 s default timeout for ordinary calls', async () => {
     vi.useFakeTimers();
     let capturedSignal: AbortSignal | undefined;

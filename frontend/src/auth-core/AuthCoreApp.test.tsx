@@ -102,6 +102,9 @@ describe('Authentication and System Core', () => {
 
     render(<AuthCoreApp />);
     await screen.findByRole('heading', { name: 'Reset your password' });
+    expect(screen.getByText('ACCOUNT RECOVERY', { selector: '.auth-core__topbar span' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'A secure way back into your school workspace.' })).toBeInTheDocument();
+    expect(document.querySelector('.auth-core__content--recovery')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Email address'), {
       target: { value: 'user@school.test' },
     });
@@ -140,6 +143,8 @@ describe('Authentication and System Core', () => {
 
     render(<AuthCoreApp />);
     await screen.findByRole('heading', { name: 'Choose a new password' });
+    expect(screen.getByText('Create a new password for your QuizApp account. Choose one that is unique and hard to guess.')).toBeInTheDocument();
+    expect(screen.getByText('Both entries must match. Your new password takes effect immediately.')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('New password'), {
       target: { value: 'New-Password-837!' },
     });

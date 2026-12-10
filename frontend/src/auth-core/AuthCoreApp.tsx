@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { ArrowLeft, KeyRound, Mail, ShieldCheck } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { getCsrfToken } from '../api/csrf';
 import { getCurrentUser } from '../api/me';
@@ -51,6 +52,7 @@ export function AuthCoreApp() {
   const isResetConfirm = resetFlow === 'password-reset-confirm';
   const isResetStatus = resetFlow === 'password-reset-sent' || resetFlow === 'password-reset-complete';
   const isResetFlow = isResetRequest || isResetConfirm || isResetStatus;
+  const RecoveryIcon = isResetRequest ? Mail : isResetConfirm ? KeyRound : ShieldCheck;
   const requestedNext =
     searchParams.get('next') || (isSuperadminPortal ? '/app/superadmin/dashboard' : '/app/');
   const loginAction = isSuperadminPortal
@@ -138,24 +140,36 @@ export function AuthCoreApp() {
           <span>QuizApp</span>
         </a>
         <div className="auth-core__rail-copy">
-          <p className="auth-core__eyebrow">LEARNING PLATFORM</p>
-          <h1>One secure place for every school workspace.</h1>
+          <p className="auth-core__eyebrow">{isResetFlow ? 'ACCOUNT RECOVERY' : 'LEARNING PLATFORM'}</p>
+          <h1>
+            {isResetFlow
+              ? 'A secure way back into your school workspace.'
+              : 'One secure place for every school workspace.'}
+          </h1>
           <p className="auth-core__rail-description">
-            Sign in with your school account to continue to your classes, assessments, and results.
+            {isResetFlow
+              ? 'Verify your account and choose a new password to get back to classes, assessments, and results.'
+              : 'Sign in with your school account to continue to your classes, assessments, and results.'}
           </p>
         </div>
         <div className="auth-core__rail-footer">
           <span className="auth-core__status-dot" />
-          <span>School access portal</span>
+          <span>{isResetFlow ? 'Account recovery' : 'School access portal'}</span>
           <span className="auth-core__rail-divider" />
-          <span>Session protected</span>
+          <span>{isResetFlow ? 'Secure reset link' : 'Session protected'}</span>
         </div>
         <span className="auth-core__rail-index" aria-hidden="true">01 / ACCESS</span>
       </section>
 
       <section className="auth-core__main">
         <header className="auth-core__topbar">
-          <span>{isSuperadminPortal ? 'SUPERADMIN ACCESS' : 'AUTHENTICATION & SYSTEM CORE'}</span>
+          <span>
+            {isResetFlow
+              ? 'ACCOUNT RECOVERY'
+              : isSuperadminPortal
+                ? 'SUPERADMIN ACCESS'
+                : 'AUTHENTICATION & SYSTEM CORE'}
+          </span>
         </header>
 
         {sessionState === 'loading' && (
@@ -163,7 +177,8 @@ export function AuthCoreApp() {
         )}
 
         {sessionState === 'anonymous' && isResetRequest && (
-          <div className="auth-core__content">
+          <div className="auth-core__content auth-core__content--recovery">
+            <div className="auth-core__recovery-mark" aria-hidden="true"><RecoveryIcon size={22} /></div>
             <p className="auth-core__eyebrow">ACCOUNT RECOVERY</p>
             <h2>Reset your password</h2>
             <p className="auth-core__intro">
@@ -173,36 +188,50 @@ export function AuthCoreApp() {
               {resetError && <p className="auth-core__error" role="alert">{resetError}</p>}
               {resetMessage && <p className="auth-core__intro" role="status">{resetMessage}</p>}
               <label htmlFor="reset-email">Email address</label>
-              <input id="reset-email" name="email" type="email" autoComplete="email" required />
+              <input
+                id="reset-email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                placeholder="you@school.edu"
+                required
+              />
               <button className="auth-core__submit" type="submit" disabled={resetSubmitting}>
                 {resetSubmitting ? 'Sending...' : 'Send reset link'} <span aria-hidden="true">&#8594;</span>
               </button>
             </form>
-            <p className="auth-core__support"><a href="/">Back to sign in</a></p>
+            <p className="auth-core__support auth-core__support--back">
+              <a className="auth-core__back-link" href="/"><ArrowLeft size={15} aria-hidden="true" /> Back to sign in</a>
+            </p>
           </div>
         )}
 
         {sessionState === 'anonymous' && isResetConfirm && (
-          <div className="auth-core__content">
+          <div className="auth-core__content auth-core__content--recovery">
+            <div className="auth-core__recovery-mark" aria-hidden="true"><RecoveryIcon size={22} /></div>
             <p className="auth-core__eyebrow">ACCOUNT RECOVERY</p>
             <h2>Choose a new password</h2>
-            <p className="auth-core__intro">Set a new password for your QuizApp account.</p>
+            <p className="auth-core__intro">Create a new password for your QuizApp account. Choose one that is unique and hard to guess.</p>
             <form className="auth-core__form" onSubmit={submitPasswordReset}>
               {resetError && <p className="auth-core__error" role="alert">{resetError}</p>}
               <label htmlFor="new-password">New password</label>
               <input id="new-password" name="new_password1" type="password" autoComplete="new-password" required />
               <label htmlFor="confirm-password">Confirm new password</label>
               <input id="confirm-password" name="new_password2" type="password" autoComplete="new-password" required />
+              <p className="auth-core__field-hint">Both entries must match. Your new password takes effect immediately.</p>
               <button className="auth-core__submit" type="submit" disabled={resetSubmitting}>
                 {resetSubmitting ? 'Updating...' : 'Update password'} <span aria-hidden="true">&#8594;</span>
               </button>
             </form>
-            <p className="auth-core__support"><a href="/">Back to sign in</a></p>
+            <p className="auth-core__support auth-core__support--back">
+              <a className="auth-core__back-link" href="/"><ArrowLeft size={15} aria-hidden="true" /> Back to sign in</a>
+            </p>
           </div>
         )}
 
         {sessionState === 'anonymous' && isResetStatus && (
-          <div className="auth-core__content">
+          <div className="auth-core__content auth-core__content--recovery">
+            <div className="auth-core__recovery-mark" aria-hidden="true"><RecoveryIcon size={22} /></div>
             <p className="auth-core__eyebrow">ACCOUNT RECOVERY</p>
             <h2>
               {resetFlow === 'password-reset-sent' ? 'Check your email' : 'Password updated'}

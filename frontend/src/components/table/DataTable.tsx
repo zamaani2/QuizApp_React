@@ -79,6 +79,12 @@ export interface DataTableProps<T> {
   columns: Column<T>[];
   data: T[];
   keyExtractor: (row: T) => string | number;
+  selection?: {
+    selectedKeys: readonly (string | number)[];
+    onChange: (selectedKeys: (string | number)[]) => void;
+    isRowSelectable?: (row: T) => boolean;
+    getRowLabel?: (row: T) => string;
+  };
   loading?: boolean;
   emptyTitle?: string;
   emptyDescription?: string;
@@ -96,6 +102,7 @@ export function DataTable<T>({
   columns,
   data,
   keyExtractor,
+  selection,
   loading = false,
   emptyTitle = 'No records found',
   emptyDescription = 'There are no items to display matching the criteria.',
@@ -155,6 +162,23 @@ export function DataTable<T>({
   const currentPage = Math.min(page, totalPages);
   const startIndex = (currentPage - 1) * pageSize;
   const paginatedData = sortedData.slice(startIndex, startIndex + pageSize);
+  const selectableRows = selection
+    ? paginatedData.filter((row) => selection.isRowSelectable?.(row) ?? true)
+    : [];
+  const selectedKeys = new Set(selection?.selectedKeys ?? []);
+  const selectedOnPage = selectableRows.filter((row) => selectedKeys.has(keyExtractor(row))).length;
+  const allRowsSelected = selectableRows.length > 0 && selectedOnPage === selectableRows.length;
+  const someRowsSelected = selectedOnPage > 0 && !allRowsSelected;
+
+  const togglePageSelection = () => {
+    if (!selection) return;
+    const pageKeys = new Set(selectableRows.map(keyExtractor));
+    const nextKeys = selection.selectedKeys.filter((key) => !pageKeys.has(key));
+    if (!allRowsSelected) {
+      nextKeys.push(...pageKeys);
+    }
+    selection.onChange(nextKeys);
+  };
 
   const handleSort = (colId: string, sortable?: boolean) => {
     if (!sortable) return;
@@ -220,6 +244,20 @@ export function DataTable<T>({
         <table className="data-table__table" aria-busy={loading}>
           <thead>
             <tr>
+              {selection && (
+                <th scope="col" data-align="center" aria-label="Select rows">
+                  <button
+                    className="data-table__select-all"
+                    type="button"
+                    disabled={selectableRows.length === 0 || loading}
+                    aria-label={`${allRowsSelected ? 'Deselect' : 'Select'} all ${selectableRows.length} rows on this page`}
+                    aria-pressed={someRowsSelected ? 'mixed' : allRowsSelected}
+                    onClick={togglePageSelection}
+                  >
+                    {allRowsSelected ? 'Deselect all' : 'Select all'}
+                  </button>
+                </th>
+              )}
               {columns.map((col) => {
                 const isSorted = sortColumnId === col.id;
                 const isSortable = isSortableColumn(col);
@@ -259,10 +297,10 @@ export function DataTable<T>({
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={columns.length} className="data-table__state">
+                <td colSpan={columns.length + (selection ? 1 : 0)} className="data-table__state">
                   <DataTableSkeleton
                     rows={Math.min(pageSize, 5)}
-                    columns={columns.length}
+                    columns={columns.length + (selection ? 1 : 0)}
                     searchable={false}
                     className="data-table__loading-skeleton"
                   />
@@ -270,7 +308,7 @@ export function DataTable<T>({
               </tr>
             ) : paginatedData.length === 0 ? (
               <tr>
-                <td colSpan={columns.length} className="data-table__state">
+                <td colSpan={columns.length + (selection ? 1 : 0)} className="data-table__state">
                   <EmptyState title={emptyTitle} description={emptyDescription} />
                 </td>
               </tr>
@@ -281,6 +319,25 @@ export function DataTable<T>({
                   onClick={() => onRowClick && onRowClick(row)}
                   style={{ cursor: onRowClick ? 'pointer' : 'default' }}
                 >
+                  {selection && (
+                    <td data-align="center">
+                      <input
+                        type="checkbox"
+                        checked={selectedKeys.has(keyExtractor(row))}
+                        disabled={!(selection.isRowSelectable?.(row) ?? true)}
+                        onClick={(event) => event.stopPropagation()}
+                        onChange={() => {
+                          const key = keyExtractor(row);
+                          selection.onChange(
+                            selectedKeys.has(key)
+                              ? selection.selectedKeys.filter((selectedKey) => selectedKey !== key)
+                              : [...selection.selectedKeys, key]
+                          );
+                        }}
+                        aria-label={`Select ${selection.getRowLabel?.(row) ?? `row ${keyExtractor(row)}`}`}
+                      />
+                    </td>
+                  )}
                   {columns.map((col) => {
                     let cellContent: ReactNode = null;
                     if (typeof col.accessor === 'function') {

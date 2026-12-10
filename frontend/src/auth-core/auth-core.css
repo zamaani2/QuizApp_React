@@ -223,6 +223,27 @@ body {
   letter-spacing: -0.02em;
 }
 
+.auth-core__content--recovery {
+  border-color: color-mix(in srgb, var(--primary, #0284c7) 14%, var(--qa-border, #e2e8f0));
+  padding: 32px;
+}
+
+.auth-core__recovery-mark {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  margin-bottom: 16px;
+  border: 1px solid color-mix(in srgb, var(--primary, #0284c7) 18%, transparent);
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--primary, #0284c7) 9%, var(--qa-surface, #ffffff));
+  color: var(--primary, #0284c7);
+}
+
+.auth-core__content--recovery .auth-core__eyebrow {
+  margin-bottom: 10px;
+}
+
 .auth-core__intro {
   margin: 10px 0 26px;
   color: var(--qa-text-muted, #64748b);
@@ -338,6 +359,24 @@ body {
   color: var(--qa-text-muted, #64748b);
   font-size: 13px;
   text-align: center;
+}
+
+.auth-core__support--back {
+  margin-top: 20px;
+}
+
+.auth-core__back-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.auth-core__field-hint {
+  margin: -6px 0 2px;
+  color: var(--qa-text-muted, #64748b);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .auth-core__error {

@@ -769,6 +769,76 @@ class AccountSetupAndPasswordResetTests(TestCase):
         self.assertTrue(student_user.check_password(student_temp_pw))
         self.assertTrue(teacher_user.check_password(teacher_temp_pw))
 
+    def test_generate_temporary_passwords_accepts_one_custom_password_for_selected_users(self):
+        import csv
+        import io
+
+        custom_password = "Custom-Temporary-Password-928!"
+        users = [
+            User.objects.create_user(
+                username=f"custom-temp-{index}",
+                email=f"custom-temp-{index}@example.test",
+                password=f"Original-Password-{index}-827!",
+                full_name=f"Custom Temp User {index}",
+                role="student",
+                school=self.school,
+            )
+            for index in (1, 2)
+        ]
+        self.client.force_login(self.school_admin)
+
+        response = self.client.post(
+            "/api/v1/users/temporary-passwords/",
+            data=json.dumps({
+                "user_ids": [user.pk for user in users],
+                "school_id": self.school.pk,
+                "custom_password": custom_password,
+            }),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        content = b"".join(response.streaming_content).decode("utf-8")
+        rows = list(csv.DictReader(io.StringIO(content)))
+        self.assertEqual(
+            [row["temporary_password"] for row in rows],
+            [custom_password, custom_password],
+        )
+
+        for user in users:
+            user.refresh_from_db()
+            self.assertTrue(user.check_password(custom_password))
+            self.assertNotEqual(user.password, custom_password)
+            self.assertTrue(user.must_change_password)
+
+    def test_generate_temporary_passwords_rejects_weak_custom_password_without_changes(self):
+        user = User.objects.create_user(
+            username="weak-custom-temp",
+            email="weak-custom-temp@example.test",
+            password="Original-Password-829!",
+            full_name="Weak Custom Temp User",
+            role="student",
+            school=self.school,
+        )
+        self.client.force_login(self.school_admin)
+
+        response = self.client.post(
+            "/api/v1/users/temporary-passwords/",
+            data=json.dumps({
+                "user_ids": [user.pk],
+                "school_id": self.school.pk,
+                "custom_password": "short",
+            }),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["code"], "WEAK_PASSWORD")
+        self.assertIn("custom_password", response.json()["fields"])
+        user.refresh_from_db()
+        self.assertTrue(user.check_password("Original-Password-829!"))
+        self.assertFalse(user.must_change_password)
+
     def test_generate_temporary_passwords_caps_at_100_users(self):
         self.client.force_login(self.school_admin)
         response = self.client.post(

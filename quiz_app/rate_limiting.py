@@ -40,15 +40,20 @@ def _limits_for_action(action):
 
 def get_client_ip(request):
     ip_address = request.META.get("REMOTE_ADDR", "").strip()
-    trusted_header = getattr(settings, "TRUSTED_PROXY_HEADER", "")
+    trusted_header = getattr(settings, "TRUSTED_PROXY_HEADER", "").strip().upper()
     if trusted_header:
-        forwarded_address = request.META.get(trusted_header, "").split(",", 1)[0].strip()
+        raw_value = request.META.get(trusted_header, "").strip()
+        if trusted_header == "HTTP_CF_CONNECTING_IP":
+            # Cloudflare sets CF-Connecting-IP to a single visitor IP; reject comma-separated chains.
+            candidate = raw_value
+        else:
+            candidate = raw_value.split(",", 1)[0].strip()
         try:
-            ipaddress.ip_address(forwarded_address)
+            parsed_ip = ipaddress.ip_address(candidate)
         except ValueError:
             pass
         else:
-            return forwarded_address
+            return str(parsed_ip)
     return ip_address or "unknown"
 
 

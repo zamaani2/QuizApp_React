@@ -500,7 +500,10 @@ if DEPLOYMENT_ENV == "production":
         raise ImproperlyConfigured(
             "Production requires SECURE_PROXY_SSL_HEADER=HTTP_X_FORWARDED_PROTO,https for the trusted TLS ingress."
         )
-    if TRUSTED_PROXY_HEADER and TRUSTED_PROXY_HEADER != "HTTP_X_FORWARDED_FOR":
+    if TRUSTED_PROXY_HEADER and TRUSTED_PROXY_HEADER not in {
+        "HTTP_X_FORWARDED_FOR",
+        "HTTP_CF_CONNECTING_IP",
+    }:
         raise ImproperlyConfigured(
-            "Production TRUSTED_PROXY_HEADER must be HTTP_X_FORWARDED_FOR when configured."
+            "Production TRUSTED_PROXY_HEADER must be HTTP_X_FORWARDED_FOR or HTTP_CF_CONNECTING_IP when configured."
         )

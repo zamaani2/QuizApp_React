@@ -228,14 +228,6 @@ export const StudentList: React.FC = () => {
     }
   };
 
-  const toggleStudentSelection = (studentId: number) => {
-    setSelectedStudentIds((previous) =>
-      previous.includes(studentId)
-        ? previous.filter((id) => id !== studentId)
-        : [...previous, studentId]
-    );
-  };
-
   const handleBulkArchive = async () => {
     if (selectedStudentIds.length === 0) return;
     const schoolId = selectedSchoolId === 'all' ? undefined : selectedSchoolId;
@@ -283,20 +275,6 @@ export const StudentList: React.FC = () => {
   };
 
   const columns: Column<StudentListItem>[] = [
-    {
-      id: 'selection',
-      header: 'Select',
-      align: 'center',
-      accessor: (row) => (
-        <input
-          type="checkbox"
-          aria-label={`Select ${row.full_name}`}
-          disabled={isSuperadmin && selectedSchoolId === 'all'}
-          checked={selectedStudentIds.includes(row.id)}
-          onChange={() => toggleStudentSelection(row.id)}
-        />
-      ),
-    },
     {
       id: 'admission_number',
       header: 'Admission No',
@@ -471,6 +449,12 @@ export const StudentList: React.FC = () => {
         columns={columns}
         data={students}
         keyExtractor={(row) => row.id}
+        selection={{
+          selectedKeys: selectedStudentIds,
+          onChange: (keys) => setSelectedStudentIds(keys.filter((key): key is number => typeof key === 'number')),
+          isRowSelectable: () => !isSuperadmin || selectedSchoolId !== 'all',
+          getRowLabel: (student) => student.full_name,
+        }}
         loading={loading}
         defaultPageSize={50}
         searchable={true}

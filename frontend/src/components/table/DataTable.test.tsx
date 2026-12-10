@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { DataTable, type Column } from './DataTable';
 
@@ -51,6 +51,69 @@ describe('DataTable Primitive', () => {
     expect(screen.getByText('Score')).toBeInTheDocument();
     expect(screen.getByText('Alice Smith')).toBeInTheDocument();
     expect(screen.getByText('Bob Jones')).toBeInTheDocument();
+  });
+
+  it('selects and deselects only the visible page while preserving selections on other pages', () => {
+    const data = Array.from({ length: 11 }, (_, index) => ({
+      id: index + 1,
+      name: `Student ${index + 1}`,
+    }));
+    const columns: Column<(typeof data)[number]>[] = [
+      { id: 'name', header: 'Name', accessor: 'name' },
+    ];
+    let selectedKeys: (string | number)[] = [11];
+    const onChange = (keys: (string | number)[]) => {
+      selectedKeys = keys;
+    };
+
+    const { rerender } = render(
+      <DataTable
+        columns={columns}
+        data={data}
+        keyExtractor={(item) => item.id}
+        selection={{ selectedKeys, onChange }}
+      />
+    );
+
+    const selectAllButton = screen.getByRole('button', { name: 'Select all 10 rows on this page' });
+    expect(selectAllButton).toHaveTextContent('Select all');
+    fireEvent.click(selectAllButton);
+    expect(selectedKeys).toEqual([11, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+
+    rerender(
+      <DataTable
+        columns={columns}
+        data={data}
+        keyExtractor={(item) => item.id}
+        selection={{ selectedKeys, onChange }}
+      />
+    );
+    const deselectAllButton = screen.getByRole('button', { name: 'Deselect all 10 rows on this page' });
+    expect(deselectAllButton).toHaveTextContent('Deselect all');
+    fireEvent.click(deselectAllButton);
+    expect(selectedKeys).toEqual([11]);
+  });
+
+  it('keeps unselectable rows out of page-wide selection', () => {
+    const onChange = vi.fn();
+    render(
+      <DataTable
+        columns={COLUMNS}
+        data={TEST_DATA}
+        keyExtractor={(item) => item.id}
+        selection={{
+          selectedKeys: [2],
+          onChange,
+          isRowSelectable: (row) => row.id !== 1,
+        }}
+      />
+    );
+
+    expect(screen.getByRole('checkbox', { name: 'Select row 1' })).toBeDisabled();
+    const selectAll = screen.getByRole('button', { name: 'Select all 3 rows on this page' });
+    expect(selectAll).toHaveAttribute('aria-pressed', 'mixed');
+    fireEvent.click(selectAll);
+    expect(onChange).toHaveBeenCalledWith([2, 3, 4]);
   });
 
   it('filters rows based on search input', () => {

@@ -2,6 +2,7 @@ import json
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from django.http import Http404, JsonResponse
@@ -606,10 +607,34 @@ def user_temporary_passwords_api_view(request):
                 404,
             )
 
+        custom_password = data.get("custom_password")
+        if "custom_password" in data:
+            if not isinstance(custom_password, str) or not custom_password.strip():
+                return _error(
+                    "VALIDATION_ERROR",
+                    "Enter a custom temporary password.",
+                    400,
+                    {"custom_password": ["This field cannot be blank."]},
+                )
+
+            password_errors = []
+            for user in users:
+                try:
+                    validate_password(custom_password, user=user)
+                except ValidationError as error:
+                    password_errors.extend(error.messages)
+            if password_errors:
+                return _error(
+                    "WEAK_PASSWORD",
+                    "Choose a stronger temporary password.",
+                    400,
+                    {"custom_password": list(dict.fromkeys(password_errors))},
+                )
+
         rows = []
         with transaction.atomic():
             for user in users:
-                temp_password = generate_temporary_password(10)
+                temp_password = custom_password or generate_temporary_password(10)
                 user.set_password(temp_password)
                 user.must_change_password = True
                 user.save(update_fields=["password", "must_change_password"])
