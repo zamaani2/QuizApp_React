@@ -3,6 +3,40 @@ import { describe, expect, it } from 'vitest';
 import { QuestionContent } from './QuestionContent';
 
 describe('QuestionContent', () => {
+  it('formats Markdown paragraphs, headings, emphasis, lists, and line breaks', () => {
+    const { container } = render(
+      <QuestionContent
+        text={[
+          '## Instructions',
+          '',
+          'Read the **bold** and *italic* terms.',
+          'Keep this on a new line.',
+          '',
+          '- First step',
+          '- Second step',
+        ].join('\n')}
+      />
+    );
+
+    expect(screen.getByRole('heading', { name: 'Instructions' })).toBeInTheDocument();
+    expect(screen.getByText('bold').tagName).toBe('STRONG');
+    expect(screen.getByText('italic').tagName).toBe('EM');
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(container.querySelector('br')).toBeInTheDocument();
+  });
+
+  it('renders Markdown inline in compact question summaries', () => {
+    const { container } = render(
+      <button type="button">
+        <QuestionContent compact text={'**Question**\nSecond line'} />
+      </button>
+    );
+
+    expect(container.querySelector('button > span.question-content')).toBeInTheDocument();
+    expect(screen.getByText('Question').closest('strong')).toBeInTheDocument();
+    expect(container.querySelector('button div')).not.toBeInTheDocument();
+  });
+
   it('renders Markdown table rows and alignment as an accessible table', () => {
     render(
       <QuestionContent

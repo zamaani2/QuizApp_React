@@ -10,7 +10,10 @@ class AuthCoreShellTests(TestCase):
         self.assertTemplateUsed(response, 'auth_core_app.html')
         self.assertContains(response, 'id="auth-core-root"')
         self.assertContains(response, 'name="csrf-token"')
-        self.assertContains(response, 'react/assets/auth-core.js')
+        self.assertRegex(
+            response.content.decode("utf-8"),
+            r"react/assets/auth-core(?:-[a-zA-Z0-9_-]+)?\.js",
+        )
         self.assertIn('csrftoken', response.cookies)
 
         legacy_response = self.client.get('/auth-app/')

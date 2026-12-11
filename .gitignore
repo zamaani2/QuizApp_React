@@ -9,7 +9,6 @@
 /media/
 /staticfiles/
 /quiz_app/static/react/
-
 __pycache__/
 *.py[cod]
 .pytest_cache/

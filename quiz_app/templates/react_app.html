@@ -1,4 +1,4 @@
-{% load static %}
+{% load static vite_assets %}
 <!DOCTYPE html>
 <html lang="en" data-app-theme="academic">
 
@@ -11,7 +11,10 @@
 
 
   <!-- React App Built CSS -->
-  <link rel="stylesheet" href="{% static 'react/assets/index.css' %}" onerror="this.remove()" />
+  {% vite_styles 'index.html' as react_styles %}
+  {% for stylesheet in react_styles %}
+  <link rel="stylesheet" href="{{ stylesheet }}" onerror="this.remove()" />
+  {% endfor %}
 </head>
 
 <body>
@@ -19,7 +22,7 @@
   <div id="root"></div>
 
   <!-- React Bundle -->
-  <script type="module" src="{% static 'react/assets/index.js' %}"></script>
+  <script type="module" src="{% vite_asset 'index.html' %}"></script>
 </body>
 
 </html>

@@ -32,6 +32,51 @@ Open `http://localhost:8000`. If port 8000 is occupied, set `APP_PORT` in `.env`
 
 The host port binds to `127.0.0.1` by default. PostgreSQL and Redis are not published to the host. Do not use `docker compose down -v` as routine cleanup; it deletes named volumes.
 
+### Optional PostgreSQL browser interface (pgAdmin)
+
+The optional `database-ui` profile runs pgAdmin on this machine only. In `.env`, set a private password for `PGADMIN_DEFAULT_PASSWORD` (and optionally change `PGADMIN_DEFAULT_EMAIL` or `PGADMIN_PORT`), then start it:
+
+```powershell
+docker compose --profile database-ui up -d pgadmin
+```
+
+Open `http://localhost:5050` (or the configured `PGADMIN_PORT`) and sign in with `PGADMIN_DEFAULT_EMAIL` and `PGADMIN_DEFAULT_PASSWORD`. In pgAdmin, register a server with:
+
+- **Name:** QuizApp
+- **Host name/address:** `db`
+- **Port:** `5432`
+- **Maintenance database:** the `DB_NAME` value (defaults to `quiz_system_db`)
+- **Username / password:** `DB_USER` / `DB_PASSWORD` for normal application-level access; use `DB_ADMIN_USER` / `DB_ADMIN_PASSWORD` only when administrative access is needed.
+
+The database host is `db` because pgAdmin connects over the private Compose network; `localhost` would refer to the pgAdmin container itself. The web UI is bound to `127.0.0.1`, not exposed to the LAN or internet. Stop it with `docker compose stop pgadmin`; its pgAdmin settings persist in the `pgadmin_data` volume.
+
+### Optional offline-student LAN access (HTTP)
+
+The `lan-http` profile starts a second Django web process bound to a specific host interface and port. It uses the same database and uploaded media as the public HTTPS service, but has a separate session cookie/cache; the existing public `web` service and Cloudflare Tunnel settings are unchanged. The LAN URL in the sample configuration defaults to loopback and is not reachable by other devices until explicitly configured.
+
+**Security warning:** This LAN endpoint uses plain HTTP. Passwords and all page/API traffic, including the LAN session cookie, are unencrypted on the Wi-Fi/LAN and could be captured by another network participant. Use it only on a trusted, isolated school network; never on guest/public Wi-Fi. A captured password could also be used against the public site if the account reuses that password. The LAN session store is isolated so LAN session cookies cannot be replayed as public sessions, but that does not protect passwords sent over HTTP.
+
+If you accept that risk, set these values in `.env`:
+
+```dotenv
+LAN_HTTP_BIND_ADDRESS=0.0.0.0
+LAN_HTTP_PORT=8001
+LAN_HTTP_HOSTNAME=Lenovo-v15
+```
+
+`LAN_HTTP_BIND_ADDRESS=0.0.0.0` makes Docker listen on all host interfaces; `LAN_HTTP_HOSTNAME` is the computer name students will use in their browser. The hostname must resolve to the server's current IP on each student device; Windows name resolution is not guaranteed on every phone/tablet or network. If students also need to connect by IP or another alias, add those comma-separated values to `LAN_HTTP_EXTRA_ALLOWED_HOSTS`.
+
+Because `0.0.0.0` listens on every interface, in Windows Defender Firewall allow inbound TCP port `8001` only from the trusted LAN subnet (for the `192.168.0.x` network with a `255.255.255.0` mask, that is `192.168.0.0/24`). Do not configure router port forwarding for this port.
+
+Start the LAN-only service without changing the public web service:
+
+```powershell
+docker compose --profile lan-http up -d web-lan
+docker compose ps web-lan
+```
+
+Students on the LAN open `http://Lenovo-v15:8001` (replace the hostname if you set a different `LAN_HTTP_HOSTNAME`). The public URL remains `https://quizapp.bid`; its Docker binding and allowed hosts are unchanged, LAN sessions are separate, and users sign in on each URL. Stop only the LAN endpoint with `docker compose stop web-lan`.
+
 ## 3. Stable public hostname — choose the ingress first
 
 A stable hostname is not supplied by the Docker stack. You must choose and configure a DNS/ingress provider.

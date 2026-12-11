@@ -1,4 +1,4 @@
-{% load static %}
+{% load static vite_assets %}
 <!DOCTYPE html>
 <html lang="en">
 
@@ -9,12 +9,15 @@
     <meta name="theme-color" content="#202a24" />
     <title>QuizApp | Authentication &amp; System Core</title>
     <link rel="icon" href="{% static 'favicon.ico' %}" />
-    <link rel="stylesheet" href="{% static 'react/assets/auth-core.css' %}" />
+    {% vite_styles 'auth-core.html' as react_styles %}
+    {% for stylesheet in react_styles %}
+    <link rel="stylesheet" href="{{ stylesheet }}" />
+    {% endfor %}
 </head>
 
 <body>
     <div id="auth-core-root"></div>
-    <script type="module" src="{% static 'react/assets/auth-core.js' %}"></script>
+    <script type="module" src="{% vite_asset 'auth-core.html' %}"></script>
 </body>
 
 </html>

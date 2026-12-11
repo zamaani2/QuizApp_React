@@ -1,147 +1,101 @@
-import React, { useMemo } from 'react';
+import React from 'react';
+import ReactMarkdown, { type Components } from 'react-markdown';
+import remarkBreaks from 'remark-breaks';
+import remarkGfm from 'remark-gfm';
 import { MathText } from './MathText';
 import './QuestionContent.css';
 
-type QuestionContentBlock =
-  | { type: 'text'; content: string }
-  | { type: 'table'; headers: string[]; alignments: ('left' | 'center' | 'right')[]; rows: string[][] };
-
-function splitTableRow(line: string): string[] {
-  let value = line.trim();
-  if (value.startsWith('|')) value = value.slice(1);
-  if (value.endsWith('|')) value = value.slice(0, -1);
-
-  const cells: string[] = [];
-  let cell = '';
-  for (let index = 0; index < value.length; index += 1) {
-    const character = value[index];
-    if (character === '\\' && value[index + 1] === '|') {
-      cell += '|';
-      index += 1;
-    } else if (character === '|') {
-      cells.push(cell.trim());
-      cell = '';
-    } else {
-      cell += character;
-    }
-  }
-  cells.push(cell.trim());
-  return cells;
-}
-
-function tableAlignment(delimiter: string): 'left' | 'center' | 'right' {
-  const left = delimiter.startsWith(':');
-  const right = delimiter.endsWith(':');
-  if (left && right) return 'center';
-  return right ? 'right' : 'left';
-}
-
-function parseQuestionContent(text: string): QuestionContentBlock[] {
-  const lines = text.split(/\r?\n/);
-  const blocks: QuestionContentBlock[] = [];
-  let textLines: string[] = [];
-  const flushText = () => {
-    if (textLines.length) {
-      blocks.push({ type: 'text', content: textLines.join('\n') });
-      textLines = [];
-    }
-  };
-
-  for (let index = 0; index < lines.length;) {
-    const headers = splitTableRow(lines[index]);
-    const delimiters = lines[index + 1] ? splitTableRow(lines[index + 1]) : [];
-    const isTableHeader = lines[index].includes('|')
-      && headers.length >= 2
-      && delimiters.length === headers.length
-      && delimiters.every((cell) => /^:?-{3,}:?$/.test(cell));
-
-    if (!isTableHeader) {
-      textLines.push(lines[index]);
-      index += 1;
-      continue;
-    }
-
-    flushText();
-    const rows: string[][] = [];
-    index += 2;
-    while (index < lines.length && lines[index].includes('|')) {
-      const row = splitTableRow(lines[index]);
-      if (row.length !== headers.length) break;
-      rows.push(row);
-      index += 1;
-    }
-    blocks.push({
-      type: 'table',
-      headers,
-      alignments: delimiters.map(tableAlignment),
-      rows,
+function renderMathNodes(children: React.ReactNode): React.ReactNode {
+  return React.Children.map(children, (child) => {
+    if (typeof child === 'string') return <MathText text={child} />;
+    if (!React.isValidElement<{ children?: React.ReactNode }>(child)) return child;
+    if (child.type === 'code' || child.type === 'pre') return child;
+    return React.cloneElement(child, {
+      children: renderMathNodes(child.props.children),
     });
-  }
-
-  flushText();
-  return blocks;
+  });
 }
+
+const markdownComponents: Components = {
+  p: ({ children }) => (
+    <p className="question-content__paragraph">{renderMathNodes(children)}</p>
+  ),
+  h1: ({ children }) => <h1 className="question-content__heading">{renderMathNodes(children)}</h1>,
+  h2: ({ children }) => <h2 className="question-content__heading">{renderMathNodes(children)}</h2>,
+  h3: ({ children }) => <h3 className="question-content__heading">{renderMathNodes(children)}</h3>,
+  h4: ({ children }) => <h4 className="question-content__heading">{renderMathNodes(children)}</h4>,
+  h5: ({ children }) => <h5 className="question-content__heading">{renderMathNodes(children)}</h5>,
+  h6: ({ children }) => <h6 className="question-content__heading">{renderMathNodes(children)}</h6>,
+  ul: ({ children }) => <ul className="question-content__list">{renderMathNodes(children)}</ul>,
+  ol: ({ children }) => <ol className="question-content__list">{renderMathNodes(children)}</ol>,
+  blockquote: ({ children }) => (
+    <blockquote className="question-content__quote">{renderMathNodes(children)}</blockquote>
+  ),
+  pre: ({ children }) => (
+    <pre className="question-content__code-block">{children}</pre>
+  ),
+  table: ({ children }) => (
+    <div
+      className="question-content__table-wrap"
+      role="region"
+      aria-label="Question data table"
+      tabIndex={0}
+    >
+      <table className="question-content__table">{renderMathNodes(children)}</table>
+    </div>
+  ),
+};
+
+const compactBlock = ({ children }: { children?: React.ReactNode }) => (
+  <span className="question-content__compact-block">{renderMathNodes(children)} </span>
+);
+
+const compactMarkdownComponents: Components = {
+  p: compactBlock,
+  h1: compactBlock,
+  h2: compactBlock,
+  h3: compactBlock,
+  h4: compactBlock,
+  h5: compactBlock,
+  h6: compactBlock,
+  ul: compactBlock,
+  ol: compactBlock,
+  li: ({ children }) => (
+    <span className="question-content__compact-list-item">• {renderMathNodes(children)} </span>
+  ),
+  blockquote: compactBlock,
+  pre: compactBlock,
+  hr: () => <span aria-hidden="true"> · </span>,
+  table: compactBlock,
+  thead: compactBlock,
+  tbody: compactBlock,
+  tr: compactBlock,
+  th: ({ children }) => (
+    <span className="question-content__compact-cell">{renderMathNodes(children)} | </span>
+  ),
+  td: ({ children }) => (
+    <span className="question-content__compact-cell">{renderMathNodes(children)} | </span>
+  ),
+};
 
 export interface QuestionContentProps {
   text: string;
   className?: string;
+  compact?: boolean;
 }
 
-export const QuestionContent: React.FC<QuestionContentProps> = ({ text, className }) => {
-  const blocks = useMemo(() => parseQuestionContent(text), [text]);
+export const QuestionContent: React.FC<QuestionContentProps> = ({ text, className, compact = false }) => {
   const rootClassName = ['question-content', className].filter(Boolean).join(' ');
+  const Container = compact ? 'span' : 'div';
 
   return (
-    <div className={rootClassName}>
-      {blocks.map((block, index) => {
-        if (block.type === 'text') {
-          return (
-            <div className="question-content__text" key={`text-${index}`}>
-              <MathText text={block.content} />
-            </div>
-          );
-        }
-
-        return (
-          <div
-            className="question-content__table-wrap"
-            key={`table-${index}`}
-            role="region"
-            aria-label="Question data table"
-            tabIndex={0}
-          >
-            <table className="question-content__table">
-              <thead>
-                <tr>
-                  {block.headers.map((header, cellIndex) => (
-                    <th
-                      key={cellIndex}
-                      scope="col"
-                      style={{ textAlign: block.alignments[cellIndex] }}
-                    >
-                      <MathText text={header} />
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {block.rows.map((row, rowIndex) => (
-                  <tr key={rowIndex}>
-                    {row.map((cell, cellIndex) => (
-                      <td
-                        key={cellIndex}
-                        style={{ textAlign: block.alignments[cellIndex] }}
-                      >
-                        <MathText text={cell} />
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        );
-      })}
-    </div>
+    <Container className={rootClassName}>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm, remarkBreaks]}
+        components={compact ? compactMarkdownComponents : markdownComponents}
+      >
+        {text}
+      </ReactMarkdown>
+    </Container>
   );
 };

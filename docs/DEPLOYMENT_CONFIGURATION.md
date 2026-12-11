@@ -79,7 +79,9 @@ A DuckDNS hostname is not automatically a Cloudflare-managed DNS zone. Do not tr
 
 - `DEBUG_DOCKER`: Compose DEBUG value; keep false for public hosting.
 - `APP_BIND_ADDRESS`: host interface published by Compose; defaults to `127.0.0.1`. Use `0.0.0.0` only for intentional trusted-LAN access, not tunnel-only hosting.
+- `LAN_HTTP_BIND_ADDRESS`, `LAN_HTTP_PORT`, `LAN_HTTP_HOSTNAME`, `LAN_HTTP_EXTRA_ALLOWED_HOSTS`: optional second web process, enabled only by `docker compose --profile lan-http up -d web-lan`. The bind address controls which host interfaces listen; hostname and extra hosts are allowed only by the LAN Django service. A wildcard bind (`0.0.0.0`) must be paired with firewall restrictions to the trusted subnet. This endpoint uses HTTP and non-secure cookies; credentials and traffic are visible to LAN observers. It shares application data with the public service but uses an isolated session cache.
 - `APP_PORT`: host port. `PORT`: Gunicorn container port. The current Cloudflare origin defaults to `http://web:8000`; keep `PORT=8000` unless the tunnel origin is changed too.
+- `PGADMIN_DEFAULT_EMAIL`, `PGADMIN_DEFAULT_PASSWORD`, `PGADMIN_PORT`: local-only pgAdmin login and port, used only with `docker compose --profile database-ui`. pgAdmin binds to loopback and should not be exposed publicly.
 - `WEB_CONCURRENCY`: Gunicorn worker count.
 - `CLOUDFLARE_TUNNEL_TOKEN`: required when starting the optional `cloudflare` profile; `cloudflared-preflight` fails fast before `cloudflared` starts if the variable is missing or blank (without printing its value), while normal Compose without `--profile cloudflare` ignores an empty value. Store it only in ignored `.env` or a secret manager. Never print it.
 - `AUTH_LOGIN_USER_LIMIT`, `AUTH_LOGIN_IP_LIMIT`, `AUTH_WINDOW_SECONDS`, `TEMP_PASSWORD_MAX_BATCH`: authentication throttle/batch settings.

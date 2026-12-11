@@ -5,7 +5,7 @@ import { QuestionImport } from './QuestionImport';
 
 const previewData = {
   rows: [
-    { row: 2, status: 'valid', type: 'essay', text_preview: 'A valid question', errors: [] },
+    { row: 2, status: 'valid', type: 'essay', text_preview: '**A valid question**\nSecond line', errors: [] },
     {
       row: 3,
       status: 'invalid',
@@ -82,6 +82,8 @@ describe('QuestionImport', () => {
     expect(previewCall[0]).toBe('/api/v1/teacher/quizzes/8/questions/import/');
     expect((previewCall[1]?.body as FormData).get('dry_run')).toBe('true');
     expect(screen.getByText(/1 valid · 1 invalid/)).toBeInTheDocument();
+    expect(screen.getByText('A valid question').tagName).toBe('STRONG');
+    expect(screen.getByText('Second line')).toBeInTheDocument();
     expect(global.fetch).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('checkbox', { name: 'Errors only' }));
     expect(screen.queryByText('A valid question')).not.toBeInTheDocument();

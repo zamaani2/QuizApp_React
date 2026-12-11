@@ -10,12 +10,13 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
 class DeploymentSettingsValidationTests(SimpleTestCase):
-    def run_settings_import(self, **overrides):
+    def run_settings_import(self, python_code="import quiz_system.settings", **overrides):
         environment = os.environ.copy()
         environment.update(
             {
                 "DEBUG": "False",
                 "DEPLOYMENT_ENV": "local",
+                "LAN_HTTP_MODE": "False",
                 "SECRET_KEY": "test-only-secret-key",
                 "ALLOWED_HOSTS": "quiz.example.test",
                 "CSRF_TRUSTED_ORIGINS": "https://quiz.example.test",
@@ -44,7 +45,7 @@ class DeploymentSettingsValidationTests(SimpleTestCase):
             value for value in (str(PROJECT_ROOT), python_path) if value
         )
         return subprocess.run(
-            [sys.executable, "-c", "import quiz_system.settings"],
+            [sys.executable, "-c", python_code],
             cwd=PROJECT_ROOT,
             env=environment,
             capture_output=True,
@@ -196,3 +197,71 @@ class DeploymentSettingsValidationTests(SimpleTestCase):
         self.assertIn("condition: service_completed_successfully", compose_text)
         self.assertIn("CLOUDFLARE_TUNNEL_TOKEN is missing or blank", compose_text)
         self.assertIn("CLOUDFLARE_TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}", compose_text)
+
+    def test_pgadmin_is_optional_and_bound_to_localhost(self):
+        compose_text = (PROJECT_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+        self.assertIn("pgadmin:", compose_text)
+        self.assertIn("      - database-ui", compose_text)
+        self.assertIn('"127.0.0.1:${PGADMIN_PORT:-5050}:80"', compose_text)
+        self.assertIn("PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-}", compose_text)
+        self.assertIn("pgadmin_data:/var/lib/pgadmin", compose_text)
+
+    def test_lan_http_mode_is_opt_in_and_isolates_session_cache(self):
+        result = self.run_settings_import(
+            python_code=(
+                "import quiz_system.settings as settings; "
+                "assert settings.LAN_HTTP_MODE; "
+                "assert settings.SESSION_ENGINE == "
+                "'django.contrib.sessions.backends.cache'; "
+                "assert settings.SESSION_CACHE_ALIAS == 'lan_sessions'; "
+                "assert settings.SESSION_COOKIE_NAME == 'quiz_lan_sessionid'; "
+                "assert settings.CACHES['lan_sessions']['KEY_PREFIX'] == "
+                "'quizapp-lan-sessions'"
+            ),
+            LAN_HTTP_MODE="True",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_lan_http_mode_is_rejected_in_production(self):
+        result = self.run_settings_import(
+            DEPLOYMENT_ENV="production",
+            SECRET_KEY="x" * 64,
+            ALLOWED_HOSTS="quiz.example.test",
+            CSRF_TRUSTED_ORIGINS="https://quiz.example.test",
+            SITE_URL="https://quiz.example.test",
+            SESSION_COOKIE_SECURE="True",
+            CSRF_COOKIE_SECURE="True",
+            SECURE_PROXY_SSL_HEADER="HTTP_X_FORWARDED_PROTO,https",
+            LAN_HTTP_MODE="True",
+        )
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("LAN_HTTP_MODE cannot be enabled in production", result.stderr)
+
+    def test_lan_http_service_is_optional_and_binds_to_a_specific_address(self):
+        compose_text = (PROJECT_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+
+        self.assertIn("web-lan:", compose_text)
+        self.assertIn("      - lan-http", compose_text)
+        self.assertIn(
+            '"${LAN_HTTP_BIND_ADDRESS:-127.0.0.1}:${LAN_HTTP_PORT:-8001}:${PORT:-8000}"',
+            compose_text,
+        )
+        self.assertIn(
+            'ALLOWED_HOSTS: "${ALLOWED_HOSTS:-localhost,127.0.0.1},'
+            '${LAN_HTTP_HOSTNAME:-localhost},${LAN_HTTP_EXTRA_ALLOWED_HOSTS:-}"',
+            compose_text,
+        )
+        self.assertIn(
+            'SITE_URL: "http://${LAN_HTTP_HOSTNAME:-localhost}:${LAN_HTTP_PORT:-8001}"',
+            compose_text,
+        )
+        self.assertIn(
+            'CSRF_TRUSTED_ORIGINS: "${CSRF_TRUSTED_ORIGINS:-http://localhost:${APP_PORT:-8000}},'
+            'http://${LAN_HTTP_HOSTNAME:-localhost}:${LAN_HTTP_PORT:-8001}"',
+            compose_text,
+        )
+        self.assertIn('SESSION_COOKIE_SECURE: "False"', compose_text)
+        self.assertIn('CSRF_COOKIE_SECURE: "False"', compose_text)
+        self.assertIn('LAN_HTTP_MODE: "True"', compose_text)

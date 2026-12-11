@@ -6,11 +6,16 @@ Covers:
 - GET /app/ and /app/* React shell catch-all (auth redirection, CSRF cookie presence, root mount container)
 """
 import datetime
+import json
+import tempfile
+from pathlib import Path
+
 from django.contrib.auth.models import AnonymousUser
-from django.test import TestCase, Client, RequestFactory
+from django.test import TestCase, Client, RequestFactory, SimpleTestCase, override_settings
 from django.urls import reverse
 
 from .urls import react_owned_page
+from .templatetags.vite_assets import vite_asset, vite_styles
 
 from .models import (
     User,
@@ -21,6 +26,36 @@ from .models import (
     Department,
     AcademicYear,
 )
+
+
+class ViteAssetManifestTests(SimpleTestCase):
+    def test_template_tags_resolve_hashed_assets_from_vite_manifest(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            manifest_path = (
+                Path(temp_dir)
+                / "quiz_app"
+                / "static"
+                / "react"
+                / ".vite"
+                / "manifest.json"
+            )
+            manifest_path.parent.mkdir(parents=True)
+            manifest_path.write_text(
+                json.dumps({
+                    "index.html": {
+                        "file": "assets/index-a1b2.js",
+                        "css": ["assets/index-c3d4.css"],
+                    }
+                }),
+                encoding="utf-8",
+            )
+
+            with override_settings(BASE_DIR=Path(temp_dir)):
+                self.assertTrue(vite_asset("index.html").endswith("react/assets/index-a1b2.js"))
+                self.assertEqual(
+                    vite_styles("index.html"),
+                    ["/static/react/assets/index-c3d4.css"],
+                )
 
 
 class ReactFoundationApiTests(TestCase):
@@ -196,7 +231,7 @@ class ReactAppShellViewTests(TestCase):
         # Check HTML contains mount point and scripts
         content = response.content.decode("utf-8")
         self.assertIn('<div id="root"></div>', content)
-        self.assertIn("react/assets/index.js", content)
+        self.assertRegex(content, r"react/assets/index(?:-[a-zA-Z0-9_-]+)?\.js")
 
     def test_shell_catchall_subpath(self):
         self.client.force_login(self.user)

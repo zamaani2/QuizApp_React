@@ -8,6 +8,7 @@ import {
 import { ApiError } from '../../types';
 import { Alert } from '../../components/common/Alert';
 import { Button } from '../../components/common/Button';
+import { QuestionContent } from '../../components/common/QuestionContent';
 import './QuestionImport.css';
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -193,6 +194,7 @@ export const QuestionImport: React.FC = () => {
             <details className="question-import-format" open>
               <summary>How to format your file</summary>
               <p>Every file needs question_text. question_type defaults to multiple_choice when blank. Marks must be a positive whole number; difficulty is easy, medium, or hard.</p>
+              <p>Question text supports Markdown, including paragraphs, headings, lists, emphasis, links, and tables. Blank lines separate paragraphs; single line breaks are preserved.</p>
               {FORMAT_ROWS.map((row) => (
                 <section className="question-import-format-type" key={row.type} aria-labelledby={`format-${row.type.replace(/\W+/g, '-').toLowerCase()}`}>
                   <h3 id={`format-${row.type.replace(/\W+/g, '-').toLowerCase()}`}>{row.type}</h3>
@@ -277,7 +279,11 @@ export const QuestionImport: React.FC = () => {
                           <tr key={row.row}>
                             <th scope="row">{row.row}</th>
                             <td>{row.type.replace(/_/g, ' ')}</td>
-                            <td>{row.text_preview || '—'}</td>
+                            <td>
+                              {row.text_preview
+                                ? <QuestionContent className="question-import-preview__question" text={row.text_preview} />
+                                : '—'}
+                            </td>
                             <td>
                               <span className={`question-import-status question-import-status--${row.status}`}>
                                 {row.status === 'valid' ? 'Valid' : 'Invalid'}

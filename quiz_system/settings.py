@@ -51,6 +51,14 @@ if DEPLOYMENT_ENV not in {"local", "production"}:
     raise ImproperlyConfigured(
         "DEPLOYMENT_ENV must be either 'local' or 'production'."
     )
+LAN_HTTP_MODE = os.environ.get("LAN_HTTP_MODE", "False").strip().lower() in {
+    "1",
+    "true",
+    "yes",
+    "on",
+}
+if LAN_HTTP_MODE and DEPLOYMENT_ENV == "production":
+    raise ImproperlyConfigured("LAN_HTTP_MODE cannot be enabled in production.")
 
 SECRET_KEY = os.environ.get("SECRET_KEY")
 if not SECRET_KEY:
@@ -416,6 +424,16 @@ elif DEBUG:
     }
 else:
     raise ImproperlyConfigured("REDIS_URL must be configured when DEBUG is off.")
+
+if LAN_HTTP_MODE:
+    lan_session_cache = dict(CACHES["default"])
+    if "OPTIONS" in lan_session_cache:
+        lan_session_cache["OPTIONS"] = dict(lan_session_cache["OPTIONS"])
+    lan_session_cache["KEY_PREFIX"] = "quizapp-lan-sessions"
+    CACHES["lan_sessions"] = lan_session_cache
+    SESSION_ENGINE = "django.contrib.sessions.backends.cache"
+    SESSION_CACHE_ALIAS = "lan_sessions"
+    SESSION_COOKIE_NAME = "quiz_lan_sessionid"
 
 TRUSTED_PROXY_HEADER = os.environ.get("TRUSTED_PROXY_HEADER", "").strip().upper()
 if TRUSTED_PROXY_HEADER and not TRUSTED_PROXY_HEADER.startswith("HTTP_"):

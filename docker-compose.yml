@@ -67,6 +67,23 @@ services:
       timeout: 5s
       retries: 5
 
+  pgadmin:
+    image: dpage/pgadmin4:9
+    profiles:
+      - database-ui
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PGADMIN_PORT:-5050}:80"
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@quizapp.local}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-}
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    depends_on:
+      db:
+        condition: service_healthy
+    logging: *default-logging
+
   db-roles:
     image: postgres:16-alpine
     restart: "no"
@@ -127,6 +144,48 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
+    volumes:
+      - media_data:/app/media
+    logging: *default-logging
+    healthcheck:
+      test:
+        - "CMD"
+        - "python"
+        - "-c"
+        - "import os,socket; s=socket.create_connection(('127.0.0.1', int(os.environ.get('PORT','8000'))), timeout=3); s.close()"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  web-lan:
+    profiles:
+      - lan-http
+    restart: unless-stopped
+    build:
+      context: .
+    ports:
+      - "${LAN_HTTP_BIND_ADDRESS:-127.0.0.1}:${LAN_HTTP_PORT:-8001}:${PORT:-8000}"
+    environment:
+      <<: *x-app-env
+      DEPLOYMENT_ENV: local
+      ALLOWED_HOSTS: "${ALLOWED_HOSTS:-localhost,127.0.0.1},${LAN_HTTP_HOSTNAME:-localhost},${LAN_HTTP_EXTRA_ALLOWED_HOSTS:-}"
+      CSRF_TRUSTED_ORIGINS: "${CSRF_TRUSTED_ORIGINS:-http://localhost:${APP_PORT:-8000}},http://${LAN_HTTP_HOSTNAME:-localhost}:${LAN_HTTP_PORT:-8001}"
+      SITE_URL: "http://${LAN_HTTP_HOSTNAME:-localhost}:${LAN_HTTP_PORT:-8001}"
+      SESSION_COOKIE_SECURE: "False"
+      CSRF_COOKIE_SECURE: "False"
+      SECURE_PROXY_SSL_HEADER: ""
+      SECURE_SSL_REDIRECT: "False"
+      SECURE_HSTS_SECONDS: "0"
+      TRUSTED_PROXY_HEADER: ""
+      LAN_HTTP_MODE: "True"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      finaliser:
+        condition: service_started
     volumes:
       - media_data:/app/media
     logging: *default-logging
@@ -204,3 +263,4 @@ services:
 volumes:
   postgres_data:
   media_data:
+  pgadmin_data:

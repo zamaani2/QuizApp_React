@@ -15,6 +15,7 @@ import { Button } from '../../components/common/Button';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 import { MathText } from '../../components/common/MathText';
+import { QuestionContent } from '../../components/common/QuestionContent';
 import { SectionsDrawer } from './SectionsDrawer';
 import { QuizWidePassagesDrawer } from './QuizWidePassagesDrawer';
 
@@ -702,7 +703,11 @@ export const QuizQuestionsPage: React.FC = () => {
                         }}
                         onClick={() => toggleExpand(q.id)}
                       >
-                        <span className="quiz-question-clamp"><MathText text={q.question_text} /></span>
+                        <QuestionContent
+                          className="quiz-question-clamp"
+                          compact
+                          text={q.question_text}
+                        />
                       </button>
 
                       {/* Badges */}
