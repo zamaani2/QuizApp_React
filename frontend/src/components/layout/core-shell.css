@@ -2083,10 +2083,10 @@ button.portal-more-sheet__item {
 }
 
 /* ==========================================================================
-   8. Responsive Shell Rules (< 1024px, 375px mobile, safe-area support)
+   8. Responsive Shell Rules (< 1024px or coarse-pointer devices)
    ========================================================================== */
 
-@media (max-width: 1023.98px) {
+@media (max-width: 1023.98px), (any-pointer: coarse) {
   .core-sidebar,
   .portal-sidebar,
   .stu-sidebar {
@@ -2104,6 +2104,10 @@ button.portal-more-sheet__item {
     margin-left: 0 !important;
     width: 100% !important;
     padding: 0 1rem;
+  }
+
+  .portal-header__brand-mobile {
+    display: flex;
   }
 
   .portal-main,

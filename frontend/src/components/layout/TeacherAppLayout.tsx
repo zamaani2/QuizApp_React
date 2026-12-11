@@ -179,7 +179,7 @@ export const TeacherAppLayout: FC<TeacherAppLayoutProps> = ({ children }) => {
         Skip to main content
       </a>
 
-      {/* Desktop Collapsible Left Sidebar (>= 1024px) */}
+      {/* Desktop collapsible sidebar; CSS hides it on mobile and touch layouts */}
       <aside
         className={`portal-sidebar ${isCollapsed ? 'portal-sidebar--collapsed' : 'portal-sidebar--expanded'}`}
         data-testid="teacher-desktop-sidebar"
@@ -334,7 +334,7 @@ export const TeacherAppLayout: FC<TeacherAppLayoutProps> = ({ children }) => {
         </div>
       </main>
 
-      {/* Mobile Fixed Bottom Navigation (< 1024px) */}
+      {/* Mobile and tablet fixed bottom navigation */}
       <nav
         className="portal-bottom-nav"
         data-testid="teacher-mobile-bottom-nav"

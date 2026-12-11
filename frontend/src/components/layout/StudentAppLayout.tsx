@@ -111,7 +111,7 @@ export const StudentAppLayout: FC<StudentAppLayoutProps> = ({ children }) => {
         Skip to main content
       </a>
 
-      {/* Desktop Collapsible Left Sidebar (1024px and above) */}
+      {/* Desktop collapsible sidebar; CSS hides it on mobile and touch layouts */}
       <aside
         className={`stu-sidebar ${isCollapsed ? 'stu-sidebar--collapsed' : 'stu-sidebar--expanded'}`}
         data-testid="student-desktop-sidebar"
@@ -253,7 +253,7 @@ export const StudentAppLayout: FC<StudentAppLayoutProps> = ({ children }) => {
         </div>
       </main>
 
-      {/* Mobile Fixed Bottom Navigation Bar (below 1024px) */}
+      {/* Mobile and tablet fixed bottom navigation */}
       <nav className="stu-bottom-nav" aria-label="Mobile Bottom Navigation">
         <div className="stu-bottom-nav__inner">
           {STUDENT_NAV_ITEMS.map((item) => {
