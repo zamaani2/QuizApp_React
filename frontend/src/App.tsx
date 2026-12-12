@@ -1,5 +1,5 @@
-import { lazy, Suspense, type FC } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
+import { lazy, Suspense, useEffect, useRef, type FC } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AuthProvider, useAuth, RoleGuard } from './auth';
 import './features/assessment.css';
 
@@ -161,6 +161,21 @@ const TeacherProfileView = lazy(() =>
 const AppShellWithRoutes: FC = () => {
   const { data, loading, error } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
+  const mustChangePassword = Boolean(data?.user?.must_change_password);
+  const forcedPasswordChangeSeen = useRef(false);
+
+  useEffect(() => {
+    if (mustChangePassword) {
+      forcedPasswordChangeSeen.current = true;
+      return;
+    }
+
+    if (!loading && data?.user && forcedPasswordChangeSeen.current) {
+      forcedPasswordChangeSeen.current = false;
+      navigate('/', { replace: true });
+    }
+  }, [data?.user, loading, mustChangePassword, navigate]);
 
   if (loading) {
     return (
@@ -200,7 +215,6 @@ const AppShellWithRoutes: FC = () => {
     }
   }
 
-  const mustChangePassword = Boolean(data?.user?.must_change_password);
   const isChangePasswordRoute = location.pathname === '/account' || location.pathname === '/change-password';
 
   if (mustChangePassword) {
@@ -208,7 +222,7 @@ const AppShellWithRoutes: FC = () => {
       return <Navigate to="/account" replace />;
     }
     return (
-      <div className="core-display-flex core-size--min-height-vh-100 core-layout--align-center core-layout--justify-center core-surface--light core-space--padding-4" data-testid="forced-password-change-screen">
+      <div className="core-content core-content--password-change" data-testid="forced-password-change-screen">
         <div style={{ maxWidth: '480px', width: '100%' }}>
           <Suspense fallback={<LoadingSpinner message="Loading account settings..." size="md" />}>
             <AccountSettings />

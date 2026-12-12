@@ -1565,6 +1565,40 @@ button.portal-more-sheet__item {
   font-size: 14px;
 }
 
+.core-password-input {
+  position: relative;
+}
+
+.core-password-input .core-input {
+  padding-right: 48px;
+}
+
+.core-password-input__toggle {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  padding: 0;
+  background: transparent;
+  color: var(--qa-text-muted, #64748b);
+  cursor: pointer;
+}
+
+.core-password-input__toggle:hover {
+  background: var(--accent, #f1f5f9);
+  color: var(--qa-text-main, #0f2942);
+}
+
+.core-password-input__toggle:focus-visible {
+  outline: 2px solid var(--ring, #0284c7);
+  outline-offset: 2px;
+}
+
 .core-textarea {
   min-height: 100px;
   resize: vertical;

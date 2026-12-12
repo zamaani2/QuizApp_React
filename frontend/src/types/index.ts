@@ -38,6 +38,9 @@ export interface UIPreferences {
 
 export interface CurrentUserResponse {
   user: User;
+  password_change?: {
+    current_password_required: boolean;
+  };
   school: School | null;
   profile: UserProfile;
   ui_preferences: UIPreferences;

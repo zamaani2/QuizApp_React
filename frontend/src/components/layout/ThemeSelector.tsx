@@ -1,9 +1,16 @@
 import { useState, useEffect, useRef, type FC } from 'react';
 import { Sun, Moon, Monitor, Check } from 'lucide-react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import {
+  applyThemeMode,
+  getStoredThemeMode,
+  listenForSystemTheme,
+  persistThemeMode,
+  type ThemeMode,
+} from '../../utils/themeMode';
 
 export type AccentTheme = 'academic' | 'green' | 'purple' | 'red';
-export type ThemeMode = 'light' | 'dark' | 'system';
+export type { ThemeMode } from '../../utils/themeMode';
 
 interface ThemeOption {
   id: AccentTheme;
@@ -55,16 +62,12 @@ export const ThemeSelector: FC = () => {
         applyAccentTheme(storedTheme);
       }
 
-      const storedMode = localStorage.getItem('quizapp_theme_mode') as ThemeMode;
-      if (storedMode && ['light', 'dark', 'system'].includes(storedMode)) {
-        setCurrentMode(storedMode);
-        applyMode(storedMode);
-      } else {
-        applyMode('system');
-      }
     } catch {
-      applyMode('system');
+      // Accent preference storage is optional.
     }
+    const storedMode = getStoredThemeMode();
+    setCurrentMode(storedMode);
+    applyThemeMode(storedMode);
 
     const handleClickOutside = (e: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
@@ -77,52 +80,13 @@ export const ThemeSelector: FC = () => {
 
   // Listen for system theme changes when mode is 'system'
   useEffect(() => {
-    if (currentMode !== 'system' || typeof window === 'undefined' || !window.matchMedia) return;
-
-    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-    const handleSystemChange = (e: MediaQueryListEvent) => {
-      if (e.matches) {
-        document.documentElement.classList.add('dark');
-        document.documentElement.setAttribute('data-theme', 'dark');
-        document.body.classList.add('dark');
-      } else {
-        document.documentElement.classList.remove('dark');
-        document.documentElement.setAttribute('data-theme', 'light');
-        document.body.classList.remove('dark');
-      }
-    };
-
-    mediaQuery.addEventListener('change', handleSystemChange);
-    return () => mediaQuery.removeEventListener('change', handleSystemChange);
+    return listenForSystemTheme(currentMode);
   }, [currentMode]);
 
   const applyMode = (mode: ThemeMode) => {
     setCurrentMode(mode);
-    let isDark = false;
-
-    if (mode === 'dark') {
-      isDark = true;
-    } else if (mode === 'system') {
-      if (typeof window !== 'undefined' && window.matchMedia) {
-        isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      }
-    }
-
-    if (isDark) {
-      document.documentElement.classList.add('dark');
-      document.documentElement.setAttribute('data-theme', 'dark');
-      document.body.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-      document.documentElement.setAttribute('data-theme', 'light');
-      document.body.classList.remove('dark');
-    }
-
-    try {
-      localStorage.setItem('quizapp_theme_mode', mode);
-    } catch {
-      // ignore
-    }
+    applyThemeMode(mode);
+    persistThemeMode(mode);
   };
 
   const applyAccentTheme = (theme: AccentTheme) => {

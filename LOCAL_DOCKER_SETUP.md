@@ -4,6 +4,8 @@ This is the local development and local-host setup guide for the existing Compos
 
 The Compose setup builds React, packages the frontend with Django, starts PostgreSQL and Redis, and stores database and uploaded media in named volumes. Docker Compose is the supported deployment path. Do not add a separate React container.
 
+For the Windows PowerShell command reference covering public and LAN startup, rebuilds, logs, port troubleshooting, firewall, pgAdmin, and shutdown, see [Docker commands](DOCKER_COMMANDS.md).
+
 ## 1. Prepare the environment
 
 Copy `.env.example` to `.env`. Set a unique Django `SECRET_KEY` and distinct values for:

@@ -252,11 +252,20 @@ A stable domain and Tunnel do not make a local computer, power supply, router or
 
 ## 10. Phase H — Load and resilience tests
 
-**Status: NOT EVIDENCED.**
+**Status: STAGED & RESTART TESTS EXECUTED ON HOST (ISOLATED STACK); 100-STUDENT GATE NOT PASSED ON 3 SYNC WORKERS.**
 
 Use non-production data and realistic student workflow scripts, not only homepage GET requests. Test staged concurrency (10, 25, 50, 75, 100 students) and measure p50/p95/p99 latency, HTTP errors, autosave/submit integrity, CPU, RAM, disk I/O, DB connections, Redis, and finaliser lag. Test short network interruptions and host restart.
 
 Do not claim capacity until the actual host has passed the test with correctness and resource headroom. Never run load tests against live exam data.
+
+> **Measured host results (`quizapp_phaseh_load`, isolated Compose stack with `WEB_CONCURRENCY=3` sync workers, `1.814 GiB` WSL2 cap, `2026-12-10`–`2026-12-12`):**
+> - **10 VUs (`exam_flow`, 8 q/student, 1.5s save interval, 2 teacher pollers):** `0` HTTP errors, `80/80` saved responses, `10/10` expired attempts finalised, `0` duplicates; `login_post` p50/p95 `1820/3148 ms`, `quiz_save` p50/p95/p99 `75.6/465.0/718.8 ms`, `quiz_submit` p50/p95 `84.1/217.9 ms`; `web` `177.7%` CPU / `295.8 MiB` RAM. Meets `< 500 ms` save p95 and `< 3 s` submit p95 targets.
+> - **25 VUs (`exam_flow`, 6 q/student, 1.5s save interval, 2 teacher pollers):** `0` errors, `150/150` saves, `25/25` submits; `login_post` p95 `5274 ms`, `quiz_save` p50/p95 `870.2/2136.3 ms`, `quiz_submit` p95 `226.1 ms`, `teacher_results` p95 `4169 ms`; `web` `146.8%` CPU / `294.3 MiB` RAM.
+> - **50 VUs (`exam_flow`, 10s login stagger, sync-start, 4 q/student, 15s save interval, 15s submit jitter):** `0` errors, `200/200` saves, `50/50` submits; `login_post` p95 `1728 ms`, `quiz_start` p95 `6616 ms`, `quiz_save` p50/p95 `76.1/2265.4 ms`, `quiz_submit` p95 `160.3 ms`; `web` `301.3 MiB`, `db` `36.3%` CPU / `32.1 MiB`.
+> - **75 VUs (`exam_flow`, 15s login stagger, sync-start, 3 q/student, 12s save interval):** `0` errors, `225/225` saves, `75/75` submits; `quiz_start` p95 `6921 ms`, `quiz_save` p50/p95 `87.8/3799.2 ms`, `quiz_submit` p95 `277.4 ms`; `web` `302.4 MiB`, `db` `79.4%` CPU / `38.9 MiB`, `pg_stat_activity` active `2` / idle-in-tx `1`.
+> - **100 VUs (`exam_flow`, 20s login stagger, sync-start, 3 q/student, 15s save interval):** `0` `4xx`/`5xx`, `300/300` saves (`p50/p95` `112.6/5992.9 ms`), `100/100` submits (`p50/p95` `4302/18690 ms`), `97/100` `quiz_result` OK (**3** `20s` client timeouts), `db` CPU **`119.1%`**, `0` duplicate/ungraded attempts. In a synchronized 100-VU `submit_burst` (`--sync-start`), `quiz_list` (`16` timeouts), `quiz_detail` (`100` timeouts), and `quiz_start` (`100` timeouts) saturated the 3 sync workers past the `20s` timeout.
+> - **Resilience drills (`15` VUs active `exam_flow`):** `redis` restart (`0.54s`) → `15/15` submitted, `90/90` saves, `0` retries/lost answers; `db` restart (`0.89s`) → `7` transient `5xx` recovered via retry (`15/15` submitted, `90/90` saves); `web` restart (`3.81s` + ~15s `collectstatic` startup) → `27` save retries recovered all `54/54` responses on active takers, while `6/15` in-flight `GET /take/` requests timed out before Gunicorn bound port `8000`.
+> - **Conclusion:** Do **not** claim 100-student capacity on the current 3-worker `sync` configuration; apply `QuizApp_Concurrency_Scaling_Plan.md` (`gthread` workers, decoupling `QuizAnalytics`, `cached_db` sessions, pre-built `collectstatic`, and client retry on `take`/`start`) and run a full-exam soak test + host reboot rehearsal before re-testing 100 VUs.
 
 ## 11. Phase I — Preserve future portability
 

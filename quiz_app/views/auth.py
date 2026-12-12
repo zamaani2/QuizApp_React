@@ -26,7 +26,7 @@ from django.conf import settings
 from django.utils import timezone
 from django.http import JsonResponse
 
-from ..account_security import SafePasswordResetForm
+from ..account_security import SafePasswordResetForm, mark_temporary_password_login
 from ..models import User
 from ..rate_limiting import get_client_ip as trusted_client_ip
 from ..rate_limiting import (
@@ -270,6 +270,7 @@ def login_view(request):
             
             # Log the user in
             login(request, user)
+            mark_temporary_password_login(request, user)
             
             # Update last login information
             try:

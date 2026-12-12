@@ -23,6 +23,11 @@ describe('Authentication and System Core', () => {
     expect(await screen.findByRole('heading', { name: 'Sign in to QuizApp' })).toBeInTheDocument();
     expect(screen.getByLabelText('Username or email')).toHaveAttribute('name', 'username');
     expect(screen.getByLabelText('Password')).toHaveAttribute('name', 'password');
+    expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password');
+    fireEvent.click(screen.getByRole('button', { name: 'Show password' }));
+    expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'text');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide password' }));
+    expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password');
     expect(screen.getByRole('link', { name: 'Forgot password?' })).toHaveAttribute(
       'href',
       '/?flow=password-reset'
@@ -145,6 +150,11 @@ describe('Authentication and System Core', () => {
     await screen.findByRole('heading', { name: 'Choose a new password' });
     expect(screen.getByText('Create a new password for your QuizApp account. Choose one that is unique and hard to guess.')).toBeInTheDocument();
     expect(screen.getByText('Both entries must match. Your new password takes effect immediately.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show new password' }));
+    expect(screen.getByLabelText('New password')).toHaveAttribute('type', 'text');
+    expect(screen.getByLabelText('Confirm new password')).toHaveAttribute('type', 'password');
+    fireEvent.click(screen.getByRole('button', { name: 'Show confirm new password' }));
+    expect(screen.getByLabelText('Confirm new password')).toHaveAttribute('type', 'text');
     fireEvent.change(screen.getByLabelText('New password'), {
       target: { value: 'New-Password-837!' },
     });

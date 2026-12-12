@@ -38,6 +38,22 @@ const currentUser: CurrentUserResponse = {
   ui_preferences: { theme: 'academic' },
 };
 
+const originalMatchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');
+
+const createStorage = (): Storage => {
+  const values = new Map<string, string>();
+  return {
+    get length() {
+      return values.size;
+    },
+    clear: () => values.clear(),
+    getItem: (key) => values.get(key) ?? null,
+    key: (index) => Array.from(values.keys())[index] ?? null,
+    removeItem: (key) => values.delete(key),
+    setItem: (key, value) => values.set(key, String(value)),
+  };
+};
+
 describe('AuthProvider and RoleGuard', () => {
   const originalFetch = global.fetch;
 
@@ -45,12 +61,51 @@ describe('AuthProvider and RoleGuard', () => {
     vi.clearAllMocks();
     setOnUnauthorized(undefined);
     vi.mocked(getCurrentUser).mockResolvedValue(currentUser);
+    vi.stubGlobal('localStorage', createStorage());
+    localStorage.removeItem('quizapp_theme_mode');
+    document.documentElement.classList.remove('dark');
+    document.documentElement.removeAttribute('data-theme');
+    document.body.classList.remove('dark');
     window.history.pushState({}, '', '/app/teacher/results?class=1');
   });
 
   afterEach(() => {
     global.fetch = originalFetch;
     setOnUnauthorized(undefined);
+    localStorage.removeItem('quizapp_theme_mode');
+    document.documentElement.classList.remove('dark');
+    document.documentElement.removeAttribute('data-theme');
+    document.body.classList.remove('dark');
+    if (originalMatchMedia) {
+      Object.defineProperty(window, 'matchMedia', originalMatchMedia);
+    } else {
+      Reflect.deleteProperty(window, 'matchMedia');
+    }
+    vi.unstubAllGlobals();
+  });
+
+  it('applies the saved system color mode without mounting a workspace layout', async () => {
+    localStorage.setItem('quizapp_theme_mode', 'system');
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: vi.fn().mockReturnValue({
+        matches: true,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }),
+    });
+
+    render(
+      <AuthProvider>
+        <p>Forced password change</p>
+      </AuthProvider>
+    );
+
+    await waitFor(() => {
+      expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+      expect(document.documentElement).toHaveClass('dark');
+    });
+    expect(document.body).toHaveClass('dark');
   });
 
   it('redirects to login once for repeated 401s from normal app requests', async () => {

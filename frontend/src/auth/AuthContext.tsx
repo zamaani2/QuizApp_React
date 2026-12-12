@@ -3,6 +3,7 @@ import { setOnUnauthorized } from '../api/client';
 import { ApiError, type CurrentUserResponse } from '../types';
 import { getCurrentUser } from '../api/me';
 import { getCurrentPath, redirectToLogin } from './loginRedirect';
+import { initializeStoredThemeMode } from '../utils/themeMode';
 
 interface AuthContextValue {
   data: CurrentUserResponse | null;
@@ -18,6 +19,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<ApiError | null>(null);
   const redirectStarted = useRef(false);
+
+  useEffect(() => initializeStoredThemeMode(), []);
 
   const fetchUser = useCallback(async (isBootstrap = false) => {
     setLoading(true);

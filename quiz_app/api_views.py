@@ -23,6 +23,7 @@ from django.core.paginator import Paginator
 from django.contrib.auth.password_validation import validate_password
 
 from .account_security import (
+    current_password_required,
     generate_account_setup_password,
     schedule_password_setup_email,
 )
@@ -233,6 +234,9 @@ def me_api_view(request):
                 "role": role,
                 "is_superadmin": is_superadmin,
                 "must_change_password": bool(getattr(user, "must_change_password", False)),
+            },
+            "password_change": {
+                "current_password_required": current_password_required(request, user),
             },
             "school": school_data,
             "profile": profile_data,

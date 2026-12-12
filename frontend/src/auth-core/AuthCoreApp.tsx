@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowLeft, KeyRound, Mail, ShieldCheck } from 'lucide-react';
+import { PasswordVisibilityToggle } from '../components/common/PasswordVisibilityToggle';
 import { apiClient } from '../api/client';
 import { getCsrfToken } from '../api/csrf';
 import { getCurrentUser } from '../api/me';
@@ -22,6 +23,9 @@ export function AuthCoreApp() {
   const [identity, setIdentity] = useState<CurrentUserResponse | null>(null);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const [showResetPassword, setShowResetPassword] = useState(false);
+  const [showConfirmResetPassword, setShowConfirmResetPassword] = useState(false);
   const [resetError, setResetError] = useState<string | null>(null);
   const [resetMessage, setResetMessage] = useState<string | null>(null);
   const [resetSubmitting, setResetSubmitting] = useState(false);
@@ -215,9 +219,39 @@ export function AuthCoreApp() {
             <form className="auth-core__form" onSubmit={submitPasswordReset}>
               {resetError && <p className="auth-core__error" role="alert">{resetError}</p>}
               <label htmlFor="new-password">New password</label>
-              <input id="new-password" name="new_password1" type="password" autoComplete="new-password" required />
+              <div className="auth-core__password-control">
+                <input
+                  id="new-password"
+                  name="new_password1"
+                  type={showResetPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  required
+                />
+                <PasswordVisibilityToggle
+                  inputId="new-password"
+                  passwordLabel="New password"
+                  visible={showResetPassword}
+                  onToggle={() => setShowResetPassword((visible) => !visible)}
+                  className="auth-core__password-toggle"
+                />
+              </div>
               <label htmlFor="confirm-password">Confirm new password</label>
-              <input id="confirm-password" name="new_password2" type="password" autoComplete="new-password" required />
+              <div className="auth-core__password-control">
+                <input
+                  id="confirm-password"
+                  name="new_password2"
+                  type={showConfirmResetPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  required
+                />
+                <PasswordVisibilityToggle
+                  inputId="confirm-password"
+                  passwordLabel="Confirm new password"
+                  visible={showConfirmResetPassword}
+                  onToggle={() => setShowConfirmResetPassword((visible) => !visible)}
+                  className="auth-core__password-toggle"
+                />
+              </div>
               <p className="auth-core__field-hint">Both entries must match. Your new password takes effect immediately.</p>
               <button className="auth-core__submit" type="submit" disabled={resetSubmitting}>
                 {resetSubmitting ? 'Updating...' : 'Update password'} <span aria-hidden="true">&#8594;</span>
@@ -272,14 +306,23 @@ export function AuthCoreApp() {
                 <label htmlFor="auth-password">Password</label>
                 <a href="/?flow=password-reset">Forgot password?</a>
               </div>
-              <input
-                id="auth-password"
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                placeholder="Enter your password"
-                required
-              />
+              <div className="auth-core__password-control">
+                <input
+                  id="auth-password"
+                  name="password"
+                  type={showLoginPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  placeholder="Enter your password"
+                  required
+                />
+                <PasswordVisibilityToggle
+                  inputId="auth-password"
+                  passwordLabel="Password"
+                  visible={showLoginPassword}
+                  onToggle={() => setShowLoginPassword((visible) => !visible)}
+                  className="auth-core__password-toggle"
+                />
+              </div>
               <label className="auth-core__remember">
                 <input type="checkbox" name="remember" />
                 <span>Keep me signed in for 30 days</span>

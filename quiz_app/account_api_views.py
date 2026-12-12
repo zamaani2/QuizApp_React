@@ -6,6 +6,10 @@ from django.core.exceptions import ValidationError
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 
+from .account_security import (
+    TEMP_PASSWORD_LOGIN_SESSION_KEY,
+    current_password_required,
+)
 from .rate_limiting import is_auth_rate_limited, record_auth_attempt
 
 
@@ -43,13 +47,25 @@ def change_password_api_view(request):
             {"code": "VALIDATION_ERROR", "message": "Enter valid password values."},
             status=400,
         )
-    if not request.user.check_password(current_password):
+    requires_current_password = current_password_required(request, request.user)
+    if current_password and not request.user.check_password(current_password):
         record_auth_attempt(request, "password_change", request.user.username)
         return JsonResponse(
             {
                 "code": "INVALID_CURRENT_PASSWORD",
                 "message": "Current password is incorrect.",
                 "fields": {"current_password": ["Current password is incorrect."]},
+            },
+            status=400,
+        )
+    if not current_password and requires_current_password:
+        record_auth_attempt(request, "password_change", request.user.username)
+        message = "Enter your current password or sign in again with your temporary password."
+        return JsonResponse(
+            {
+                "code": "CURRENT_PASSWORD_REQUIRED",
+                "message": message,
+                "fields": {"current_password": [message]},
             },
             status=400,
         )
@@ -70,5 +86,6 @@ def change_password_api_view(request):
     request.user.set_password(new_password)
     request.user.must_change_password = False
     request.user.save(update_fields=["password", "must_change_password"])
+    request.session.pop(TEMP_PASSWORD_LOGIN_SESSION_KEY, None)
     update_session_auth_hash(request, request.user)
     return JsonResponse({"success": True, "message": "Password changed successfully."})

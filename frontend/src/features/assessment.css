@@ -11,6 +11,15 @@
   color: var(--core-ink);
 }
 
+.core-content.core-content--password-change {
+  display: grid;
+  min-height: 100vh;
+  max-width: none;
+  place-items: center;
+  padding: 16px;
+  background: var(--muted-background);
+}
+
 .core-content .core-container {
   width: 100%;
   max-width: 100%;

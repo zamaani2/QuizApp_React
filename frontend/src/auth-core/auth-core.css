@@ -277,6 +277,44 @@ body {
   transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
 }
 
+.auth-core__password-control {
+  position: relative;
+}
+
+.auth-core__form .auth-core__password-control input {
+  padding-right: 48px;
+}
+
+.auth-core__password-toggle {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  padding: 0;
+  background: transparent;
+  color: var(--qa-text-muted, #64748b);
+  cursor: pointer;
+}
+
+.auth-core__password-toggle {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+
+.auth-core__password-toggle:hover,
+.auth-core__password-toggle:focus-visible {
+  background: var(--accent, #f1f5f9);
+  color: var(--qa-text-main, #0f2942);
+}
+
+.auth-core__password-toggle:focus-visible {
+  outline: 2px solid var(--ring, #0284c7);
+  outline-offset: 2px;
+}
+
 .auth-core__form input:not([type='checkbox']):focus {
   border-color: var(--primary, #0284c7);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 24%, transparent);

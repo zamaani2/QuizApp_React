@@ -275,11 +275,20 @@ describe('App Component (Phase 3 Routing & Integration)', () => {
     );
   });
 
-  it('redirects to the change-password screen and blocks other routes when must_change_password is true', async () => {
+  it('requires a temporary password change, then routes the user to their dashboard', async () => {
     window.history.pushState({}, '', '/app/admin/dashboard');
 
+    let currentUserRequests = 0;
     global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (typeof url === 'string' && url.includes('/api/v1/me/password/')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ success: true, message: 'Password changed successfully.' }),
+        });
+      }
       if (typeof url === 'string' && url.includes('/api/v1/me/')) {
+        currentUserRequests += 1;
         return Promise.resolve({
           ok: true,
           status: 200,
@@ -293,8 +302,9 @@ describe('App Component (Phase 3 Routing & Integration)', () => {
               full_name: 'Temp Student',
               role: 'student',
               is_superadmin: false,
-              must_change_password: true,
+              must_change_password: currentUserRequests === 1,
             },
+            password_change: { current_password_required: false },
             school: {
               id: 5,
               name: 'Springfield Academy',
@@ -326,12 +336,30 @@ describe('App Component (Phase 3 Routing & Integration)', () => {
     await waitFor(() => {
       expect(screen.getByTestId('forced-password-change-screen')).toBeInTheDocument();
     });
+    expect(screen.getByTestId('forced-password-change-screen')).toHaveClass(
+      'core-content',
+      'core-content--password-change'
+    );
     expect(await screen.findByTestId('account-settings')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Current password')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('New password')).toBeInTheDocument();
     expect(
       screen.getByText(/You must change your temporary password before you can access the application/i)
     ).toBeInTheDocument();
 
     expect(screen.queryByTestId('admin-dashboard')).not.toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: /sidebar navigation/i })).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('New password'), {
+      target: { value: 'Strong-New-Password-1003!' },
+    });
+    fireEvent.change(screen.getByLabelText('Confirm new password'), {
+      target: { value: 'Strong-New-Password-1003!' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Change password' }));
+
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/app/student/dashboard');
+    });
   });
 });

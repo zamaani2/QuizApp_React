@@ -1,6 +1,7 @@
 import json
 import re
 import smtplib
+import time
 from datetime import date
 from urllib.parse import urlsplit
 from unittest.mock import patch
@@ -12,7 +13,11 @@ from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 
 from .rate_limiting import AUTH_RATE_LIMITS
-from .account_security import UNAMBIGUOUS_PASSWORD_ALPHABET
+from .account_security import (
+    TEMP_PASSWORD_LOGIN_FRESH_SECONDS,
+    TEMP_PASSWORD_LOGIN_SESSION_KEY,
+    UNAMBIGUOUS_PASSWORD_ALPHABET,
+)
 from .models import (
     AcademicYear,
     Class,
@@ -189,6 +194,76 @@ class AccountSetupAndPasswordResetTests(TestCase):
             self.client.session.get("_auth_user_id"), str(self.school_admin.pk)
         )
 
+    def test_temporary_password_login_allows_fresh_forced_change_without_reentry(self):
+        temporary_password = "Temporary-Password-837!"
+        user = User.objects.create_user(
+            username="forced-login-user",
+            email="forced-login@example.test",
+            password=temporary_password,
+            full_name="Forced Login User",
+            role="admin",
+            school=self.school,
+            must_change_password=True,
+        )
+
+        login_response = self.client.post(
+            reverse("quiz_app:login"),
+            {"username": user.username, "password": temporary_password},
+            HTTP_ACCEPT="application/json",
+        )
+
+        self.assertEqual(login_response.status_code, 200)
+        self.assertEqual(login_response.json()["redirect_url"], "/app/account")
+        me_response = self.client.get("/api/v1/me/")
+        self.assertFalse(me_response.json()["password_change"]["current_password_required"])
+
+        change_response = self.client.post(
+            "/api/v1/me/password/",
+            data=json.dumps({
+                "current_password": "",
+                "new_password": "Strong-New-Password-1001!",
+            }),
+            content_type="application/json",
+        )
+
+        self.assertEqual(change_response.status_code, 200, change_response.content)
+        user.refresh_from_db()
+        self.assertFalse(user.must_change_password)
+        self.assertTrue(user.check_password("Strong-New-Password-1001!"))
+        self.assertNotIn(TEMP_PASSWORD_LOGIN_SESSION_KEY, self.client.session)
+
+    def test_temporary_password_bypass_expires_and_requires_current_password(self):
+        user = User.objects.create_user(
+            username="expired-forced-login-user",
+            email="expired-forced-login@example.test",
+            password="Temporary-Password-838!",
+            full_name="Expired Forced Login User",
+            role="admin",
+            school=self.school,
+            must_change_password=True,
+        )
+        self.client.force_login(user)
+        session = self.client.session
+        session[TEMP_PASSWORD_LOGIN_SESSION_KEY] = {
+            "user_id": str(user.pk),
+            "authenticated_at": time.time() - TEMP_PASSWORD_LOGIN_FRESH_SECONDS - 1,
+        }
+        session.save()
+
+        me_response = self.client.get("/api/v1/me/")
+        self.assertTrue(me_response.json()["password_change"]["current_password_required"])
+        change_response = self.client.post(
+            "/api/v1/me/password/",
+            data=json.dumps({
+                "current_password": "",
+                "new_password": "Strong-New-Password-1002!",
+            }),
+            content_type="application/json",
+        )
+
+        self.assertEqual(change_response.status_code, 400)
+        self.assertEqual(change_response.json()["code"], "CURRENT_PASSWORD_REQUIRED")
+
     def test_login_json_mode_rejects_external_next_destination(self):
         response = self.client.post(
             reverse("quiz_app:login") + "?next=https%3A%2F%2Fevil.example%2F",
@@ -259,6 +334,24 @@ class AccountSetupAndPasswordResetTests(TestCase):
             str(self.superadmin.pk),
         )
         self.assertTrue(self.client.session.get("is_superadmin"))
+
+    def test_superadmin_temporary_password_login_marks_fresh_change_session(self):
+        self.superadmin.must_change_password = True
+        self.superadmin.save(update_fields=["must_change_password"])
+
+        response = self.client.post(
+            reverse("quiz_app:superadmin_login"),
+            {
+                "username": self.superadmin.username,
+                "password": "Superadmin-Test-Password-837!",
+            },
+            HTTP_ACCEPT="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["redirect_url"], "/app/account")
+        me_response = self.client.get("/api/v1/me/")
+        self.assertFalse(me_response.json()["password_change"]["current_password_required"])
 
     def test_school_admin_cannot_sign_in_through_superadmin_json_portal(self):
         response = self.client.post(

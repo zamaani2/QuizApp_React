@@ -16,6 +16,7 @@ from django.http import JsonResponse
 from django.utils.http import url_has_allowed_host_and_scheme
 from urllib.parse import urlencode
 
+from ..account_security import mark_temporary_password_login
 from ..models import User
 from ..rate_limiting import (
     clear_auth_attempt,
@@ -180,6 +181,7 @@ def superadmin_login_view(request):
             
             # Log the user in
             login(request, user)
+            mark_temporary_password_login(request, user)
             clear_auth_attempt(request, "login", identifier)
             
             # Update last login information

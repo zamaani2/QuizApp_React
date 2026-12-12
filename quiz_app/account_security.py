@@ -1,6 +1,7 @@
 import logging
 import secrets
 import smtplib
+import time
 from urllib.parse import urlparse
 
 from django.conf import settings
@@ -30,6 +31,38 @@ class PasswordResetEmailDeliveryError(Exception):
 UNAMBIGUOUS_PASSWORD_ALPHABET = (
     "23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz"
 )
+
+TEMP_PASSWORD_LOGIN_SESSION_KEY = "_quizapp_temp_password_login"
+TEMP_PASSWORD_LOGIN_FRESH_SECONDS = 300
+
+
+def mark_temporary_password_login(request, user):
+    request.session.pop(TEMP_PASSWORD_LOGIN_SESSION_KEY, None)
+    if getattr(user, "must_change_password", False):
+        request.session[TEMP_PASSWORD_LOGIN_SESSION_KEY] = {
+            "user_id": str(user.pk),
+            "authenticated_at": time.time(),
+        }
+
+
+def has_fresh_temporary_password_login(request, user):
+    proof = request.session.get(TEMP_PASSWORD_LOGIN_SESSION_KEY)
+    if not isinstance(proof, dict) or proof.get("user_id") != str(user.pk):
+        return False
+
+    authenticated_at = proof.get("authenticated_at")
+    if isinstance(authenticated_at, bool) or not isinstance(authenticated_at, (int, float)):
+        return False
+
+    age = time.time() - authenticated_at
+    return 0 <= age <= TEMP_PASSWORD_LOGIN_FRESH_SECONDS
+
+
+def current_password_required(request, user):
+    return not (
+        getattr(user, "must_change_password", False)
+        and has_fresh_temporary_password_login(request, user)
+    )
 
 
 def generate_temporary_password(length=10):
